@@ -709,15 +709,26 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
 
   // Focus ring (UX-DR23): 2px UI_FOCUS + 2px offset, shown while a control
   // holds focus — one pair of listeners on the root, no host global.
+  // Review law (round 2): the preset radios are intentionally invisible
+  // (the LABEL carries the shape+border cue), yet they hold keyboard
+  // focus — the ring therefore moves to the label a visitor can SEE, or
+  // the comfort segment's focus is a ring painted on an opacity-0 element
+  // (UX-DR23's focus-visible law made invisible by construction).
+  const ringTarget = (target: SettingsEl): SettingsEl => {
+    for (const p of segEls) if ((p.input as SettingsEl) === target) return p.label;
+    return target;
+  };
   root.addEventListener("focusin", (event?: unknown) => {
-    const target = (event as { target?: SettingsEl } | undefined)?.target;
-    if (target == null) return;
+    const arrived = (event as { target?: SettingsEl } | undefined)?.target;
+    if (arrived == null) return;
+    const target = ringTarget(arrived);
     target.style.outline = `${FOCUS_RING_WIDTH} solid ${toCss(UI_FOCUS)}`;
     target.style.outlineOffset = FOCUS_RING_OFFSET;
   });
   root.addEventListener("focusout", (event?: unknown) => {
-    const target = (event as { target?: SettingsEl } | undefined)?.target;
-    if (target == null) return;
+    const left = (event as { target?: SettingsEl } | undefined)?.target;
+    if (left == null) return;
+    const target = ringTarget(left);
     target.style.outline = "none";
   });
 

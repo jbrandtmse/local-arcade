@@ -332,8 +332,14 @@ export function createSettingsService(opts: SettingsOptions = {}): SettingsServi
       // bound to movement while lookSource is "arrows" is the visitor's
       // own double-duty choice. decodeRows stays per-key permissive — a
       // stored corrupt payload still merges to defaults.
+      // Review law (round 2): the guard rides only commits that TOUCH the
+      // binding row. A corrupt store may hold standing duplicates (the
+      // per-key self-heal allows it); re-testing the standing table on
+      // every volume/FOV/switch commit would brick every unrelated write
+      // until Reset — the panel would snap back silently forever.
       if (
         merged != null &&
+        partial.binding != null &&
         new Set([merged.binding.forward, merged.binding.back, merged.binding.left, merged.binding.right]).size !== 4
       ) {
         return;

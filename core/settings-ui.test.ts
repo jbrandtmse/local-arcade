@@ -411,6 +411,7 @@ test("reset: the key clears to the empty marker, effective rows are the first-vi
   master.value = "20";
   master.fire("input");
   byId(root, "calm").fire("click");
+  const seenBefore = rowsSeen.length; // the two drift commits already pushed
   const reset = byId(root, "reset");
   reset.fire("click");
   assert.equal(sets.at(-1)![1], "", "the stored key is cleared (the port has no remove — empty marker)");
@@ -420,7 +421,16 @@ test("reset: the key clears to the empty marker, effective rows are the first-vi
   assert.equal(master.value, "100", "the slider repainted");
   assert.deepEqual(byAttr(root, "data-bind").map((c) => c.textContent), ["W", "S", "A", "D", "E"], "reset restores W (matrix remap row)");
   assert.equal(byId(root, "calm").getAttribute("aria-checked"), "false");
-  assert.ok(rowsSeen.length > 0);
+  // Round-2 review (Rule 19): the old `rowsSeen.length > 0` held BEFORE the
+  // reset click (the drift commits above already pushed) — it could not see
+  // the reset -> live-apply hop at all. Pin the hop itself: the click that
+  // resets must push the SEED rows to the consumers (FOV 60 / gain 1.0 /
+  // vignette off return at once — matrix Reset row, live apply no reload).
+  assert.equal(rowsSeen.length, seenBefore + 1, "the reset click itself pushes the onRows live-apply seam (mutation: drop opts.onRows from the reset handler -> no push, red here)");
+  const pushed = rowsSeen.at(-1)!;
+  assert.equal(pushed.masterVolume, 100, "the pushed rows are the seed values, not the drifted ones");
+  assert.equal(pushed.fov, 60);
+  assert.equal(pushed.vignette, false);
 });
 
 // --- back + unmount: same-document, no navigation ------------------------------
@@ -468,6 +478,19 @@ test("WCAG structure: every control carries the 24px target literal, and focus-i
   assert.equal(sens.style.outlineOffset, "2px");
   root.fire("focusout", { target: sens });
   assert.equal(sens.style.outline, "none");
+  // Round-2 review: the preset segment's keyboard focus lives on the
+  // intentionally-invisible radio (the label carries the shape+border
+  // cue) — the ring must MOVE to the visible label, or UX-DR23's
+  // focus-visible law is a ring painted on an opacity-0 element.
+  const presetRadio = byAttr(root, "name", "preset").find((r) => r.getAttribute("value") === "low")!;
+  assert.equal(presetRadio.style.opacity, "0", "the preset radio is hidden by construction (the label carries the cue)");
+  const segLabel = all(root).find((e) => e.tag === "label" && e.children.includes(presetRadio))!;
+  assert.ok(segLabel, "the hidden radio sits inside its label");
+  root.fire("focusin", { target: presetRadio });
+  assert.equal(segLabel.style.outline, `2px solid ${toCss(UI_FOCUS)}`, "the ring lands on the VISIBLE label (mutation: return target instead of mapping to the label -> the label carries no ring, red here)");
+  assert.notEqual(presetRadio.style.outline, `2px solid ${toCss(UI_FOCUS)}`, "and the hidden radio itself carries no ring");
+  root.fire("focusout", { target: presetRadio });
+  assert.equal(segLabel.style.outline, "none", "focus-out clears the label's ring too");
 });
 
 // --- vignette overlay -------------------------------------------------------------

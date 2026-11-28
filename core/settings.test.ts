@@ -234,6 +234,18 @@ test("commit rejects a binding collision: one code claimed by two verbs is IGNOR
   const dupStore = fakePort({ [SETTINGS_KEY]: encodeRows({ ...defaults(), binding: { forward: "KeyW", back: "KeyW", left: "KeyA", right: "KeyD" } }) });
   const loaded = createSettingsService({ storage: dupStore.port });
   assert.deepEqual(bindingTable(loaded.rows()), { forward: "KeyW", back: "KeyW", left: "KeyA", right: "KeyD" }, "the guard is COMMIT-side only — a stored payload still decodes per key (self-heal posture unchanged)");
+  // Round-2 review law: the standing duplicates must NOT brick unrelated
+  // commits — the guard rides only commits that touch the binding row, or
+  // a visitor with such a store could never change volume/FOV/switches
+  // (every commit would merge the standing duplicates and be rejected).
+  loaded.commit({ masterVolume: 30 });
+  assert.equal(loaded.rows().masterVolume, 30, "an unrelated commit lands despite the stored duplicate binding (mutation: drop the partial.binding guard term -> the commit is silently dropped, red here)");
+  assert.equal(JSON.parse(dupStore.sets.at(-1)![1]!).masterVolume, 30, "and persists (the rows merge with the standing duplicates intact)");
+  loaded.commit({ fov: 70 });
+  assert.equal(loaded.rows().fov, 70, "a second unrelated commit still lands");
+  const dupBinding0 = JSON.stringify(loaded.rows().binding);
+  loaded.commit({ binding: { forward: "KeyQ", back: "KeyQ", left: "KeyA", right: "KeyD" } });
+  assert.equal(JSON.stringify(loaded.rows().binding), dupBinding0, "a binding-touching commit still faces the collision guard");
 });
 
 // --- matrix: reset -----------------------------------------------------------------

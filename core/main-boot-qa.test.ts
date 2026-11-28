@@ -561,6 +561,24 @@ test("Story 2.4 boot tier (AC7): crossing back closes the panel; re-crossing re-
   // nothing.
   const rebindBtn = collectTree(root2).find((el) => el.attrs.has("data-rebind"));
   assert.ok(rebindBtn, "the Rebind control exists in the mounted panel (the glue's capture seam)");
+  // Round-2 review (Rule 19): the "one capture pending at a time" law is
+  // pinned in BOTH directions, and Escape's cancel is pinned at all — until
+  // now only the close-arm cancel leg existed.
+  const fwdRebind = collectTree(root2).find((el) => el.attrs.get("data-rebind") === "forward");
+  const backRebind = collectTree(root2).find((el) => el.attrs.get("data-rebind") === "back");
+  assert.ok(fwdRebind && backRebind, "each verb row carries its OWN Rebind control (per-verb capture seam)");
+  const bindingA = { ...debug.settings.rows().binding };
+  backRebind.fire("click"); // arms the back capture…
+  fwdRebind.fire("click"); // …arming forward CANCELS it — only ONE capture stands (mutation: delete the pendingCapture() cancel line in captureKey -> the stale back listener also answers KeyV -> back (or the collision-guarded merge) reddens here)
+  fireWindow("keydown", { code: "KeyV", repeat: false });
+  fireWindow("keyup", { code: "KeyV" });
+  assert.deepEqual(debug.settings.rows().binding, { ...bindingA, forward: "KeyV" }, "the cancelled capture never binds its verb; the NEWEST capture commits (KeyV was free; forward moves, back does not)");
+  // Escape cancels the armed capture: no commit, and the row repaints.
+  fwdRebind.fire("click");
+  const bindingB = JSON.stringify(debug.settings.rows().binding);
+  fireWindow("keydown", { code: "Escape", repeat: false });
+  fireWindow("keyup", { code: "Escape" });
+  assert.equal(JSON.stringify(debug.settings.rows().binding), bindingB, "Escape CANCELS a pending capture — no verb moves (mutation: reply e.code for Escape as well -> forward rebinds to Escape, red here)");
   rebindBtn.fire("click");
   const binding0 = JSON.stringify(debug.settings.rows().binding);
   back!.fire("click"); // close while the capture is STILL pending
@@ -601,6 +619,13 @@ test("Story 2.4 boot tier (AC4/AC7): #settings at load boots STRAIGHT into the e
   const overlays = bodyAppended.filter((n) => n.attrs?.get("data-overlay") === "vignette");
   assert.equal(overlays.length, 2, "one overlay per boot (mount-once, never per panel)");
   assert.equal(overlays[1]!.style.display, "block", "the stored vignette=true rides applyRows AT boot onto the new overlay (the row was flipped true during the walk-out leg)");
+  // Round-2 review (Rule 19): the STORED non-default master row must be
+  // observed on the second graph — boot 1's 1.0 leg equals the manager's
+  // own MASTER_GAIN_DEFAULT and cannot distinguish the boot call's
+  // argument; until now the boot application rode only the main-glue text
+  // pin. (Mutation: compute both boot sites from masterVolume 100 instead
+  // of the stored 40 -> red here; the text pin co-reds, honestly.)
+  assert.equal(d2.audio.state().masterGain, 0.4, "the stored master row (40, committed during the walk-out leg) boots onto the NEW graph at v/100 — the eager boot application executed, not just text-pinned");
   pump(6);
   assert.ok(d2.loop.tickCount > 0, "the loop ticks BEHIND the panel from load (matrix #settings row — the room never waits for the page)");
   assert.notEqual(d2.entry.phase(), "control", "the entry beat is still mid-run behind the panel (6 pumps = ~100 ms of fake clock)");

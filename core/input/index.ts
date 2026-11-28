@@ -97,10 +97,11 @@ import { DEFAULT_BINDING, type BindingRows, type LookSource } from "../settings.
 /** Story 2.4: the former hardcoded movement codes, now the DEFAULT table's
  * entries (Code Map: "hardcoded codes become the default table entries").
  * Review law (single source of truth): the value home is core/settings.ts's
- * DEFAULT_BINDING — this export DERIVES from it (a copy could drift, and a
- * consumer mutating this table would silently retune every untuned
- * service). The spread hands out a fresh per-reference copy. */
-export const DEFAULT_BINDING_TABLE: BindingRows = { ...DEFAULT_BINDING };
+ * DEFAULT_BINDING — this export DERIVES from it. The service reads the
+ * default getter once per take and never copies, so the ONE shared object
+ * is FROZEN — a consumer mutation cannot silently retune every untuned
+ * service (a mutable shared default is the drift this prevents). */
+export const DEFAULT_BINDING_TABLE: Readonly<BindingRows> = Object.freeze({ ...DEFAULT_BINDING });
 
 /** Interact is NOT on the table this release (Design Notes item 5: the
  * mockup's disabled Rebind row + "Interact stays E this release."). */
@@ -189,7 +190,11 @@ export function createInputService(host: PointerLockHost, tuning: InputTuning = 
       // Story 2.4: only the "mouse" source asks for the lock; "drag" and
       // "arrows" never request it (matrix "Look-source arrows": no
       // pointer-lock request — the gate below still serves drag-look).
-      if (lookSource() === "mouse") host.requestPointerLock();
+      // Review law (round 2): the lock REQUEST rides the same lookEnabled
+      // gate as the aim channel — a canvas click under the open page must
+      // not re-arm the lock the exit law just released, or the cursor
+      // hides and the panel strands from the mouse (AC7's release law).
+      if (lookSource() === "mouse" && lookEnabled()) host.requestPointerLock();
     },
     pointerLockChanged(next) {
       locked = next;

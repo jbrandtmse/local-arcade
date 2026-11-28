@@ -187,6 +187,10 @@ test("Story 2.4 default table pins the shipped WASD codes — four movement verb
     left: "KeyA",
     right: "KeyD",
   });
+  // Round-2 review: this ONE object backs every untuned service's default
+  // getter — it must be frozen, or a consumer mutation silently retunes
+  // every untuned service at once (mutation: drop Object.freeze -> red here).
+  assert.ok(Object.isFrozen(DEFAULT_BINDING_TABLE), "the shared mutable-default hazard is frozen shut");
 });
 
 test("Story 2.4 remap: the four verbs follow the table — rebound KeyQ walks, old KeyW idles; Interact stays KeyE (mockup: 'Interact stays E this release.')", () => {
@@ -269,6 +273,17 @@ test("Story 2.4 review law (the page owns the keyboard while it is up): lookEnab
   on = true;
   flippy.mouseMove(3, 0);
   assert.deepEqual(flippy.takeView().aim, { dx: 3, dy: 0 }, "re-enabled: the fresh delta only — no backlog");
+  // Round-2 review: the LOCK REQUEST rides the same gate — the exit law
+  // releases the lock on open, so a canvas click under the open page must
+  // not silently re-arm it (a re-armed lock hides the cursor and strands
+  // the panel's sliders from the mouse until Esc; AC7's release law).
+  let live = true;
+  const { input: gatedHost, lockRequests: gateLocks } = tuned({ lookEnabled: () => live });
+  gatedHost.canvasClick();
+  assert.equal(gateLocks.length, 1, "mouse mode in the room still (re)arms the lock on click");
+  live = false;
+  gatedHost.canvasClick();
+  assert.equal(gateLocks.length, 1, "with the page up, the click asks for NO lock (mutation: drop the lookEnabled term from canvasClick -> 2 requests, red here)");
 });
 
 test("Story 2.4 aim multiplier (sensitivity value/50): lands ONCE on the consumed channel; live getter — no rebuild; default 1.0 keeps 1.2 deltas byte-identical", () => {

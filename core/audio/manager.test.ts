@@ -13,7 +13,7 @@ import { math } from "../contract/index.ts";
 import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
 import { ENTRY_STREET_VIEW, type EntryPhase, type EntryPose, type EntryState } from "../entry.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "../room/collision-volumes.ts";
-import { placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
+import { cabinetPlacements, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
 import { GLOW_CYAN, GLOW_MARQUEE } from "../room/tokens.ts";
 import { EYE_HEIGHT, type PlayerState } from "../player.ts";
 import type { Occupancy } from "../patrons/scheduler.ts";
@@ -751,6 +751,64 @@ test("Story 2.4 strength-getter wiring at the manager tier: the settings focusSt
   strength = 0;
   manager.tick();
   assert.equal(b1Gain!.targets.at(-1), ATTRACT_BASE_GAIN, "back again — the getter is read fresh every tick, the graph untouched");
+});
+
+// QA (Story 2.4 gap hunt): why the boot-tier focus-strength COMPOSITION pin
+// (frontmatter deferred item 3) cannot be written against this story's
+// shipped data — measured, not inferred. The shipped main.ts injects no
+// placements, so the shipped composition carries exactly the authored
+// cabinetPlacements census: ONE chain. The seated visitor arms the focus
+// layer only as "self" on that chain (multiplier 1 by law, and 2.1's
+// occupancyGate zeroes its gain for any focus value), and "other" — the
+// ONLY side strength moves — has no chain to land on. So deleting the
+// focusStrength option from the shipped call (the recorded VG-1 falsifier)
+// is green at every EXECUTED tier today structurally, not because a tier is
+// weak; only the main-glue call-site text pin catches it. The chain-census
+// leg below is the reopen probe: when Epic 3's second busy placement ships,
+// this test reddens and the boot-tier seat-cycle leg becomes writable. The
+// getter-honored leg itself rides the synthetic two-placement rig above.
+test("QA (Story 2.4): the shipped one-chain room cannot arm focus 'other' — the strength row moves NO observable field through the shipped placement census (the boot-tier composition hop is structurally unfalsifiable until a second placement ships; the census leg is the reopen probe)", () => {
+  const rig = createFakeGraph("running");
+  const entryKit = makeEntry("control", 1);
+  const occupancy: { B0: Occupancy } = { B0: "visitor-seated" };
+  const playerKit = makePlayer();
+  let strength = 1;
+  const manager = createAudioManager({
+    graph: rig.graph,
+    registry,
+    scheduler: {
+      state: () => ({
+        tick: 0,
+        cabinets: [{ volumeId: "cabinet-B0", gameId: "moon-patrol", occupancy: occupancy.B0, runCount: 1, lastSeed: 7, queue: [], rearmTick: 0 }],
+      }),
+    },
+    player: playerKit.player,
+    entry: entryKit.entry,
+    // NO placements injected: the SHIPPED cabinetPlacements — the exact chain
+    // census main.ts's createAudioManager call builds.
+    focusStrength: () => strength,
+  });
+  assert.equal(cabinetPlacements.length, 1, "the shipped room is ONE Cabinet placement today (the authored census the boot composition rides — this leg reddens when Epic 3 ships the second busy placement: the reopen probe for the deferred boot-tier seat-cycle leg)");
+  assert.equal(manager.state().chains.length, 1, "the shipped composition is ONE chain (mutation: a second placement in cabinetPlacements -> red here and every leg below, and the boot-tier strength leg becomes writable)");
+  for (let i = 0; i < LADDER_DWELL_TICKS + 5; i++) manager.tick();
+  const seated = manager.state().chains[0]!;
+  assert.equal(seated.occupancy, "visitor-seated", "the visitor is seated at the room's only Cabinet");
+  assert.equal(seated.focus, "self", "the focus layer arms ONLY 'self' here — 'other' has no chain to land on (mutation: swap the self/other arms of the manager's focus derivation -> red here)");
+  assert.equal(seated.gain, 0, "'self' multiplies at FULL and 2.1's gate zeroes the seated chain's gain anyway — no strength arm reaches this chain");
+  const atFullStrength = manager.state().chains;
+  strength = 0;
+  manager.tick();
+  assert.deepEqual(
+    manager.state().chains,
+    atFullStrength,
+    "strength 100 -> 0 moves NOTHING observable on the shipped one-chain composition — this is the measurement behind 'the boot-tier hop is infeasible this story' (it reddens precisely when a second chain ships to duck)",
+  );
+  const actedGains = rig.params.filter((p) => p.label.endsWith(".gain"));
+  assert.equal(actedGains.length, 2, "one chain gain + the one master gain: no hidden second chain exists to actuate");
+  assert.ok(
+    actedGains.every((p) => p.targets.every((t) => t === 0 || t === MASTER_GAIN_DEFAULT)),
+    "every actuated param is the gate-zero (0) or the master default (1) — the strength never touches a graph write on this census",
+  );
 });
 
 // QA (Story 2.2 gap): the seated-volume -> focus WIRING. Every pre-QA
