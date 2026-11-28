@@ -611,6 +611,7 @@ So that no Game invents furniture, and the driving/cockpit class has a home befo
 **And** Registration equips the Cabinet by `cabinetType` from the Manifest — stand-up or sit-down — automatically (FR-11, AD-12)
 **And** sit-down shells sit at Wall Slots with the same hard-corner language and support seated play via the kernel seat-transition service (sit/stand pattern)
 **And** custom cabinet models remain out of v1 scope except within a Game's own epic, and must fit pre-declared slot geometry (FR-11 constraint)
+- DW-61: focus-mix strength has no executed boot-tier composition pin through shipped glue — the QA reopen probe (census==1 leg in core/audio/manager.test.ts) goes red the moment this story places the second cabinet; the focusStrength-through-shipped-glue pin then MUST land in this story's verification (ledger; routed by adjudication 2026-11-28)
 
 ### Story 3.7: The L2 room audit — whole-room proof, and the numbers that make the law enforceable
 
@@ -625,6 +626,8 @@ So that new work surfaces old regressions, the acceptance laws stop being prose,
 **And** the Registration skill's pre-Registration gate now runs L0–L2 against the current room; red means refusal (FR-17)
 **And** CI gains the scheduled full-room regression workflow (L1–L2) (AD-20 cadence)
 **And** the L3 human-walk seat is documented for each law: SM-1 both variants and SM-4 have named seats there (AD-8 L3)
+- DW-59: Settings-page rendered claims (panel overlay layout/scroll/stacking, focus ring as rendered, real matchMedia, real pointer-lock release) have no executed browser tier until this story's L2 audits; assistive-tech read unclaimed in Epic 3 — recheck at epic-2 burndown for the decision sheet (ledger; routed by adjudication 2026-11-28)
+- DW-60: comfort numbers provisional per UX-DR20 [ASSUMPTION] (preset bob ladder, sensitivity value/50, arrow-look rate, calm tempo cadence) — law shapes pinned at named-constant tier; finals belong to this story's one-config threshold pass plus the documented L3 seat (ledger; routed by adjudication 2026-11-28)
 
 ### Story 3.8: Lifecycle — refurbish and remove, never move
 
