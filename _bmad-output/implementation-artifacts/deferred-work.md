@@ -371,3 +371,33 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-28T14:02:49Z status=open owner=2-4-the-settings-page-comfort-presets-on-at-first-visit by=harvest note=
 - 2026-11-28T17:03:10Z by=cr occurrence=2-4-the-settings-page-comfort-presets-on-at-first-visit
 - 2026-11-28T17:18:22Z status=routed owner=burndown by=adjudication note=restated: main-boot-qa.test.ts legs share the boot-2 handle/boot2AtPump/absolute counters — deterministic in declaration order only; fresh-check reverse runs pass (evidence fresh-26..) but per-test hermetic legs are the honest shape; LOW, two occurrences (harvest + round-2 re-hit) — into the epic-2 burn-down charter or wontfix with the reverse-run probe at that gate
+
+### DW-63: 2.5 browser-tier claims (AT announcement of the canvas entry label, the probe against a genuinely WebGL2-less browser, rendered contrast, actual navigation to the issues URL) have no executed browser tier — pinned at structure/style-values plus boot tier; the executed browser tier defers to the Epic-3 harness and the M1 walk (2.6)
+- source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: med | footprint: core
+- evidence: core/site-page.ts copy/attribute pins in core/site-page.test.ts; setAttribute recorder in core/main-boot-three-shim.mjs + core/main-boot-qa.test.ts; same posture as the 2.1-2.4 frontmatter items — a structure pin stays green while real AT semantics differ
+- 2026-11-28T22:38:40Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+
+### DW-64: pre-boot underpowered detection is bounded to the WebGL2 support floor — probe3d proves 3D support, not speed; slowness on capable-but-weak hardware stays covered only by the post-canvas entry.ts timeout laws (the coverage split is labelled inference, not a measurement)
+- source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: low | footprint: core
+- evidence: core/site-page.ts probe3d(); core/entry.ts L119-121 and L135-139 (read-only); no pre-canvas performance signal exists that does not itself construct a GL context and render
+- 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+
+### DW-65: focus and AT announcement landing after page dismissal is unpinned at every executed tier — the entry button is removed from inside the focused subtree and the revealed canvas carries role=img+aria-label but no tabindex, so real AT focus drops to body; maybe-false at shipped tiers (neither the fake-doc nor the boot stub models focus)
+- source: harvest Story 2.5 (spec frontmatter deferred, review pass) | severity: medium | fix-risk: med | footprint: core
+- evidence: settles at the Epic-3 browser harness / M1 walk: Tab to the entry control, press Enter, observe where focus and the announcement go; core/site-page.ts close() and the dismissal legs in core/site-page.test.ts + core/main-boot-qa.test.ts
+- 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+
+### DW-66: source-scanning legs strip comments naively (cut at any // including inside string literals) so a banned primitive or claim token planted after // inside a literal stays invisible to the vocabulary census and banned-token scans — pre-existing 2.4 convention extended by the 2.5 leg, today truncating only the ISSUES_URL literal harmlessly
+- source: harvest Story 2.5 (spec frontmatter deferred, review pass) | severity: low | fix-risk: low | footprint: core
+- evidence: core/no-ui-dom.test.ts strip(); core/site-page.test.ts AC4/AC5 replace chain (same idiom as the 2.4 settings-ui leg); settles when the strip becomes string-aware or a planted token is shown slipping past a pin
+- 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+
+### DW-67: busy-cabinet occupancy and the wait queue are invisible to the Visitor — E at a busy cabinet opens the coin door, a further E silently joins the scheduler queue, another E silently un-queues (toggleWait is a toggle), handover only at a canonical break with presence held, and no occupied/queued affordance exists anywhere; the owner could not sit down at Moon Patrol
+- source: owner-walk-2026-11-28 | severity: medium | fix-risk: med | footprint: core
+- evidence: core/seat.ts handleInteract E-law ladder + coin-door first press; core/patrons/scheduler.ts toggleWait (queue toggle) and break arbitration with the presence law; core/patrons/presenter.ts has no queue concept at all; owner verbatim: E does not allow me to play Moon Patrol because a player is already parked there that never leaves
+- 2026-11-28T22:38:41Z status=open owner=burndown by=owner note=candidates for the owners bmad-correct-course pass: sticky claim instead of toggle, diegetic occupancy/queue affordance plus queue confirmation (sound/aria), bounded-Patron give-up law
+
+### DW-68: the NEXT screen panel reads as an immersion-breaking non-diegetic label — owner: real arcade cabinets have no such panel; today it is an always-painted reserved zone announcing nothing; content-gate the paint (the score row already follows that law) and express announcements diegetically when Epic-3 queue/score content lands
+- source: owner-walk-2026-11-28 (round-2 strengthening of the round-1 mystery-label question) | severity: medium | fix-risk: med | footprint: core
+- evidence: core/room/cabinets.ts screenZones.next authored data + drawScreen/compositeScreen paint in core/room/surfaces.ts; the always-painted law is pinned at core/room/cabinets.test.ts:91/458-492 core/patrons/scheduler.test.ts:596-601 core/main-glue.test.ts:186/191 — those are the rework face; score zone content-only pin at cabinets.test.ts:92; owner verbatim: it takes away from the immersion experience because there is no such panel on real arcade machines
+- 2026-11-28T22:38:41Z status=open owner=burndown by=owner note=owner will run bmad-correct-course to plan; UX-DR6/DESIGN typography laws are the planning-artifact surface
