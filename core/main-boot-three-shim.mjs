@@ -7,6 +7,19 @@
 // Story 2.4 adds the PerspectiveCamera record: the Settings rows feed the
 // camera at CONSTRUCTION (fov) and at commit (fov + projection) — the boot
 // test reads the live camera's own scalar off the recorded instance.
+// Story 2.5 grows the recording domElement: an attrs map + setAttribute
+// recorder (the canvas entry label — role="img" + aria-label — must be
+// readable at the boot tier; without the recorder boot THROWS on
+// main.ts's label line, arcadeDebug stays undefined, and every downstream
+// boot leg reddens out of context) and a tag so the body-append record can
+// tell the canvas from the page. FakeUiElement's own webgl2 getContext
+// seam lives in the test file (the probe gate's answer is test state).
+// Story 2.5 also grows the fail-after-append seam: with
+// globalThis.__threeShimThrow === "after-append", the FIRST PointLight
+// construction (the room builds its lights only AFTER main.ts has appended
+// the renderer canvas) throws — driving the boot catch's page-handoff leg
+// with an already-appended canvas, the exact fault shape 1.9's every-path
+// law names.
 // Reached ONLY via the hook (parentURL guard below) from that one test
 // file; every other suite boots in its own process and sees real three.
 export * from "three";
@@ -30,6 +43,13 @@ export class PerspectiveCamera extends RealPerspectiveCamera {
 export class PointLight extends RealPointLight {
   constructor(color, intensity, distance) {
     super(color, intensity, distance);
+    // 2.5 fail-after-append seam: the room's lights build only after main.ts
+    // has appended the renderer canvas, so the FIRST throw lands on the boot
+    // catch with a canvas already in the body (the "boot throw after append"
+    // matrix row). Off by default; the boot test arms it for its own import.
+    if (globalThis.__threeShimThrow === "after-append") {
+      throw new Error("three-shim: injected post-append boot fault");
+    }
     pointLightsBuilt.push(this);
   }
 }
@@ -37,9 +57,14 @@ export class PointLight extends RealPointLight {
 export class WebGLRenderer {
   constructor() {
     this.domElement = {
+      tag: "canvas", // 2.5: the body-append record reads the canvas by tag (page-vs-canvas order)
       width: 0,
       height: 0,
       style: {},
+      attrs: new Map(), // 2.5 (AC2): attribute recorder — boot sets role/aria-label HERE
+      setAttribute(name, value) {
+        this.attrs.set(name, value);
+      },
       addEventListener() {},
       requestPointerLock() {},
     };

@@ -32,6 +32,18 @@
 // core/settings-ui.ts — this file still grows no markup (the no-ui-dom
 // leg counts their DOM over there), and the room never stops ticking
 // while the panel is up (AD-23: the absence laws pay the queue cost).
+//
+// Story 2.5 extends the boot edge with the site page (core/site-page.ts):
+// the page mounts FIRST — before the renderer exists — and a synchronous
+// WebGL2 support probe answers before any canvas is created. Fail: the
+// page's own failure block carries the copy, bootArcade never runs, and
+// the entry never half-loads. Pass: the shipped boot continues and the
+// entry beat keeps ticking behind the opaque page until the entry control
+// dismisses it. The renderer's canvas carries its assistive-tech entry
+// label (role + aria-label from one constant), and the page's skip link
+// drives the same idempotent exit view the settings hash uses. All page
+// DOM lives in core/site-page.ts — this file still grows no markup (the
+// no-ui-dom leg counts the page's DOM over there).
 
 import * as THREE from "three";
 import { createKernelLoop, type EventRecord, type KernelLoop } from "./loop.ts";
@@ -59,6 +71,12 @@ import {
   type SettingsEl,
   type SettingsPanel,
 } from "./settings-ui.ts";
+import {
+  CANVAS_LABEL,
+  mountSitePage,
+  probe3d,
+  type SitePage,
+} from "./site-page.ts";
 import { createPlayerController, EYE_HEIGHT, type PlayerController } from "./player.ts";
 import { createSeatService, type BusyGate, type SeatKeyMap, type SeatService } from "./seat.ts";
 import { createPatronScheduler, type PatronScheduler } from "./patrons/scheduler.ts";
@@ -127,7 +145,10 @@ declare global {
      * settings service (effective device rows + stored/degraded flags —
      * device-layer only, never sim state) and the guarded game-instance
      * map (the boot tier's stateHash-identity pin reads the LIVE instances
-     * to prove a settings change leaves seeded runs byte-identical). */
+     * to prove a settings change leaves seeded runs byte-identical); 2.5
+     * adds the site-page controller (state() — the console smoke and the
+     * boot tier read whether the page is open/closed/failed; the page is
+     * outside-fiction pre-entry DOM, zero room-surface claims). */
     arcadeDebug: {
       player: PlayerController;
       loop: KernelLoop;
@@ -142,34 +163,90 @@ declare global {
       atmosphere: AtmosphereDebug[];
       settings: SettingsService;
       instances: Map<string, GameInstance>;
+      sitePage: SitePage;
     };
   }
 }
 
-// Story 1.9 (AC4): the boot gate. Renderer construction is the usual
-// thrower (a browser without WebGL2 — three 0.187's floor), but the catch
-// spans the WHOLE bootArcade() body: any boot-phase throw (a failed
-// scene build, a painter with no 2d context) lands on the workbench panel
-// instead of a half-built page. bootCanvas is the append's receipt: a
-// fault AFTER the canvas is in hands that canvas to the remove-first
-// mount, so the body never holds two canvases on any path (AC4's every-
-// path law). Every pre-existing boot law substring is byte-unchanged
-// inside bootArcade() (the source pins survive the wrap), and a throwing
-// mount is one logged line — the catch itself must never die uncaught.
+// Story 1.9 (AC4) boot gate, extended by Story 2.5 (AC1/AC3): the whole
+// boot body still sits behind ONE try/catch, now wrapping bootSite() —
+// which mounts the site page (core/site-page.ts) FIRST, runs the
+// synchronous WebGL2 support probe, and only a supported environment ever
+// reaches bootArcade(). Renderer construction stays the usual thrower (a
+// browser without WebGL2 — three 0.187's floor), and the catch still spans
+// every boot-phase throw — but the handoff target moved: the failure goes
+// to the PAGE (removeCanvas(bootCanvas) drops any already-appended 3D
+// canvas through the page's own single body removal FIRST, then
+// showFailure() replaces the page's content), because the pre-boot failure
+// panel now lives ON the site page (AC3). mountWorkbench keeps exactly ONE call
+// site in this file — the one-shot mid-run stall swap further below, whose
+// entry.ts stall law stays byte-identical. bootCanvas is still the
+// append's receipt, so the body never holds two canvases on any path
+// (1.9's every-path law survives the move). Every pre-existing boot law
+// substring is byte-unchanged inside bootArcade(); a throwing handoff is
+// one logged line — the catch itself must never die uncaught.
 let bootCanvas: HTMLCanvasElement | null = null;
+// (No `= null` initializer: bootSite() assigns this from inside its own
+// function body, and control-flow analysis can only see the initializer at
+// the catch — an explicit null would collapse the guard below to never.)
+let sitePage: SitePage | undefined;
+// 2.5 skip-link seam: openExitView is a closure inside bootArcade (it
+// needs settings/input/player), and bootArcade hands the hook its
+// reference before any click can land — a probe-fail page never reaches
+// the handler (its failure block carries no skip link). The hook reuses
+// the SAME idempotent path the #settings hash hook below uses: never a
+// reload, never a hash clear (2.4's BH-9 posture).
+let openSettingsHook: () => void = () => {};
 try {
-  bootArcade();
+  bootSite();
 } catch (err) {
   console.error("[boot] the arcade could not open:", err);
   try {
-    mountWorkbench({ reason: "unsupported", removeCanvas: bootCanvas, width: window.innerWidth, height: window.innerHeight });
+    if (sitePage != null) {
+      // The canvas leaves FIRST — 1.9's every-path law ("never holds two
+      // canvases on any path") must not wait on the failure block's own
+      // build (a throwing showFailure would otherwise strand the canvas).
+      if (bootCanvas != null) sitePage.removeCanvas(bootCanvas); // the append receipt leaves via the page's own single body removal
+      sitePage.showFailure();
+    }
   } catch (mountErr) {
-    console.error("[workbench] the panel could not mount:", mountErr);
+    console.error("[site-page] the failure block could not mount:", mountErr);
   }
+}
+
+// Story 2.5 (AC1/AC3): the page mounts before the renderer exists —
+// first in DOM order, so every later surface (canvas, vignette, settings
+// panel) paints above it — and the probe answers before renderer
+// construction: on fail the failure block replaces the page's content,
+// bootArcade() never runs, and the entry never half-loads (zero canvases
+// ever appended; Decided-in-stage 1: the page overlays the auto-running
+// beat rather than gating it — 2.4's #settings-at-load posture, and every
+// entry.ts exact-tick pin stays byte-preserved). On pass the shipped boot
+// continues untouched until the entry control dismisses the page.
+function bootSite(): void {
+  sitePage = mountSitePage(document, {
+    onEnter: () => sitePage?.close(),
+    onSettings: () => openSettingsHook(),
+    onReload: () => location.reload(),
+  });
+  if (!probe3d(document)) {
+    sitePage.showFailure();
+    return;
+  }
+  bootArcade();
 }
 
 function bootArcade(): void {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  // Story 2.5 (AC2, UX-DR22): the canvas's assistive-tech entry name —
+  // role="img" + aria-label from the single exported constant, set on the
+  // renderer's own element at construction (Decided-in-stage 7: a canvas
+  // whose rendered content is otherwise unexposed). The boot shim's
+  // domElement attribute recorder asserts the pair at the boot tier;
+  // setAttribute stays unbanned in the no-ui-dom main.ts leg on purpose —
+  // this labels a node, it grows no markup.
+  renderer.domElement.setAttribute("role", "img");
+  renderer.domElement.setAttribute("aria-label", CANVAS_LABEL);
   // Story 2.0 (brief section 5): the tone-curve substrate the DW-23
   // exposure law is re-pinned against — ACES filmic at exposure 1.0. The
   // scene.test.ts exposure pins derive their literals from measurements
@@ -718,6 +795,7 @@ function bootArcade(): void {
     if (vignetteOverlay != null) setVignetteVisible(vignetteOverlay, rows.vignette);
   }
   applyRows(settings.rows());
+  openSettingsHook = openExitView; // 2.5 skip-link seam: the site page's skip link drives the SAME idempotent openExitView path as the hash hook below (never a reload, never a hash clear)
   // Story 2.4 deep link (and 2.5's skip-link hook): a fresh load carrying
   // the settings hash boots straight into the exit view over the street
   // context — the entry beat keeps ticking behind the panel (matrix
@@ -997,6 +1075,9 @@ function bootArcade(): void {
   // frame writes — the smoke walk reads the gradient's numbers); 2.4 adds
   // the settings service (the effective device rows + stored/degraded —
   // never sim state) and the guarded instances map (the boot tier reads
-  // live stateHash sequences to prove settings never fork a seeded run).
-  window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances };
+  // live stateHash sequences to prove settings never fork a seeded run);
+  // 2.5 adds the site-page controller (state() — open/closed/failed; the
+  // boot tier reads it, and sitePage! is honest here: bootArcade only runs
+  // after bootSite mounted the page).
+  window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances, sitePage: sitePage! };
 }

@@ -2,7 +2,8 @@
 title: 'Story 2.5: The site page and honest disclosures'
 type: 'feature'
 created: '2026-11-28'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '7b211e5fedaf494baf2ce9753318d8caf646f5e7'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -41,6 +42,38 @@ deferred:
       with 3D support".
     location: >-
       core/site-page.ts probe3d(); core/entry.ts L119-121, L135-139 (read-only)
+    severity: low
+  - summary: >-
+      Where focus and the assistive-tech announcement land after the page is
+      dismissed is unpinned at every executed tier: the entry button is removed
+      from inside the focused subtree and the revealed canvas carries
+      role="img" + aria-label but no tabindex, so real AT focus drops to
+      <body>; whether that strands a screen-reader visitor is observable only
+      in a browser (maybe-false at the shipped tiers — neither the fake-doc nor
+      the boot stub models focus at all).
+    evidence: |-
+      Settles at the Epic-3 browser harness / M1 walk: Tab to the entry
+      control, press Enter, observe where focus and the announcement go. If
+      the canvas needs a tabindex or the dismissal needs an explicit focus
+      move, that lands with the browser tier.
+    location: >-
+      core/site-page.ts close(); core/site-page.test.ts dismissal legs;
+      core/main-boot-qa.test.ts skip/dismissal legs
+    severity: medium (unverified)
+  - summary: >-
+      The source-scanning legs strip comments naively (cut at any //, including
+      inside string literals), so a banned primitive token or claim vocabulary
+      planted inside a string literal after // stays invisible to the
+      vocabulary census and banned-token scans — a pre-existing 2.4 convention
+      limit (the settings-ui leg shares it) that this story's leg extends
+      rather than introduces; today it only truncates the ISSUES_URL literal,
+      harmlessly.
+    evidence: |-
+      Settles when the strip becomes string-aware, or when a planted token
+      after // inside a literal is shown slipping past a pin.
+    location: >-
+      core/no-ui-dom.test.ts strip(); core/site-page.test.ts AC4/AC5 replace
+      chain (same idiom as the 2.4 settings-ui leg)
     severity: low
 ---
 
@@ -128,7 +161,38 @@ deferred:
 
 ## Review Triage Log
 
-(empty until first review pass)
+### 2026-11-28 — Review pass
+- verdicts: 29 findings — high 0, medium 4, low 18, false 6, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` Intent #1: matrix "Boot throw after append" row is substring-only — no executed leg drove a post-append boot fault through the new catch — — grouped G1; fix: fifth boot-qa leg `./main.ts?boot-throw-after-append` (shim `__threeShimThrow` PointLight seam fires only after the canvas append), asserting page-first, exactly one canvas ever in the body record and the same node in the removal record, failure block on the page, `window.arcadeDebug` unchanged. Mutation M7 observed red.
+  - `[false]` `[reject]` Intent #2: "arcadeDebug unchanged" weaker than the row's "undefined" wording — refuted: `arcadeDebug` is assigned only inside `bootArcade()`, so an unchanged reference is the strongest in-process observation that bootArcade never ran; the leg's message documents the tier. Fresh-load undefined stays in the browser-tier envelope (frontmatter item 1).
+  - `[low]` `[reject]` Intent #3: paint/stacking ("never glimpsed half-contexted", later surfaces above) exercised only as DOM order + style literals — composited consequence of pinned append order; the intent itself excludes a browser-E2E tier and deferred item 1 already carries this exact envelope; fix is browser-tier verification, not code.
+  - `[low]` `[reject]` Intent #4: a11y posture (Tab reachability, focus-visible, label utility) structural proxies only — same deferred browser-tier envelope (frontmatter item 1); the shipped tier pins exactly the attributes and hit-target constants it claims.
+  - `[low]` `[reject]` Intent #5: verbatim sentences double-entered (module + test literals) and could drift from the epic AC together — met only if someone rewords the epic AC and forgets the pins; byte-verbatim pins plus the owner-veto gate are the check; a test reading the planning artifact adds a new coupling, more than a direct fix.
+  - `[low]` `[reject]` Intent #6: "closing settings returns to the page" visible return unexercised — stacking consequence of the pinned body-append order (page appended first); real overlay is browser tier (deferred item 1's envelope); page-stays-open IS pinned at boot tier.
+  - `[false]` `[reject]` Intent #7: walk-out row "satisfied by re-running the pre-existing 2.4 legs" — refuted: the row's promise is non-disturbance under the new DOM order, and re-running those exact legs with boot-1's page open IS that re-execution; the boot-2/#settings legs pin page/panel order directly. No new leg was owed.
+  - `[false]` `[reject]` Intent reverse-direction note (tests beyond contract text: failure page's missing skip/entry assertions, ASCII law, CONTROLS_ROWS, exact ISSUES_URL, probe undefined/throw legs) — no bad outcome claimed or found; the extra legs are coverage, and the ISSUES_URL pin exists because ruling U-10 owns that string.
+  - `[low]` `[patch]` Intent nit: three main-boot-qa assertion messages still say a boot throw "lands on the workbench" — shared entry with blind #3 (same stale prose); reworded to the site-page failure block.
+  - `[false]` `[reject]` Intent nit: main.ts control-flow comment ("an explicit null would collapse the guard to never") enforced only by tsc, "passes either way" — refuted by tsc probe: `let sitePage: SitePage | null = null` reddens TS2322, and the never-collapse produces TS2339 at main.ts:206-207; the comment is accurate and the guard law is compiler-enforced.
+  - `[low]` `[patch]` Edge #1: `showFailure()` from a closed page swaps a failure block onto the detached root and flips state — an invisible failure screen, unpinned in either direction — grouped G2 with blind #5 (shared root cause: the unguarded transition); fix: guard `if (state !== "open") return` + unit pin. Mutation M8 observed red.
+  - `[low]` `[reject]` Edge #2: probe's throwaway webgl2 context lingers until GC on context-capped browsers — one discarded, unreachable throwaway context per page load is the standard support-floor idiom (browsers GC/reclaim per the WebGL context limit); no bad outcome shown at any reachable count; the loseContext plumbing guard adds surface for a theoretical cap.
+  - `[low]` `[patch]` Edge #3: fixed 680px measure + default overflowX → narrow desktop window broken (edge says "clipped and unreachable"; the layer's own overflow analysis refutes that — the root does scroll horizontally — but the spurious scrollbar is real) — grouped G3 with blind #8; fix: `content.style.width = "min(680px, calc(100% - 48px))"` riding the existing SettingsStyle members (the edge's maxWidth fix would widen settings-ui's family, forbidden). Mutation M9 observed red.
+  - `[low]` `[reject]` Blind #1: boot catch has no last-resort surface if `mountSitePage` itself throws (R-E(i)) — the mount is deterministic straight-line DOM building; if `createElement` fails no surface is buildable; restoring the painted workbench fallback adds a branch and re-breaks the Code Map's moved pin + the intent's "catch hands the page" law; the intent's own Decided-in-stage settles the boot-catch handoff. Both readings considered; (i) stands.
+  - `[medium]` `[patch]` Blind #2: the catch's new handoff is never exercised, only text-pinned (`main-glue.test.ts:449-450`), and the spec's mutation list recorded nothing for it — grouped G1 with intent #1 and the verification-gap main finding; same executed-leg fix; M7 reddens it.
+  - `[low]` `[patch]` Blind #3: three stale "lands on the workbench" comments/messages at main-boot-qa (pre-existing prose this change kills) — patched: now name the site page's failure block (with the mid-run stall case keeping the workbench wording).
+  - `[low]` `[patch]` Blind #4: moved-pin comment at main-glue bootCanvas still justifies itself with the deleted `removeCanvas:` parameter recipe — patched: recipe now names `sitePage.removeCanvas(bootCanvas)` in the catch plus the executed leg.
+  - `[low]` `[patch]` Blind #5: unguarded `closed -> failed` in `showFailure()` (site-page.ts) — grouped G2 (shared root cause with edge #1); guard + pin as above.
+  - `[maybe-false]` `[defer]` Blind #6: no pin where focus/announcement lands after dismissal — entry button removed from the focused subtree, revealed canvas role=img without tabindex; whether AT strands the visitor is unobservable at every shipped tier (fake doc and boot stubs model no focus). If-true grade medium (unverified). Would settle at the Epic-3 browser walk / M1: Tab to Enter, press it, watch focus and announcement. Added as frontmatter deferred item 3.
+  - `[low]` `[reject]` Blind #7: the spec's Shared-surfaces paragraph omits the `location.reload()` recorder the same diff grew — the fix is to edit this build's spec prose, which triage rejects on its own terms; the recorder is in fact pinned and exercised (boot-qa reload-leg assertion).
+  - `[low]` `[patch]` Blind #8: 680px content with no cap forces a horizontal scrollbar under ~728px viewport — grouped G3 with edge #3; same fix; M9 reddens it.
+  - `[low]` `[patch]` Blind #9: the Rule 19 list skips falsifiability for its own new executed laws (skip-link preventDefault, injected-reload recorder) — grouped G4 with vgap #5; now demonstrated + recorded (M10, M11).
+  - `[low]` `[reject]` Blind #10: `FakeUiElement.fire` stamps recorders onto caller events and the 2.5 counters are file-global — pre-existing 2.3/2.4 shim posture this story extended, not introduced; every 2.5 leg snapshots before acting (the verification-gap layer independently re-confirmed order-insensitivity), and the fresh-environment/either-order AC pins hermeticity; rewriting the shared shim posture is far more than a direct fix.
+  - `[medium]` `[patch]` Vgap main: deleting the catch's `sitePage.showFailure();` keeps the whole suite green — the glue substring pin matches the identical occurrence in `bootSite()`, and no boot leg ever reaches the catch — grouped G1; the executed fifth leg + M7 close it.
+  - `[false]` `[reject]` Vgap: `location.hash === ""` assertion "cannot fail" — refuted: it reddens under the plausible seam mutation routing the skip via `location.hash = "#settings"` (everything else stays green); falsifiable at the stub level, kept alongside the preventDefault counter pin.
+  - `[medium]` `[patch]` Vgap: catch ordering — `showFailure()` before `removeCanvas(bootCanvas)` makes the every-path "body never holds two canvases" law conditional on the failure block's own build surviving — grouped G1; fix: removeCanvas first with the 1.9 law cited in the new comment; the executed leg pins canvas-count 1 on this path.
+  - `[low]` `[defer]` Vgap: the censuses' naive comment-strip cuts at any `//` including inside string literals (the ISSUES_URL line is truncated today, harmlessly), so planted tokens after `//` in a literal slip past the vocabulary/banned-token scans — pre-existing 2.4 convention (the settings-ui leg shares it), extended not introduced here; settles with a string-aware strip or a demonstrated planted-token slip. Added as frontmatter deferred item 4.
+  - `[low]` `[patch]` Vgap: the AC7 demonstrated-mutation record covers only the dismissal conjunct, not "skip reaches the REAL openExitView" — grouped G4 with blind #9; now demonstrated + recorded (M12).
+  - `[false]` `[reject]` Vgap: "Rule 19 coverage otherwise holds, hermeticity checks out, census numbers re-derived" — filed under Other findings but claims no bad outcome; corroboration of the pinning block (census counts, order-insensitive counters, AC-to-mutation coverage) — nothing to act on, kept as evidence.
 
 ## Design Notes
 
@@ -167,9 +231,46 @@ deferred:
 
 **Shared surfaces:** `core/no-ui-dom.test.ts` per-module allowlist set (new site-page leg; workbench-leg wording at :104; dev-serve module URL list), `main-glue.test.ts:449` mountWorkbench count 2 -> 1 (moved pin) and the boot-catch substring pin; boot-qa fake-global set (shim `domElement.setAttribute` recorder, FakeUiElement `getContext` + event `preventDefault`) — shared by every future boot test; boot body-append order (page, canvas, vignette, panels) — order-reading assertions re-pin with it; `window.arcadeDebug` additive `sitePage` leg (field-access readers only, no whole-object deepEqual); index.html body `["script"]` pins unchanged. Hermeticity: every test added or changed passes on a fresh environment, in either order; no test touches :5173 or another test's state.
 
+**Pinning tests & demonstrated mutations (Rule 19, implement pass + post-review patch round — each applied, observed red, reverted; tree byte-identical after):**
+- AC1 page tree/verbatim: `mutation: reworded DISCLOSURE_ROWS[0] in core/site-page.ts -> site-page.test.ts "AC1/UX-DR15: the mounted page carries..." deepEqual went red.`
+- AC2 canvas label: `mutation: commented out the aria-label setAttribute line in core/main.ts -> main-boot-qa.test.ts "2.5 boot tier (AC1/AC2, default-boot legs)" aria-label-record assertion went red.`
+- AC3 probe gate: `mutation: neutered the gate to if (false) in core/main.ts -> main-boot-qa.test.ts "2.5 boot tier (AC3 falsifier leg)" one-append/zero-canvas assertions went red.`
+- AC4 colour law: `mutation: replaced toCss(UI_TEXT) with "#ffffff" in core/site-page.ts -> site-page.test.ts "AC4: the fixed opaque full-viewport UI_SURFACE root..." zero-CSS-literals pin went red.`
+- AC5 claim absence: `mutation: seeded CLAIM_ROWS with one claim sentence in core/site-page.ts -> site-page.test.ts "AC1/UX-DR15" (zero data-claim rows) AND "AC4/AC5, negative laws" (length pin + vocabulary census) went red.`
+- AC7/matrix Entry-click dismissal idempotence: `mutation: loosened the close() guard to if (state === "failed") return in core/site-page.ts -> site-page.test.ts "dismissal is one body removal, idempotent..." went red (second close re-removed).`
+- Matrix "Boot throw after append" (catch handoff, post-patch executed leg): `mutation: commented out the catch body's sitePage.showFailure() call in core/main.ts -> main-boot-qa.test.ts "Story 2.5 boot tier (matrix 'Boot throw after append' row, executed)" failure-block assertion went red (pre-patch this path was substring-pinned only — the identical substring in bootSite() hid the deletion from the glue pin; triage G1).`
+- showFailure closed-state guard (G2): `mutation: loosened the showFailure() guard to if (state === "failed") return in core/site-page.ts -> site-page.test.ts "dismissal is one body removal..." (the detached root's tree never gains a data-block=failure node; state stays closed) went red.`
+- AC4 width cap (G3): `mutation: set the content width back to plain "680px" in core/site-page.ts -> site-page.test.ts "AC4..." width pin (min(680px, calc(100% - 48px))) went red.`
+- Skip-link never-a-hash-clear mechanism: `mutation: deleted the skip handler's preventDefault call in core/site-page.ts -> site-page.test.ts "handler wiring" prevented-counter leg went red.`
+- Failure-block injected reload seam: `mutation: stubbed the glue's onReload to () => {} in core/main.ts -> main-boot-qa.test.ts "AC3 falsifier leg" location stub reload-recorder assertion went red.`
+- Skip-link REAL openExitView conjunct (AC7/Rule 1): `mutation: stubbed the glue's onSettings to () => {} in core/main.ts -> main-boot-qa.test.ts "the skip link reaches the REAL openExitView" body-record panel-count leg went red.`
+
 **Manual checks (deferred tier, report never claim):** on a self-started dev-server port (never the lead's :5173): load with JS DevTools WebGL2 unavailable (or a console override) — the page shows the failure block and no canvas exists; press Enter — page removes, room already live behind; Tab through the page — focus reaches entry, controls list, issues, skip link; skip link opens Settings above the page, Back returns to the page. By-eye/browser claims stand in frontmatter deferred item 1 — the M1 walk and Epic-3 harness own them.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary.** Story 2.5 ships the site page: `core/site-page.ts` — the third outside-fiction DOM module (injected-doc idiom, token fence, zero hex) — mounts FIRST in the boot try, before any renderer exists. A synchronous `probe3d()` WebGL2 floor gates `bootArcade()`: on fail the body holds zero canvases and the page itself renders the Epic-1 panel content (imported WORKBENCH constants + the UX-DR15 sentence + Reload through the injected seam). Post-append boot throws keep containment: the catch hands the page (removeCanvas receipt first, then showFailure — the 1.9 every-path canvas law now executed on this path). The canvas carries its assistive-tech entry name (`role="img"` + `aria-label`). The skip link drives the real `openExitView` (hash untouched); the entry control dismisses idempotently; CLAIM_ROWS ships empty as Story 2.6's verbatim seam. Copy constants stand exactly as ruling U-10 states (owner veto window respected).
+
+**Files changed.**
+- `core/site-page.ts` (new) — page module: copy constants (six byte-verbatim demand sentences + authored rows), fixed opaque full-viewport root mounted first, entry/skip controls, `probe3d()`, lazy failure-block builder, lifecycle controller (`state`/`showFailure`/`close`/`removeCanvas`).
+- `core/site-page.test.ts` (new) — 8 unit legs: page tree + verbatim rows, handler wiring (preventDefault + injected seams), probe boolean-safety, dismissal law + closed-guard pin, failure block idempotence, AC4 fixed-overlay style + zero-hex + width cap, negative vocabulary/claim census, reload re-mount independence.
+- `core/main.ts` — boot try wraps `bootSite()`; page mount first; probe gate before renderer construction; canvas `aria-label` setAttribute at construction; catch handoff to the page (removeCanvas before showFailure, law cited inline).
+- `core/main-boot-three-shim.mjs` — attribute recorder for the label pin; probe context-answer knob; `__threeShimThrow` PointLight seam so a fifth boot faults AFTER the canvas append.
+- `core/main-boot-qa.test.ts` — three new 2.5 boot legs (default-boot order + recorded label; skip → REAL openExitView + idempotent dismissal; AC3 falsifier) plus the executed "Boot throw after append" leg; three stale workbench-handoff messages reworded; header updated.
+- `core/main-glue.test.ts` — moved pins: mountWorkbench call-count 2 -> 1, boot-catch substring pin, corrected mutation-recipe comment.
+- `core/no-ui-dom.test.ts` — third allowlist leg: per-tag census ({canvas:1, div:3, h1:1, button:2, section:2, h2:3, ul:2, li:2, p:2, a:2}), 20 createElement / 19 appendChild / 1 body mount / 2 removals / 3 listeners / 33 style / 12 textContent, banned-token scan; dev-serve module-URL list extended.
+- spec (this file) — frontmatter, pinning/mutation records, triage log, this result.
+
+**Review findings breakdown** — 29 findings (0 high, 4 medium, 18 low, 6 false, 1 maybe-false); 13 rows patched into 6 entries, 2 deferred, 14 rejected (full evidence in the triage log).
+- Patched: G1 (medium — catch handoff substring-only AND ordered showFailure-before-removeCanvas: executed fifth boot leg + removeCanvas-first + M7, M3 legs) — intent #1, blind #2, vgap main, vgap ordering; G2 (low — closed->showFailure invisible failure: guard + pin + M8); G3 (low — 680px no cap: `min(680px, calc(100% - 48px))` inside existing SettingsStyle members + pin + M9); G4 (low — unrecorded falsifiability for preventDefault/reload/openExitView seams: M10-M12); stale boot-qa prose (low); stale moved-pin mutation recipe (low).
+- Deferred to frontmatter (items 3, 4): focus/announcement landing after dismissal (maybe-false, medium-if-true — Epic-3 walk settles it); naive `//`-in-string strip blind spot in the source-scanning legs (low — pre-existing 2.4 convention).
+- Rejected with reasons: mount-throw has no last-resort surface (deterministic straight-line mount; fix re-adds the branch the Code Map moved pin forbids; intent settled both readings); "arcadeDebug unchanged weaker than undefined" (false — assigned only inside bootArcade, strongest in-process observation); paint/stacking, a11y-proxy, and settings-return-visible (three lows — composited/AT consequences of pinned DOM order, the intent excludes the browser tier and deferred item 1 carries it); verbatim double-entry drift (epic copy reword + forgotten pins is the only meeting, owner-veto gate checks it; a test reading the planning artifact adds coupling); walk-out row "just re-runs 2.4 legs" (false — the re-run under an open boot-1 page IS the new-order execution); reverse-direction note (false — no bad outcome; extra legs are coverage); `location.hash === ""` "cannot fail" (false — a hash-writing seam mutation reddens it); shared-surfaces prose omission (fix edits this build's spec); `= null` comment claim (false — tsc probe reddens TS2322/never-collapse; comment accurate); probe context lingers to GC (one throwaway discarded context per load, browsers reclaim; loseContext plumbing for an unshown cap); `fire()` stamps + global counters (pre-existing shared shim posture, snapshot-before-act discipline, hermeticity pinned either-order); vgap corroboration bullet (false — claims no defect, kept as evidence).
+
+**Follow-up review recommendation: `followup_review_recommended: false`.** First pass; patched entries by verdict: 1 medium (G1), 5 low; a first pass needs a patched high or two patched mediums — neither occurred.
+
+**Verification performed.** `npm run typecheck` clean; batch 1 `node --test core/site-page.test.ts core/workbench.test.ts core/entry.test.ts core/entry-qa.test.ts` -> 27 pass / 0 fail; batch 2 `node --test core/main-glue.test.ts core/main-boot-qa.test.ts core/no-ui-dom.test.ts` -> 40 pass / 0 fail (incl. the fifth boot leg); `npm test` -> 537 pass / 0 fail; `node ci/depcheck.mjs`, `node ci/lint-bans.mjs`, `node tools/gen-registry.mjs && git diff --exit-code -- generated/` all clean; `npm run build` clean (406 ms, the pre-existing three.js 500 kB chunk warning only). Rule 19: 12 mutations applied, observed red, reverted (6 implement-pass AC1-AC5/dismissal + 6 post-patch: catch-leg M7, closed-guard M8, width-cap M9, preventDefault M10, onReload-stub M11, onSettings-stub M12); `grep -rn MUTATION-TEST core/` clean after reverts; both batches re-green after the final revert. Manual browser-tier checks NOT run (lead owns :5173; the spec's manual block stays with the M1 walk) — the deferred items above label exactly what stands unclaimed.
+
+**Residual risks.** The four frontmatter deferred items are the whole list: browser-tier claims (1), probe bound to support-not-speed (2), focus landing after dismissal (3), naive strip blind spot (4). The issues-link/copy constants ride ruling U-10 verbatim under the owner veto window; the mid-run stall law and every 1.x/2.0-2.4 pin outside the named moved pins are byte-preserved.

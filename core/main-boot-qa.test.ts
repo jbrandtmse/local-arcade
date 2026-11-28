@@ -22,6 +22,18 @@
 // events, the tempo cadence off the loop, the walk-out panel/queue-cost
 // law, the deep-link second boot, and the settings-vs-stateHash identity
 // row across two boots of the same seeded instance.
+// Story 2.5 extends the fake-global set once more: the recording element's
+// getContext answers webgl2 CONFIGURABLY (truthy default keeps the three
+// shipped boots passing the probe gate; null drives the probe-fail fourth
+// boot), fired events gain a preventDefault recorder (the skip link's
+// never-a-hash-clear law), and the location stub grows a reload recorder
+// (the failure block's injected-reload leg). The shim's domElement records
+// setAttribute, so the canvas entry-label pair is readable at the boot
+// tier. The 2.5 legs: page-first body order + the recorded label pair,
+// the skip link reaching the REAL openExitView, entry-click dismissal,
+// the probe-fail boot (zero canvases ever appended), and the
+// fail-after-append boot (the catch hands a page-owned failure over with
+// the appended canvas removed first — the every-path law executed).
 // Hermeticity: this file creates its own stub globals at boot and never
 // touches :5173, generated/, or any other suite's state (per-file process
 // isolation under node --test).
@@ -148,10 +160,28 @@ class FakeUiElement {
     arr.push(h);
     this.listeners.set(t, arr);
   }
-  getContext(): null {
+  getContext(kind: string): unknown {
+    if (kind === "webgl2") {
+      // 2.5 probe seam: the support probe's answer is test state. "truthy"
+      // (default) keeps every shipped boot passing the gate; the probe-fail
+      // leg flips it to "null" for its own boot. The probe canvas is still
+      // never appended — the body record proves it.
+      return webgl2Mode === "truthy" ? { drawingBufferWidth: 0 } : null;
+    }
     return null; // workbench's canvas path only; the room paints on OffscreenCanvas
   }
   fire(t: string, ev?: unknown): void {
+    if (ev != null && typeof ev === "object") {
+      // 2.5 (skip link): fired events grow a preventDefault recorder when
+      // the caller's event carries none — the never-a-hash-clear law is
+      // observable at the boot tier.
+      const e = ev as Record<string, unknown>;
+      if (typeof e.preventDefault !== "function") {
+        e.preventDefault = () => {
+          preventDefaultCalls += 1;
+        };
+      }
+    }
     for (const h of this.listeners.get(t) ?? []) h(ev);
   }
 }
@@ -163,6 +193,11 @@ function collectTree(el: FakeUiElement): FakeUiElement[] {
 const bodyAppended: FakeUiElement[] = [];
 const bodyRemoved: FakeUiElement[] = [];
 let exitPointerLockCalls = 0;
+// 2.5 boot-tier state: the probe answer (truthy = supported), the fired-
+// event preventDefault recorder, and the location.reload() recorder.
+let webgl2Mode: "truthy" | "null" = "truthy";
+let preventDefaultCalls = 0;
+let reloadCalls = 0;
 const matchMediaQueries: string[] = [];
 
 let rafQueue: Array<() => void> = [];
@@ -188,7 +223,18 @@ const storeMap = new Map<string, string>();
     storeMap.set(k, v);
   },
 };
-(globalThis as Record<string, unknown>).location = { hash: "" };
+// 2.5: the location stub grows a reload recorder (the failure block's
+// injected onReload reaches it through main.ts glue; the page module
+// itself never names the primitive).
+function setLocationStub(hash: string): void {
+  (globalThis as Record<string, unknown>).location = {
+    hash,
+    reload: () => {
+      reloadCalls += 1;
+    },
+  };
+}
+setLocationStub("");
 (globalThis as Record<string, unknown>).document = {
   body: {
     appendChild: (n: FakeUiElement) => {
@@ -250,9 +296,9 @@ function pump(count: number): void {
   }
 }
 
-// --- boot the shipped entry (the boot catch's workbench path leaves
-// window.arcadeDebug undefined -- asserted below, loudly, on any boot
-// throw) ---
+// --- boot the shipped entry (the boot catch's site-page failure handoff
+// leaves window.arcadeDebug undefined -- asserted below, loudly, on any
+// boot throw) ---
 
 const mainModule = await import("./main.ts");
 void mainModule;
@@ -281,6 +327,7 @@ while (debug != null && debug.entry.phase() !== "control" && guard < 3000) {
 import { CABINET_LIGHT_INTENSITY, CABINET_LIGHT_REACH, CABINET_PHASE_CYCLE_TICKS, cabinetPlacements, placementGeometry } from "./room/cabinets.ts";
 import { collisionVolumes, ENTRY_SPAWN, INTERIOR } from "./room/collision-volumes.ts";
 import { SETTINGS_KEY, type SettingsRows } from "./settings.ts";
+import { CANVAS_LABEL } from "./site-page.ts";
 import { BOB_AMPLITUDE } from "./player.ts";
 import {
   HAZE_FLOOR,
@@ -318,7 +365,7 @@ function pairLights(): LightRec[] {
 }
 
 test("Story 2.3 boot tier (AC1/AC3): the shipped boot reaches entry phase control headless, and the shipped frame() glow block WRITES the arcadeDebug rows by its own law product at the spawn pose -- distance is the XZ Euclidean to the placement centre, haze is hazeFactor of it (the Near row at 1 inside HAZE_NEAR_M), glowIntensity is exactly CABINET_LIGHT_INTENSITY x pulseApplied x hazeFactor, pulseApplied is glowPulse of the cabinet phase counter, and the built halo/spill pair plus every bleed node settle to the row's numbers", () => {
-  assert.ok(debug, "the shipped boot reached arcadeDebug (a boot throw lands on the workbench and leaves it undefined)");
+  assert.ok(debug, "the shipped boot reached arcadeDebug (a boot throw lands on the site page's failure block and leaves it undefined)");
   assert.equal(debug.entry.phase(), "control", "the entry beat completes on the deterministic pump clock -- no browser, no rAF, no :5173");
   assert.equal(debug.atmosphere.length, cabinetPlacements.length, "one atmosphere row per lit cabinet");
 
@@ -605,12 +652,15 @@ test("Story 2.4 boot tier (AC4/AC7): #settings at load boots STRAIGHT into the e
   const rows1 = debug.settings.rows(); // settings X: everything committed during the tier above
   const removed0 = panelCount(bodyRemoved);
   const locks0 = exitPointerLockCalls;
-  (globalThis as Record<string, unknown>).location = { hash: "#settings" };
+  setLocationStub("#settings");
   await import("./main.ts?settings-boot");
   const d2 = (globalThis as Record<string, any>).window.arcadeDebug;
   boot2AtPump = pumpsRun;
   assert.ok(d2, "the deep-link boot reached arcadeDebug (a throw would land the workbench and leave it undefined)");
   assert.equal(panelCount(bodyAppended), 3, "the panel is UP AT BOOT — no walk needed (the hash hook, executed over the street/entry context)");
+  assert.equal(d2.sitePage.state(), "open", "2.5 matrix #settings-at-load row: the site page AND the settings panel are both open at load — the panel above, later DOM order (the deep-link page is this boot's, mounted before the hash hook ran)");
+  const page2 = bodyAppended.filter((n) => n.attrs?.get("data-page") === "site")[1]!;
+  assert.ok(page2 != null && bodyAppended.indexOf(page2) < bodyAppended.indexOf(bodyAppended.filter(isPanel).at(-1)!), "2.5: the boot-2 page mounted BEFORE its deep-linked panel (mutation: mount the page after bootArcade and the panel precedes it — order reddens here and at the glue tier)");
   assert.deepEqual(d2.settings.rows(), rows1, "return visit: the stored payload rides verbatim (the matrix Return-visit row, executed across a real module re-import)");
   assert.equal(matchMediaQueries.length, 1, "...and the seed port was NEVER consulted again (AC4's never-re-seed law, executed)");
   assert.equal(shim.camerasBuilt.length, 2, "the second boot constructed its own camera");
@@ -653,7 +703,7 @@ test("Story 2.4 boot tier (AC5): accommodations never fork a run — the boot-2 
     pump(1);
     seqX.push({ age: pumpsRun - boot2AtPump, h: instX.stateHash() });
   }
-  (globalThis as Record<string, unknown>).location = { hash: "" };
+  setLocationStub("");
   await import("./main.ts?identity-boot");
   const d3 = (globalThis as Record<string, any>).window.arcadeDebug as Record<string, any>; // boot 3
   assert.ok(d3.settings, "boot 3 reached the debug handle (a boot throw would land the workbench instead)");
@@ -683,4 +733,99 @@ test("Story 2.4 boot tier (AC5): accommodations never fork a run — the boot-2 
   for (let i = 0; i < K; i += 1) {
     assert.equal(seqY[i], seqX[i]!.h, `sample ${i} (age ${seqX[i]!.age}): settings Y forked the seeded run (AC5 — accommodations are device-layer, never replay currency; AD-26)`);
   }
+});
+
+// --- Story 2.5 boot tier: the site page legs. Boot 1's page is STILL open
+// at this point (nothing above dismissed it — every 2.3/2.4 leg ran behind
+// it), so the page-order, skip, and entry legs read boot 1's live page;
+// the probe-fail leg is a dedicated FOURTH boot with the webgl2 answer
+// flipped to null. All of it is this file's own stub state. ---
+
+const page1 = bodyAppended[0]!;
+
+test("Story 2.5 boot tier (AC1/AC2, default-boot legs): the page is the boot's FIRST body append (page, canvas, vignette, panel order), bootArcade ran normally behind it (arcadeDebug.sitePage open), and the renderer canvas carries the recorded entry label — role=img + aria-label equal to CANVAS_LABEL (shim attribute recorder)", () => {
+  assert.equal(page1.attrs?.get("data-page"), "site", "the site-page root is bodyAppended[0] — mounted by bootSite() before the renderer exists, so every later surface paints above it");
+  assert.equal(bodyAppended[1]?.tag, "canvas", "the renderer canvas is appended AFTER the page (the 2.4 body order re-pins with the page at its head: page, canvas, vignette, panels)");
+  assert.equal(bodyAppended[1]?.attrs?.get("role"), "img", "AC2/UX-DR22: role=img SET on the renderer's own element (shim setAttribute recorder — without the recorder boot throws on the label line and arcadeDebug stays undefined)");
+  assert.equal(bodyAppended[1]?.attrs?.get("aria-label"), CANVAS_LABEL, "the aria-label is the single exported constant's value, recorded at construction (mutation: drop the setAttribute line and the record is empty — red here)");
+  assert.equal(debug.sitePage.state(), "open", "supported boot: the page is open and bootArcade ran normally behind it (the entry beat reached control behind the opaque page)");
+  const vignIdx = bodyAppended.findIndex((n) => n.attrs?.get("data-overlay") === "vignette");
+  const panelIdx = bodyAppended.findIndex(isPanel);
+  assert.ok(vignIdx > 1 && panelIdx > vignIdx, "the whole later-surface stack (vignette, panels) mounted above the page in DOM order — the 2.4 BH-8 posture, order re-pinned with the page leg");
+});
+
+test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the REAL openExitView — a settings panel joins the body record ABOVE the page, the fake hash never moves, the page stays open behind — and the entry click dismisses the page through one idempotent body removal without disturbing the entry phase", () => {
+  const nodes = [page1, ...collectTree(page1)];
+  const skip = nodes.find((el) => el.attrs.get("href") === "#settings");
+  assert.ok(skip, "the skip link exists in the mounted page at the boot tier");
+  const panels0 = panelCount(bodyAppended);
+  const locks0 = exitPointerLockCalls;
+  const removed0 = bodyRemoved.length;
+  const prevented0 = preventDefaultCalls;
+  skip.fire("click", {});
+  assert.equal(preventDefaultCalls, prevented0 + 1, "the module prevented the default hash jump (never a reload, never a hash clear — the 2.4 BH-9 posture, executed)");
+  assert.equal((globalThis as Record<string, any>).location.hash, "", "the stub hash never changed — the hash is read-only at this tier; the preventDefault pin above is the mechanism");
+  assert.equal(panelCount(bodyAppended), panels0 + 1, "the REAL openExitView ran — a settings panel is in the body record (the skip seam drives the shipped path, not a mock handler)");
+  assert.ok(exitPointerLockCalls > locks0, "the open is the shipped path (silent lock release)");
+  assert.ok(bodyAppended.indexOf(page1) < bodyAppended.length - 1, "the panel sits AFTER the page in DOM order — it paints above it (Decided-in-stage 6)");
+  assert.equal(debug.sitePage.state(), "open", "the page stays open behind the panel (matrix Skip-link row; closing settings returns to the page)");
+  assert.equal(bodyRemoved.length, removed0, "opening the panel removed nothing (same-document, no reload)");
+  const entry = nodes.find((el) => el.attrs.get("data-entry") === "enter");
+  assert.ok(entry, "the entry control exists at the boot tier");
+  entry.fire("click");
+  assert.equal(bodyRemoved.filter((n) => n === page1).length, 1, "dismissal is exactly one body.removeChild of the page root (the page controller's own removal)");
+  assert.equal(debug.sitePage.state(), "closed");
+  entry.fire("click");
+  assert.equal(bodyRemoved.filter((n) => n === page1).length, 1, "the second click no-ops (close() is guarded; the control is gone with the root anyway)");
+  assert.equal(debug.entry.phase(), "control", "dismissal never disturbs the entry phase — the beat was never gated (Decided-in-stage 1; entry.ts stays byte-preserved)");
+  assert.equal(bodyRemoved.filter((n) => n.tag === "canvas").length, 0, "no canvas was ever removed on the supported boot (the canvas handoff belongs to the failure paths only)");
+});
+
+test("Story 2.5 boot tier (AC3 falsifier leg): with the webgl2 answer null, bootArcade NEVER runs — the fourth boot appends exactly ONE node (the page, showing the failure block), ZERO canvases, leaves window.arcadeDebug untouched, wires exactly one reload listener, and the failure page carries no skip link", async () => {
+  webgl2Mode = "null";
+  const appended0 = bodyAppended.length;
+  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
+  const reloads0 = reloadCalls;
+  await import("./main.ts?site-fail-boot");
+  webgl2Mode = "truthy"; // hermetic: every other boot in this process keeps the supported answer
+  const d4 = (globalThis as Record<string, any>).window.arcadeDebug;
+  const added = bodyAppended.slice(appended0) as FakeUiElement[];
+  assert.equal(added.length, 1, "the failing boot appends EXACTLY ONE body node: the site page (mutation: drop the probe gate and bootArcade runs — canvas + vignette appear and this reddens)");
+  assert.equal(added.filter((n) => n.tag === "canvas").length, 0, "ZERO canvases appended by the probe-fail boot — the entry never half-loads (mutation: move the gate after bootArcade and bootArcade's renderer canvas appears)");
+  assert.equal(d4, debugBefore, "window.arcadeDebug is UNCHANGED — this boot never reached its assignment (bootArcade is the only arcadeDebug assignment site, so a fresh undefined handle for THIS boot is proven by the unchanged reference: boots 1-3 legitimately own the existing handle)");
+  const page = added[0]!;
+  assert.equal(page.attrs.get("data-page"), "site", "the failure page IS the site page (the failure block lands on the page, not on a painted canvas)");
+  const nodes = [page, ...collectTree(page)];
+  const texts = nodes.map((n) => n.textContent);
+  assert.ok(texts.includes("The arcade didn't open."), "WORKBENCH_HEADING present ON the page (imported constant — Decided-in-stage 2)");
+  assert.ok(texts.includes("Needs a modern desktop browser with 3D support"), "the UX-DR15 pre-canvas sentence present");
+  assert.ok(texts.includes("Reload."), "the Reload action (imported WORKBENCH_ACTION)");
+  const reloadBtns = nodes.filter((el) => el.attrs.has("data-reload"));
+  assert.equal(reloadBtns.length, 1);
+  assert.equal(reloadBtns[0]!.listeners.get("click")?.length, 1, "exactly one reload listener (AC3, executed tier)");
+  reloadBtns[0]!.fire("click");
+  assert.equal(reloadCalls, reloads0 + 1, "the glue's onReload reaches the location stub's reload recorder (the page module itself never names the primitive — workbench's injected-reload idiom)");
+  assert.equal(nodes.filter((el) => el.attrs.get("href") === "#settings").length, 0, "the failure block carries NO skip link — the settings seam is unreachable on an unsupported boot (openSettingsHook stays its safe default)");
+  assert.equal(nodes.filter((el) => el.attrs.has("data-entry")).length, 0, "and no entry control behind a failed boot");
+});
+
+test("Story 2.5 boot tier (matrix 'Boot throw after append' row, executed): a boot-phase fault AFTER the canvas append hands the failure to the page — the catch's removeCanvas-first ordering drops the appended canvas (body canvas count never exceeds 1 on this path), the page carries the failure block, and window.arcadeDebug stays its pre-boot value", async () => {
+  // The shim seam throws at the FIRST PointLight construction — the room's
+  // lights build only after main.ts appended the renderer canvas, so this
+  // boot has a live canvas in the body when the catch runs (the 1.9 every-
+  // path fault shape, now executed rather than substring-pinned).
+  const g = globalThis as Record<string, unknown>;
+  g.__threeShimThrow = "after-append"; // the shim seam: throw at the first room light
+  const appended0 = bodyAppended.length;
+  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
+  await import("./main.ts?boot-throw-after-append");
+  delete g.__threeShimThrow; // hermetic: the seam is armed for THIS boot only
+  const added = bodyAppended.slice(appended0) as FakeUiElement[];
+  const page = added[0]!;
+  assert.equal(page.attrs.get("data-page"), "site", "the fifth boot mounts the page first (the probe answers supported — the fault lands later)");
+  assert.equal(added.filter((n) => n.tag === "canvas").length, 1, "exactly one canvas APPENDED on this boot — the append is the receipt the catch hands back");
+  assert.equal(added.filter((n) => n.tag === "canvas").filter((n) => bodyRemoved.includes(n)).length, 1, "that very canvas was REMOVED via the page controller (mutation: reorder the catch to showFailure BEFORE removeCanvas and a throwing failure-block build would strand the canvas — here the removal is proven executed, not substring-pinned)");
+  const nodes = [page, ...collectTree(page)];
+  assert.ok(nodes.map((n) => n.textContent).includes("The arcade didn't open."), "the page carries the failure block (WORKBENCH_HEADING) — the failure panel lives ON the page, not on a painted canvas");
+  assert.equal((globalThis as Record<string, any>).window.arcadeDebug, debugBefore, "window.arcadeDebug UNCHANGED — the fault was contained at the device edge, the half-boot never published a handle");
 });

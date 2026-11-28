@@ -101,7 +101,7 @@ test("1.9 entry.ts is DOM-free; workbench.ts's DOM surface is exactly the narrow
   const wb = readFileSync(path.join(REPO, "core", "workbench.ts"), "utf8");
   // Call sites are pinned by their dotted call form (the injected-doc
   // interface declarations name the methods without a receiver dot).
-  assert.equal((wb.match(/\.createElement\(/g) ?? []).length, 1, "exactly one createElement call in core/workbench.ts (the boot-failure panel's one element; 2.4's settings-ui.ts joins as the second allowed element module with its own pinned narrow leg below — everything else in the core tree stays createElement-banned)");
+  assert.equal((wb.match(/\.createElement\(/g) ?? []).length, 1, "exactly one createElement call in core/workbench.ts (the boot-failure panel's one element; THREE element modules are allowed in the core tree — this one, 2.4's settings-ui.ts, and 2.5's site-page.ts, each with its own pinned narrow leg below — everything else stays createElement-banned)");
   assert.ok(wb.includes('createElement("canvas")'), "and it creates only ever a canvas");
   assert.equal((wb.match(/\.body\.appendChild\(/g) ?? []).length, 1, "exactly one append call");
   assert.equal((wb.match(/\.body\.removeChild\(/g) ?? []).length, 1, "exactly one remove call");
@@ -142,6 +142,40 @@ test("2.4 settings-ui.ts's DOM surface is exactly the pinned allowlist: per-tag 
   assert.equal((ui.match(/\.textContent/g) ?? []).length, 25, "every text write goes through textContent — never innerHTML — and the count makes a new text-bearing node a census edit");
   for (const banned of ["document", "window", "location", "localStorage", "navigator", "innerHTML", "insertAdjacentHTML", "querySelector", "classList", "cssText", "insertRule"]) {
     assert.ok(!ui.includes(banned), `settings-ui.ts code must not name ${banned} — the injected doc slice is the WHOLE DOM surface (workbench precedent widened), the device store has one owner, and the page never navigates`);
+  }
+});
+
+// Story 2.5 (Rule 2, third allowed element module — modelled on the
+// settings-ui leg above): the site page is pre-entry, outside-fiction DOM
+// (entry control, controls list, disclosure block, issues/skip anchors,
+// the failure block). The allowance is pinned exactly as narrow on
+// stripped code: a per-tag createElement census summing to every call (the
+// probe's one "canvas" counted too — created and DISCARDED), the page
+// mounts the body exactly ONCE (dismissal and the boot-catch canvas
+// handoff are the two body removals), three listeners total (entry, skip,
+// reload), and no host global, device store, navigation primitive, or
+// wall-clock call in the code at all (AD-16: the page reads no storage;
+// AD-3: no wall-clock). Falsifiability: planting location.reload here reds
+// the ban leg; a fourth listener or a second body mount is a loud census
+// edit.
+test("2.5 site-page.ts's DOM surface is exactly the pinned allowlist: per-tag createElement census (probe canvas created, never appended), one body mount + two removals, three listeners, and no host global/store/navigation/wall-clock in code", () => {
+  const sp = strip(readFileSync(path.join(REPO, "core", "site-page.ts"), "utf8"));
+  const census: Record<string, number> = {};
+  for (const m of sp.matchAll(/\.createElement\("([a-z0-9]+)"\)/g)) census[m[1]] = (census[m[1]] ?? 0) + 1;
+  assert.deepEqual(
+    census,
+    { canvas: 1, div: 3, h1: 1, button: 2, section: 2, h2: 3, ul: 2, li: 2, p: 2, a: 2 },
+    "the element families the page may grow, exactly — the ONE canvas is probe3d's throwaway (created and discarded, never appended), divs are the root/content/failure wrappers, anchors are issues+skip, p is the claim-row seam + the failure line (a new tag family is loud)",
+  );
+  assert.equal((sp.match(/\.createElement\(/g) ?? []).length, 20, "the per-tag census sums to EVERY createElement call — no variable/dynamic tag smuggles a family past the census");
+  assert.equal((sp.match(/\.appendChild\(/g) ?? []).length, 19, "every tree edge is counted (an extra append is a new surface node — census edit or red)");
+  assert.equal((sp.match(/\.body\.appendChild\(/g) ?? []).length, 1, "exactly ONE page mount ever: the root overlay (the failure block swaps CONTENT inside the root — it never re-mounts the body)");
+  assert.equal((sp.match(/\.body\.removeChild\(/g) ?? []).length, 2, "exactly two page-level removals: close() dismissal + removeCanvas (the boot catch's canvas handoff) — same-document, never a reload");
+  assert.equal((sp.match(/\.addEventListener\(/g) ?? []).length, 3, "listener census: entry click, skip click, reload click — the whole interaction surface of the page");
+  assert.equal((sp.match(/\.style\./g) ?? []).length, 33, "styling is per-element style writes ONLY — no class/stylesheet surface (what those writes SAY is bound by site-page.test.ts: the opaque fixed root law, the toCss colour law, the capped measure)");
+  assert.equal((sp.match(/\.textContent/g) ?? []).length, 12, "every text write goes through textContent — never innerHTML — and the count makes a new text-bearing node a census edit");
+  for (const banned of ["document", "window", "location", "localStorage", "navigator", "innerHTML", "insertAdjacentHTML", "querySelector", "classList", "cssText", "insertRule", "Date.now", "performance.now", "matchMedia", "fetch"]) {
+    assert.ok(!sp.includes(banned), `site-page.ts code must not name ${banned} — the injected doc slice is the WHOLE DOM surface, the page reads NO storage (AD-16), never navigates (the skip link's reload/hook seam lives in the glue), and never reads wall-clock (AD-3: the probe is synchronous)`);
   }
 });
 
@@ -350,6 +384,7 @@ test("dev serve (real HTTP): the served body is unchanged, the 1.2 shell modules
       "/core/storage.ts",
       "/core/settings.ts",
       "/core/settings-ui.ts",
+      "/core/site-page.ts",
       "/core/entry.ts",
       "/core/workbench.ts",
       "/core/room/door.ts",

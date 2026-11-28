@@ -203,8 +203,8 @@ test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors togg
   // stateHash-identity pin reads the LIVE instances — settings never
   // fork a seeded run).
   assert.ok(
-    MAIN.includes("window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances };"),
-    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), and the live game instances (2.4 — the identity pin's read side) — console-only, zero UI (AD-24)",
+    MAIN.includes("window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances, sitePage: sitePage! };"),
+    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), and the site-page controller (2.5 — state() open/closed/failed; 2.5 moved pin: the line gains the sitePage leg) — console-only, zero UI (AD-24)",
   );
   for (const banned of ["performance.now", "Date.now", "Math.random", "tickCount"]) {
     assert.ok(!body.includes(banned), `the 1.4 frame legs must not read ${banned} either (liveness derives from tick state)`);
@@ -436,17 +436,22 @@ test("1.8 storage wiring (AD-16): the service is a core import created with brow
 // stamp, and the one-shot workbench swap. The executed beat laws live in
 // core/entry.test.ts / core/room/door.test.ts / core/workbench.test.ts;
 // these pins prove the SHIPPED entry routes through them (DW-12 tier).
-test("1.9 entry-beat wiring: the whole boot runs inside ONE bootArcade() under a catch that mounts the workbench instead, the entry system registers BEFORE player and gates its view from outside the seat law, the camera branches on entry.phase, the front-door assembly re-poses and the street lights ramp from entry state every frame, markFrameRendered rides ONLY a successful render, the workbench swap is one-shot with removeCanvas first, and arcadeDebug carries the entry (AC1-AC4 wiring)", () => {
-  // Boot gate (AC4): one catch over the WHOLE body. The mount's
-  // removeCanvas is the append receipt (bootCanvas — null until the
-  // append runs), so even a boot fault AFTER the canvas is in leaves the
-  // body with one canvas, and the catch's own mount cannot die uncaught.
-  assert.ok(MAIN.includes("try {\n  bootArcade();\n} catch (err) {"), "the whole boot body runs under ONE catch at the device edge");
-  assert.ok(MAIN.includes("bootCanvas = renderer.domElement;"), "the append is receipted at boot scope (mutation: pass removeCanvas: null in the catch and a post-append boot fault leaves TWO canvases — the AC4 every-path law)");
-  assert.ok(MAIN.includes('mountWorkbench({ reason: "unsupported", removeCanvas: bootCanvas'), "the catch mounts the workbench INSTEAD of booting, removing the appended canvas if the fault came after the append");
-  assert.ok(MAIN.includes("} catch (mountErr) {"), "the boot catch guards its own mount (a broken document must not swallow the original boot error)");
+test("1.9 entry-beat wiring (2.5-moved pins): the whole boot runs inside ONE wrapped bootSite() under a catch that hands the failure to the site page, the entry system registers BEFORE player and gates its view from outside the seat law, the camera branches on entry.phase, the front-door assembly re-poses and the street lights ramp from entry state every frame, markFrameRendered rides ONLY a successful render, the workbench swap is one-shot with removeCanvas first, and arcadeDebug carries the entry (AC1-AC4 wiring)", () => {
+  // Boot gate (1.9 AC4, handoff target moved by 2.5 AC3): one catch over
+  // the whole boot. The page handoff keeps the append receipt (bootCanvas
+  // — null until the append runs) so even a boot fault AFTER the canvas
+  // is in leaves the body with one canvas, and the catch's own handoff
+  // cannot die uncaught. 2.5 moved pins, recorded not deleted: the catch
+  // body swapped mountWorkbench({...}) for the page controller's
+  // showFailure()/removeCanvas, and the single try now wraps bootSite().
+  assert.ok(MAIN.includes("try {\n  bootSite();\n} catch (err) {"), "2.5 moved pin (1.9 -> 2.5): the whole boot body runs under ONE catch at the device edge — now wrapping bootSite(), the page-mount + probe gate in front of bootArcade()");
+  assert.ok(MAIN.includes("bootCanvas = renderer.domElement;"), "the append is receipted at boot scope (mutation: drop the catch's sitePage.removeCanvas(bootCanvas) call and a post-append boot fault strands the canvas in the body — the fail-after-append boot leg executes the law; the AC4 every-path law)");
+  assert.ok(MAIN.includes("sitePage.showFailure();"), "2.5 moved pin: the catch hands the failure to the PAGE (the Epic-1 panel content lives on the site page pre-boot — AC3)");
+  assert.ok(MAIN.includes("if (bootCanvas != null) sitePage.removeCanvas(bootCanvas);"), "and the appended canvas leaves through the page's own single body removal (the AC4 every-path law survives the handoff move)");
+  assert.ok(!MAIN.includes('mountWorkbench({ reason: "unsupported"'), "2.5 moved pin recorded: the pre-boot catch no longer mounts the painted workbench (the count pin below proves 2 -> 1)");
+  assert.ok(MAIN.includes("} catch (mountErr) {"), "the boot catch guards its own handoff (a broken document must not swallow the original boot error)");
   assert.ok(MAIN.includes("function bootArcade(): void {"), "the boot body is exactly one wrapped function (mutation: leave boot code OUTSIDE the try and the half-boot ships)");
-  assert.equal((MAIN.match(/mountWorkbench\(\{/g) ?? []).length, 2, "exactly two mount sites: the boot gate and the one-shot frame swap — nowhere else in the glue");
+  assert.equal((MAIN.match(/mountWorkbench\(\{/g) ?? []).length, 1, "2.5 moved pin (2 -> 1): the pre-boot failure now rides the site page — the ONE remaining mount site is the one-shot mid-run frame swap (the entry.ts stall law stays byte-identical); nowhere else in the glue");
   // Entry system: registered BEFORE player (the gate composes the view the
   // player consumes on the same tick); supervisor-wrapped like every system
   // (the wrap law is core/loop.test.ts; the call site is pinned here).
@@ -623,4 +628,37 @@ test("2.4 settings/exit boot block: eager service before consumers, scalars ride
     "exactly four call sites: the two 1.2 listener sites (visibilitychange, blur) stay, plus panel open + close (the buffer-drop idiom — no held key walks through the panel)",
   );
   assert.ok(MAIN.includes("settings: SettingsService;") && MAIN.includes("instances: Map<string, GameInstance>;"), "the arcadeDebug TYPE carries the additive 2.4 legs (the boot tier's stateHash-identity read side)");
+});
+
+// Story 2.5 (Code Map: "NEW text pins for the site-page boot block" —
+// model: the 2.4 settings/exit boot block above): the page mounts BEFORE
+// the renderer exists, the probe gate runs before bootArcade(), the boot
+// catch hands failure to the page, the canvas label lands at renderer
+// construction, and the skip link reaches the real openExitView seam. The
+// executed half — body order, the recorded label pair, dismissal, and the
+// probe-fail fourth boot — is core/main-boot-qa.test.ts's 2.5 tier.
+test("2.5 site-page boot block: page mounted before the renderer, probe gate before bootArcade, catch hands the failure to the page, canvas label at construction, skip link wired to openExitView", () => {
+  assert.ok(MAIN.includes("sitePage = mountSitePage(document, {"), "the site page is mounted by core/site-page.ts (the injected-doc module; main.ts still grows no markup — the no-ui-dom leg counts the page's DOM over there)");
+  assert.ok(MAIN.includes("import {\n  CANVAS_LABEL,\n  mountSitePage,\n  probe3d,\n  type SitePage,\n} from \"./site-page.ts\";"), "the page module is imported by name (site-page is core-internal, AD-1 — depcheck reads the direction)");
+  const mountAt = MAIN.indexOf("sitePage = mountSitePage(document, {");
+  const probeAt = MAIN.indexOf("if (!probe3d(document)) {");
+  const bootCallAt = MAIN.indexOf("  bootArcade();\n}");
+  const rendererAt = MAIN.indexOf("new THREE.WebGLRenderer(");
+  const labelAt = MAIN.indexOf('renderer.domElement.setAttribute("role", "img");');
+  const appendAt = MAIN.indexOf("document.body.appendChild(renderer.domElement)");
+  assert.ok(mountAt >= 0 && probeAt > mountAt && probeAt < bootCallAt, "the mount precedes the probe gate, and the gate precedes the bootArcade() call — detection-before-canvas in source order (mutation: reorder and the probe-fail boot boots a room, reddening this and the fourth-boot leg)");
+  assert.ok(probeAt < rendererAt && bootCallAt < rendererAt, "the renderer is constructed only INSIDE bootArcade, behind the gate — the probe answers before any canvas exists (AC3)");
+  assert.ok(MAIN.includes("    sitePage.showFailure();\n    return;\n  }"), "probe fail: the failure block lands on the page and bootArcade NEVER runs — the entry never half-loads (mutation: drop the return and the boot continues into a renderer throw -> the fourth-boot boot tier reddens)");
+  assert.ok(MAIN.includes("if (sitePage != null) {"), "the catch guards the handoff (a mountSitePage throw leaves no page to show failure on — one logged line, never an uncaught second throw)");
+  assert.ok(labelAt > rendererAt && labelAt < appendAt, "the canvas label pair lands right after renderer CONSTRUCTION, before the canvas is appended (AC2/UX-DR22)");
+  assert.ok(MAIN.includes('renderer.domElement.setAttribute("aria-label", CANVAS_LABEL);'), "aria-label rides the single exported constant (the boot shim's attribute recorder asserts the recorded pair at the boot tier)");
+  assert.ok(MAIN.includes("onEnter: () => sitePage?.close(),"), "the entry control dismisses through the controller's idempotent close() (matrix Entry-click row; dismissal idempotence is executed at the boot tier)");
+  assert.ok(MAIN.includes("onSettings: () => openSettingsHook(),"), "the skip link reaches the glue seam — not a mock panel (Rule 1 Integration: the boot tier fires it against the REAL openExitView)");
+  assert.ok(MAIN.includes("openSettingsHook = openExitView;"), "the seam IS the idempotent openExitView the hash hook uses — never a reload, never a hash clear (2.4 BH-9 posture; the assignment sits inside bootArcade, before any click can land — a probe-fail page carries no skip link)");
+  assert.ok(
+    MAIN.indexOf("openSettingsHook = openExitView;") < MAIN.indexOf('if (location.hash === "#settings") openExitView();'),
+    "the hook is armed before the deep-link hook runs (one path for both entries into the exit view)",
+  );
+  assert.ok(MAIN.includes("onReload: () => location.reload(),"), "the failure block's Reload is the real one, wired at the glue — the page module never names the navigation primitive (workbench's injected-reload idiom)");
+  assert.ok(MAIN.includes("sitePage: SitePage;"), "the arcadeDebug TYPE carries the additive 2.5 leg (field-access readers only — the boot tier reads state())");
 });
