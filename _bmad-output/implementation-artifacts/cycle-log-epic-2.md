@@ -113,3 +113,5 @@
 2026-11-28T17:34:47Z | Story 2.4 | fresh_check | env=worktree-hardlinked-node_modules fresh-27 tests=201 result=pass order=forward,reverse note=full-suite-523/523+typecheck-clean-in-main-tree-post-CR-patches
 2026-11-28T17:40:50Z | Story 2.4 | committed | sha=e975e21 submodules=none ci=none runs=none amendments=none note=pushed-ARC-1-epic2;origin-verified-f4b646e+aefcc01+d89c892+40eda9c+3fb7daa+5692441+e975e21
 2026-11-28T17:40:50Z | Story 2.4 | story_cycle | plan_to_commit_min=694 implement_passes=1 reviews=1 rework=0 first_ci=none
+2026-11-28T18:00:05Z | Epic 2 | epic_context_compiled | attempt=6 agent=a999da8c914db539f reason=planning_artifact_newer lines=58 bytes=7454 note=first_prewarm_attempt(epic-2-context-prewarm-2)_returned_roster-empty_with_cache_untouched;one_U5_retry_consumed_and_delivered;2-5_plan_spawn_reuses_this
+2026-11-28T18:00:05Z | Story 2.5 | stage_spawned | stage=plan spawn_at=2026-11-28T18:00:05ZZ agent_name=2-5-site-page-plan-1 cycle_iteration=1
