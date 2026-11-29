@@ -628,6 +628,8 @@ So that new work surfaces old regressions, the acceptance laws stop being prose,
 **And** the L3 human-walk seat is documented for each law: SM-1 both variants and SM-4 have named seats there (AD-8 L3)
 - DW-59: Settings-page rendered claims (panel overlay layout/scroll/stacking, focus ring as rendered, real matchMedia, real pointer-lock release) have no executed browser tier until this story's L2 audits; assistive-tech read unclaimed in Epic 3 — recheck at epic-2 burndown for the decision sheet (ledger; routed by adjudication 2026-11-28)
 - DW-60: comfort numbers provisional per UX-DR20 [ASSUMPTION] (preset bob ladder, sensitivity value/50, arrow-look rate, calm tempo cadence) — law shapes pinned at named-constant tier; finals belong to this story's one-config threshold pass plus the documented L3 seat (ledger; routed by adjudication 2026-11-28)
+- DW-63: the site page's browser-tier claims (AT announcement of the canvas aria-label entry, the probe against a genuinely WebGL2-less browser, rendered contrast, actual ISSUES_URL navigation) have no executed browser tier — the L2 audits carry them (2.6's M1 walk may observe them first) (ledger; routed by adjudication 2026-11-29)
+- DW-65: focus landing and AT announcement after page dismissal unpinned at every executed tier (entry button removed inside the focused subtree; revealed canvas role=img+aria-label, no tabindex) — settle it at the browser tier: Tab to the entry control, Enter, observe where focus and the announcement go (ledger; routed by adjudication 2026-11-29)
 
 ### Story 3.8: Lifecycle — refurbish and remove, never move
 

@@ -377,21 +377,25 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: med | footprint: core
 - evidence: core/site-page.ts copy/attribute pins in core/site-page.test.ts; setAttribute recorder in core/main-boot-three-shim.mjs + core/main-boot-qa.test.ts; same posture as the 2.1-2.4 frontmatter items — a structure pin stays green while real AT semantics differ
 - 2026-11-28T22:38:40Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+- 2026-11-29T01:45:22Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: the 2.5 site-page claims (AT announcement of the canvas aria-label entry, probe against a genuinely WebGL2-less browser, rendered contrast, actual ISSUES_URL navigation) need an executed browser tier — covered by 3.7 L2 audits (same carrier as DW-59/60); the 2.6 M1 walk may observe them first
 
 ### DW-64: pre-boot underpowered detection is bounded to the WebGL2 support floor — probe3d proves 3D support, not speed; slowness on capable-but-weak hardware stays covered only by the post-canvas entry.ts timeout laws (the coverage split is labelled inference, not a measurement)
 - source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: low | footprint: core
 - evidence: core/site-page.ts probe3d(); core/entry.ts L119-121 and L135-139 (read-only); no pre-canvas performance signal exists that does not itself construct a GL context and render
 - 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+- 2026-11-29T01:45:22Z status=wontfix-accepted by=adjudication note=reopen_if=a WebGL2-capable but weak machine reports an unacceptable pre-canvas wait that entry.ts post-canvas timeout laws do not catch
 
 ### DW-65: focus and AT announcement landing after page dismissal is unpinned at every executed tier — the entry button is removed from inside the focused subtree and the revealed canvas carries role=img+aria-label but no tabindex, so real AT focus drops to body; maybe-false at shipped tiers (neither the fake-doc nor the boot stub models focus)
 - source: harvest Story 2.5 (spec frontmatter deferred, review pass) | severity: medium | fix-risk: med | footprint: core
 - evidence: settles at the Epic-3 browser harness / M1 walk: Tab to the entry control, press Enter, observe where focus and the announcement go; core/site-page.ts close() and the dismissal legs in core/site-page.test.ts + core/main-boot-qa.test.ts
 - 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+- 2026-11-29T01:45:23Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: focus landing and AT announcement after page dismissal unpinned at every executed tier (entry button removed inside the focused subtree; revealed canvas role=img+aria-label, no tabindex) — settles at the 3.7 browser tier: Tab to entry control, Enter, observe focus/announcement; M1 walk may surface it earlier
 
 ### DW-66: source-scanning legs strip comments naively (cut at any // including inside string literals) so a banned primitive or claim token planted after // inside a literal stays invisible to the vocabulary census and banned-token scans — pre-existing 2.4 convention extended by the 2.5 leg, today truncating only the ISSUES_URL literal harmlessly
 - source: harvest Story 2.5 (spec frontmatter deferred, review pass) | severity: low | fix-risk: low | footprint: core
 - evidence: core/no-ui-dom.test.ts strip(); core/site-page.test.ts AC4/AC5 replace chain (same idiom as the 2.4 settings-ui leg); settles when the strip becomes string-aware or a planted token is shown slipping past a pin
 - 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
+- 2026-11-29T01:45:23Z status=routed owner=burndown by=adjudication note=restated: source-scanning legs strip comments naively (cut at any // incl. inside literals) so a token planted after // in a literal evades vocabulary census + banned-token scans; idiom now shared by 2.4 settings-ui and 2.5 site-page legs plus no-ui-dom strip() — make stripping string-aware or pin a planted-token slip
 
 ### DW-67: busy-cabinet occupancy and the wait queue are invisible to the Visitor — E at a busy cabinet opens the coin door, a further E silently joins the scheduler queue, another E silently un-queues (toggleWait is a toggle), handover only at a canonical break with presence held, and no occupied/queued affordance exists anywhere; the owner could not sit down at Moon Patrol
 - source: owner-walk-2026-11-28 | severity: medium | fix-risk: med | footprint: core
