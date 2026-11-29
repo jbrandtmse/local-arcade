@@ -408,3 +408,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: core/room/cabinets.ts screenZones.next authored data + drawScreen/compositeScreen paint in core/room/surfaces.ts; the always-painted law is pinned at core/room/cabinets.test.ts:91/458-492 core/patrons/scheduler.test.ts:596-601 core/main-glue.test.ts:186/191 — those are the rework face; score zone content-only pin at cabinets.test.ts:92; owner verbatim: it takes away from the immersion experience because there is no such panel on real arcade machines
 - 2026-11-28T22:38:41Z status=open owner=burndown by=owner note=owner will run bmad-correct-course to plan; UX-DR6/DESIGN typography laws are the planning-artifact surface
 - 2026-11-29T03:50:06Z status=open owner=2-6-a-busy-machine-shows-it-is-busy-and-so-does-waiting by=correct_course note=replan-a1761af:carrier-story-2-6;diegetic-announcement-continuation-routed-to-3-9-bullet
+
+### DW-69: forever-loop cue confirms at arbitrary loop phase: 0.75s gain window over the 0.9s one-pair buffer can clip or delay the blip pair by up to ~0.7s for late claims; settles with Story 3.7's authored audio cue (numbers already provisional there)
+- source: story 2.6 implement deferred-harvest | severity: medium | fix-risk: med | footprint: small
+- evidence: core/audio/manager.ts WAIT_CLAIM_CUE / WAIT_CUE_WINDOW_TICKS; spec-2-6 frontmatter deferred entry
+- 2026-11-29T08:33:01Z status=open owner=2-6-a-busy-machine-shows-it-is-busy-and-so-does-waiting by=harvest note=cue phase-alignment quality; at most one pair per claim is now comment/test law

@@ -4,6 +4,7 @@ type: 'feature'
 created: '2026-11-28'
 status: 'done'
 baseline_revision: '1b9791c14b939514de45addb2c6b791567b4e4bc'
+baseline_commit: '1b9791c14b939514de45addb2c6b791567b4e4bc'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
@@ -36,7 +37,7 @@ deferred:
 
 ## Boundaries & Constraints
 
-**Always:** Busy is a texture, never a lock. A held claim is sticky — a repeat press re-affirms, never silently drops. A claim releases only on handover, the existing room-exit/fault voids, or leaving TARGET_REACH for an authored dwell. Confirmation is diegetic only: coin-slot audio cue + the Cabinet's NEXT row; never a UI beep, floating text, or pose (UX-DR25). Occupancy and queue stay scheduler-owned kernel state, tick-derived and deterministic (AD-3, AD-23). One Core Audio Manager owns the cue graph (AD-7). AD-28 untouched — its 0.18m floor governs when-painted geometry, not whether the row paints. Authored `screenZones.next` placement data and the `scheduler.state()` view shape stay byte-unchanged.
+**Always:** Busy is a texture, never a lock. A held claim is sticky — a repeat press re-affirms, never silently drops. A claim releases only on handover, the existing 1.7 fault void, the stand law, or leaving TARGET_REACH for an authored dwell (walking out of the room is not a void — such a claim releases through the dwell). Confirmation is diegetic only: coin-slot audio cue + the Cabinet's NEXT row; never a UI beep, floating text, or pose (UX-DR25). Occupancy and queue stay scheduler-owned kernel state, tick-derived and deterministic (AD-3, AD-23). One Core Audio Manager owns the cue graph (AD-7). AD-28 untouched — its 0.18m floor governs when-painted geometry, not whether the row paints. Authored `screenZones.next` placement data and the `scheduler.state()` view shape stay byte-unchanged.
 
 **Never:** No waiting-figure pose or Patron give-up staging (Story 3.9); no richer NEXT announcement content (3.9); no assistive-tech/browser-tier leg (3.7); no WebAudio outside `core/audio/` (lint-bans); no changes to `presenter.ts` figure law; no new painter signatures at the shipped call sites.
 
@@ -50,7 +51,7 @@ deferred:
 | Absent at break, within dwell | claim held, Visitor outside TARGET_REACH | claim persists; autoplay re-offers that break (existing law) | — |
 | Out of reach ≥ `WAIT_LEAVE_DWELL_TICKS` | claim held, presence false every dispatch since | queue cleared, counter reset; NEXT gate drops | re-press re-joins with a fresh `join` cue |
 | Handover at break with presence | claim held, present | seat take-over; queue cleared (existing) | seat refusal → relaunch autoplay (existing) |
-| Fault / room-exit | claim held | queue voided (existing 1.7 laws) | — |
+| Fault / room-exit | claim held | Fault: queue voided (existing 1.7 laws). Room-exit: no void exists — the claim persists, released through the out-of-reach dwell | — |
 | `claimWait` on untracked volume | not busy-tracked | throw `/untracked/` (message now names claimWait) | throw |
 | occupancy/queue transition | e.g. join, release, attract→autoplay | repaint fires as a paint step; NEXT paints only on `patron-autoplay` or queue-nonempty faces | — |
 | Boot / Faulted face | tick 0; quarantined Cabinet | fallback face paints no NEXT | — |
