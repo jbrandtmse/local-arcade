@@ -542,6 +542,20 @@ So that "the first minute is the product" is proven — not assumed — and the 
 **And** SM-4 ("feels like the memory") is recorded as the builder's judgment — never a pass/fail gate, always the tie-breaker (SM-4)
 **And** the queue ritual is walked: at a busy Cabinet the Visitor sees it is busy, presses E to claim, perceives the confirmation, and takes over at a break without a re-press — the Story 2.6 affordances are part of the SM-1 walk script in both variants (DW-67 walk seat)
 
+### Story 2.8: Epic 2 gap-fill — scanner blind spots, the camera flip, and the shared boot narrative
+
+As the project (the unattended run's U10 gap-fill charter while Story 2.7 is stopped),
+I want Epic 2's closable deferred work fixed before the epic can close,
+So that later epics build on CI scanners that see every import and every planted token, a first-person camera that never slams to the floor under large horizontal drags, and boot-tier test legs that pass in any order.
+
+**Acceptance Criteria:**
+
+**Given** the story's four charter entries, **Then** each is fixed and pinned falsifiably at its own tier:
+- DW-24: mouse-look — mousing far left/right makes the view become the floor (camera flips/slams to floor at extreme yaw after big horizontal drags); the look law keeps pitch bounded through full-yaw sweeps (ledger; gap-fill charter U10 2026-11-29; owner deferred this to the next pass over the backlog — this pass is that pass)
+- DW-46: ci/depcheck.mjs misses import specifiers after a `${}`-bearing template literal in the same file — a core→games (or sim/presentation purity) import placed after such a template passes the AD-1/AD-2 gate green (ledger; gap-fill charter U10 2026-11-29)
+- DW-62: main-boot-qa.test.ts boot-tier legs share the boot-2 handle/boot2AtPump/absolute panelCount/matchMedia counters instead of per-test hermetic legs — deterministic in declaration order only; per-test hermetic legs (relative counters, self-captured handles) are the honest shape (ledger; gap-fill charter U10 2026-11-29)
+- DW-66: source-scanning legs strip comments naively (cut at any `//`, including inside string literals) so a banned primitive or claim token planted after `//` inside a literal stays invisible to the vocabulary census and banned-token scans (ledger; gap-fill charter U10 2026-11-29)
+
 ## Epic 3: The Arcade Grows Itself — Pipeline, Proof, and Repair *(M2)*
 
 A second Game goes spec→registered end-to-end — zero hand-placement, zero Core edits (SM-2) — gated by the four-layer verification gate; every run is kernel-recorded, replayable headlessly and in-room, and reportable via the claim-check fixture + `/api/report`. The M2 numeric thresholds land here — M2 acceptance is incomplete without them. The public deployment posture ships with this epic.
