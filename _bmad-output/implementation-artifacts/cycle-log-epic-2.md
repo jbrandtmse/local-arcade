@@ -162,3 +162,4 @@
 2026-11-29T22:10:35Z	Story 2.8	adr_verifications_complete	tool=node_test acs=AD-1,AD-2,AD-4,AD-17,AD-18,AD-24 result=pass evidence=none mutations=46:drop-reScanTemplateToken-frame-stack-in-ci/scan-support.mjs->after-template-legs-red,24law:clamp-weakened-x8-in-core/player.ts->3-legs-red,24boot:rotation.set-args-swapped-in-core/main.ts->boot-leg-red-drag1,66:strip-reverted-to-naive-chain-in-core/no-ui-dom.test.ts->planted-leg-red post_revert=tree-byte-identical+28/28-green
 2026-11-29T22:10:35Z	Story 2.8	stage_spawned	stage=qa spawn_at=2026-11-29T22:10:35Z agent_name=2-8-gap-fill-qa-1 cycle_iteration=1
 2026-11-29T23:14:36Z	Story 2.8	qa_complete	spawn_at=2026-11-29T22:10:35Z tests_added=4 mutations_demonstrated=5 first_run_failures=0 clarifications=0 closing_sections_present=true cycle_iteration=1
+2026-11-29T23:15:19Z	Story 2.8	stage_spawned	stage=code-review spawn_at=2026-11-29T23:15:19Z agent_name=2-8-gap-fill-cr-1 cycle_iteration=1
