@@ -39,6 +39,22 @@
 // Hermeticity: this file creates its own stub globals at boot and never
 // touches :5173, generated/, or any other suite's state (per-file process
 // isolation under node --test).
+// Story 2.8 (DW-62) finishes the hermeticity inside the file: every boot
+// leg now reads only BOOT-SCOPED handles — the bootWith() seam takes counter
+// baselines around its re-import and returns that boot's appends/removals/
+// cameras/lights/matchMedia/pointer-lock windows plus its own debug handle —
+// and the walk-out/back/skip legs self-arm their settings and leave the
+// exit view CLOSED. No leg reads live indices (slice(-N) of the global
+// records, bodyAppended[0], camerasBuilt[1]) or absolute counters
+// (panelCount===3, matchMedia length, boot2AtPump); boot-1 stays the file's
+// fixture, snapshotted once into `boot1`. Every leg passes SOLO by name-
+// pattern, and node --test runs each changed file in its own process
+// (per-file isolation) so the files pass in any order. Story 2.8 also
+// lands the DW-24 executed camera leg here: the shim camera is a real three
+// PerspectiveCamera, so the Euler the shipped frame() writes is readable —
+// big drags through the shipped input path, |rotation.x| <= 85 deg and
+// order YXZ at every pumped frame, falsified by swapping main.ts's
+// rotation.set argument order (no law edited).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -304,11 +320,29 @@ function pump(count: number): void {
 
 const mainModule = await import("./main.ts");
 void mainModule;
+interface ShimCamera {
+  fov: number;
+  ctorFov: number;
+  rotation: { x: number; y: number; order: string };
+}
 const shim = (await import("./main-boot-three-shim.mjs")) as unknown as {
   pointLightsBuilt: LightRec[];
-  camerasBuilt: Array<{ fov: number }>;
+  camerasBuilt: ShimCamera[];
 };
 const debug = (globalThis as Record<string, any>).window.arcadeDebug;
+
+// DW-62 (Story 2.8): boot-1 is the file's fixture — but the legs read a
+// SNAPSHOT of its handles, never live indices into the module-global
+// records. A later boot's camera/light/append can no longer alias into a
+// boot-1 leg's expectations (the old slice(-N) / bodyAppended[0] /
+// camerasBuilt[1] shapes were order-of-arrival state).
+const boot1 = {
+  appended: bodyAppended.slice(),
+  removed: bodyRemoved.slice(),
+  cameras: shim.camerasBuilt.slice(),
+  lights: shim.pointLightsBuilt.slice(),
+  media: matchMediaQueries.slice(),
+};
 
 // The boot SEEDS of the atmosphere legs are law-derived, not constants — the
 // first frame overwrites the rows, so before any pump is their only window.
@@ -328,9 +362,9 @@ while (debug != null && debug.entry.phase() !== "control" && guard < 3000) {
 
 import { CABINET_LIGHT_INTENSITY, CABINET_LIGHT_REACH, CABINET_PHASE_CYCLE_TICKS, cabinetPlacements, placementGeometry } from "./room/cabinets.ts";
 import { collisionVolumes, ENTRY_SPAWN, INTERIOR } from "./room/collision-volumes.ts";
-import { SETTINGS_KEY, type SettingsRows } from "./settings.ts";
+import { SETTINGS_KEY, defaults, encodeRows, type SettingsRows } from "./settings.ts";
 import { CANVAS_LABEL } from "./site-page.ts";
-import { BOB_AMPLITUDE } from "./player.ts";
+import { BOB_AMPLITUDE, MOUSE_SENSITIVITY, PITCH_LIMIT } from "./player.ts";
 import {
   HAZE_FLOOR,
   HAZE_NEAR_M,
@@ -359,11 +393,13 @@ function bleedLights(): LightRec[] {
   // buildSpillNodes runs AFTER buildRoomScene at boot (main.ts call or-
   // der) -- the last expectedBleed.length recorded PointLights are the
   // bleed tier, immune to the frame-side distance writes on other lights.
-  return shim.pointLightsBuilt.slice(-expectedBleed.length);
+  // DW-62: scoped to BOOT-1's recorded lights -- a later boot's rig can
+  // never shift this slice.
+  return boot1.lights.slice(-expectedBleed.length);
 }
 
 function pairLights(): LightRec[] {
-  return shim.pointLightsBuilt.filter((l) => l.distance === CABINET_LIGHT_REACH);
+  return boot1.lights.filter((l) => l.distance === CABINET_LIGHT_REACH);
 }
 
 test("Story 2.3 boot tier (AC1/AC3): the shipped boot reaches entry phase control headless, and the shipped frame() glow block WRITES the arcadeDebug rows by its own law product at the spawn pose -- distance is the XZ Euclidean to the placement centre, haze is hazeFactor of it (the Near row at 1 inside HAZE_NEAR_M), glowIntensity is exactly CABINET_LIGHT_INTENSITY x pulseApplied x hazeFactor, pulseApplied is glowPulse of the cabinet phase counter, and the built halo/spill pair plus every bleed node settle to the row's numbers", () => {
@@ -455,10 +491,10 @@ test("Story 2.4 boot tier (AC4/AC2): first visit boots the preset ON at the seed
   assert.equal(debug.settings.state().stored, false, "first visit: seeded, NOT persisted until the first change (AC4 persist-on-change law, executed)");
   assert.equal(debug.settings.state().degraded, false, "the fake device store keeps the layer healthy (the port-throw degrade leg is settings.test.ts, where no localStorage global exists)");
   assert.equal(debug.settings.rows().preset, "low", "no OS reduced-motion signal -> seed `low` -> half bob (UX-DR20, executed at the consumer tier)");
-  assert.deepEqual(matchMediaQueries, ["(prefers-reduced-motion: reduce)"], "the seed port is the LOCAL matchMedia read, consulted exactly ONCE at boot (AD-18: the bundle stays sealed)");
+  assert.deepEqual(boot1.media, ["(prefers-reduced-motion: reduce)"], "the seed port is the LOCAL matchMedia read, consulted exactly ONCE at boot-1 (AD-18: the bundle stays sealed; DW-62: read off the boot-1 snapshot — a later boot's media window is asserted in its own leg)");
   assert.equal(debug.audio.state().masterGain, 1, "master 100 -> gain 1.0 at boot: 2.1's graph byte-identity, executed");
-  assert.equal(shim.camerasBuilt[0]!.fov, 60, "the shipped camera is CONSTRUCTED at the row's FOV (the eager settings-before-camera boot order, executed — a default-boot room is byte-identical to 2.3)");
-  const overlay = bodyAppended.find((n) => n.attrs?.get("data-overlay") === "vignette");
+  assert.equal(boot1.cameras[0]!.fov, 60, "the shipped camera is CONSTRUCTED at the row's FOV (the eager settings-before-camera boot order, executed — a default-boot room is byte-identical to 2.3)");
+  const overlay = boot1.appended.find((n) => n.attrs?.get("data-overlay") === "vignette");
   assert.ok(overlay, "the vignette overlay exists at boot (created once by settings-ui)");
   assert.equal(overlay!.style.display, "none", "off by default (matrix vignette-off row)");
   assert.equal(overlay!.children.length, 0, "zero children");
@@ -536,14 +572,24 @@ test("Story 2.4 boot tier (AC5): the calm row wraps the shipped tempo call site 
 });
 
 test("Story 2.4 boot tier (AC7): the literal walk-out — crossing the door plane outward mounts the same-document panel and releases the lock SILENTLY, the scheduler/seat see the visitor absent (the absence laws ARE the queue cost), and the panel's own slider/switch commits land on the LIVE camera, graph, and overlay", () => {
+  // DW-62 (Story 2.8): the leg SELF-ARMS its settings (it used to ride the
+  // live-getters leg's standing KeyQ rebound and arrows lookSource) and
+  // reads only its own window of the body record — green solo, green in any
+  // order — and it closes its own panel at the end, so the single
+  // exit-view slot is never left taken for the next leg's crossing.
+  debug.settings.commit({ binding: { forward: "KeyQ", back: "KeyS", left: "KeyA", right: "KeyD" }, lookSource: "arrows" });
+  const appended0 = bodyAppended.length;
+  const removed0 = bodyRemoved.length;
+  const ownAppended = (): FakeUiElement[] => bodyAppended.slice(appended0);
+  const ownRemoved = (): FakeUiElement[] => bodyRemoved.slice(removed0);
   const locks0 = exitPointerLockCalls;
   debug.player.teleport({ x: 0, z: 7, yaw: 0, pitch: 0 }); // past the street edge, inside the door gap
   let guard = 0;
-  while (panelCount(bodyAppended) === 0 && guard < 20) {
+  while (panelCount(ownAppended()) === 0 && guard < 20) {
     pump(1);
     guard += 1;
   }
-  const root = bodyAppended.find(isPanel);
+  const root = ownAppended().find(isPanel);
   assert.ok(root, "crossing outward opened the exit view (the tick-pose detector executed — flip the door bit without this system and the walk-out matrix row is red)");
   assert.ok(exitPointerLockCalls > locks0, "pointer lock released silently — the exitPointerLock call is the whole announce (UX-DR18 posture)");
   pump(2);
@@ -563,17 +609,17 @@ test("Story 2.4 boot tier (AC7): the literal walk-out — crossing the door plan
   const fovEl = nodes.find((el) => el.attrs.get("id") === "fov");
   fovEl!.value = "90";
   fovEl!.fire("input");
-  assert.equal(shim.camerasBuilt[0]!.fov, 90, "FOV commit lands on the LIVE camera instance (the construction-time 60 moved without any rebuild)");
+  assert.equal(boot1.cameras[0]!.fov, 90, "FOV commit lands on the LIVE camera instance (the construction-time 60 moved without any rebuild)");
   const vign = nodes.find((el) => el.attrs.get("id") === "vignette");
   vign!.fire("click");
   assert.equal(debug.settings.rows().vignette, true, "the switch commit flipped the row");
-  const overlay = bodyAppended.find((n) => n.attrs?.get("data-overlay") === "vignette");
+  const overlay = boot1.appended.find((n) => n.attrs?.get("data-overlay") === "vignette");
   assert.equal(overlay!.style.display, "block", "the overlay toggles DISPLAY ONLY (it carried zero text/children/listeners at boot)");
   // Review law (the page owns the keyboard while it is up): with the panel
   // mounted the LOOK channel is gated — arrows-mode arrows produce nothing,
   // a stray drag is consumed but never emitted — while MOVEMENT stays live
-  // (crossing back is still the walk-in law, AC7). lookSource is already
-  // "arrows" (committed by the live-getters leg), so the producer is armed.
+  // (crossing back is still the walk-in law, AC7). lookSource is "arrows"
+  // from this leg's opening self-arm (DW-62), so the producer is armed.
   const zGate = debug.player.state.z;
   const yawGate = debug.player.state.yaw;
   fireWindow("keydown", { code: "ArrowLeft", repeat: false });
@@ -583,25 +629,49 @@ test("Story 2.4 boot tier (AC7): the literal walk-out — crossing the door plan
   pump(2);
   fireWindow("keyup", { code: "ArrowLeft" });
   assert.equal(debug.player.state.yaw, yawGate, "arrows navigate the page, never the camera, while the panel is up (mutation: drop the lookEnabled wiring in main.ts -> yaw moves, red here)");
-  fireWindow("keydown", { code: "KeyQ", repeat: false }); // the standing rebound from the live-getters leg
+  fireWindow("keydown", { code: "KeyQ", repeat: false }); // this leg's own self-armed rebound (DW-62)
   pump(1);
   fireWindow("keyup", { code: "KeyQ" });
   assert.ok(debug.player.state.z < zGate, "MOVEMENT stays live under the look gate — the walk-back close law is executable from the page");
+  // DW-62: the leg CLOSES its own panel (the walk-in crossing) so it ends
+  // with the exit view shut — a solo run and the next leg's self-armed
+  // outward crossing both start clean.
+  debug.player.teleport({ x: 0, z: 5.9, yaw: 0, pitch: 0 }); // the dead-band's close side
+  pump(2);
+  assert.equal(panelCount(ownAppended()), 1, "this leg mounted exactly one panel in its window");
+  assert.equal(panelCount(ownRemoved()), 1, "the inward crossing closed it (AC7) — the walk-out leg ends with the exit view CLOSED");
 });
 
 test("Story 2.4 boot tier (AC7): crossing back closes the panel; re-crossing re-mounts it lazily; Back-to-the-arcade returns the visitor to ENTRY_SPAWN in the SAME document — identity intact, no navigation, the loop never stopped", () => {
-  debug.player.teleport({ x: 0, z: 5.9, yaw: 0, pitch: 0 }); // at the door's inner face (the dead-band's close side)
-  pump(2);
-  assert.equal(panelCount(bodyRemoved), 1, "crossing inward closed it — no panel overlays in-room control (AC7)");
-  const vidBefore = debug.storage.visitorId();
-  debug.player.teleport({ x: 0, z: 7, yaw: 0, pitch: 0 });
+  // DW-62 (Story 2.8): the WHOLE arc self-arms — this leg performs its own
+  // outward crossing first (it no longer rides the walk-out leg's open
+  // panel), then runs the out / in / out / Back sequence on its OWN window
+  // of the body record. Green solo, green in any file order; every count is
+  // a delta inside that window.
+  debug.settings.commit({ binding: { forward: "KeyQ", back: "KeyS", left: "KeyA", right: "KeyD" }, lookSource: "arrows" });
+  const appended0 = bodyAppended.length;
+  const removed0 = bodyRemoved.length;
+  const ownAppended = (): FakeUiElement[] => bodyAppended.slice(appended0);
+  const ownRemoved = (): FakeUiElement[] => bodyRemoved.slice(removed0);
+  debug.player.teleport({ x: 0, z: 7, yaw: 0, pitch: 0 }); // outward — the arc starts here
   let guard = 0;
-  while (panelCount(bodyAppended) < 2 && guard < 20) {
+  while (panelCount(ownAppended()) === 0 && guard < 20) {
     pump(1);
     guard += 1;
   }
-  assert.equal(panelCount(bodyAppended), 2, "the second crossing re-mounted a FRESH panel (lazy mount, old one unmounted)");
-  const root2 = bodyAppended.filter(isPanel)[1]!;
+  assert.equal(panelCount(ownAppended()), 1, "the self-armed outward crossing mounted this leg's first panel");
+  debug.player.teleport({ x: 0, z: 5.9, yaw: 0, pitch: 0 }); // at the door's inner face (the dead-band's close side)
+  pump(2);
+  assert.equal(panelCount(ownRemoved()), 1, "crossing inward closed it — no panel overlays in-room control (AC7)");
+  const vidBefore = debug.storage.visitorId();
+  debug.player.teleport({ x: 0, z: 7, yaw: 0, pitch: 0 });
+  guard = 0;
+  while (panelCount(ownAppended()) < 2 && guard < 20) {
+    pump(1);
+    guard += 1;
+  }
+  assert.equal(panelCount(ownAppended()), 2, "the second crossing re-mounted a FRESH panel (lazy mount, old one unmounted)");
+  const root2 = ownAppended().filter(isPanel)[1]!;
   const back = collectTree(root2).find((el) => el.textContent === "Back to the arcade");
   assert.ok(back, "the Back control carries the mockup's words (copy law, executed)");
   // Review law (the pending capture is page-scoped): a rebind capture left
@@ -641,48 +711,158 @@ test("Story 2.4 boot tier (AC7): crossing back closes the panel; re-crossing re-
     { x: ENTRY_SPAWN.x, z: ENTRY_SPAWN.z },
     "Back re-enters at the authored spawn (the teleport seam — no claim restored: the absence laws already ran)",
   );
-  assert.equal(panelCount(bodyRemoved), 2, "panel gone — same document throughout (a reload would have reset the identity service; it did not)");
+  assert.equal(panelCount(ownRemoved()), 2, "panel gone — same document throughout (a reload would have reset the identity service; it did not)");
   assert.equal(debug.storage.visitorId(), vidBefore, "the session identity is UNCHANGED across the whole exit/re-enter arc — nothing reloaded");
   pump(2);
   assert.equal(debug.entry.phase(), "control", "the entry beat stayed control (it kept ticking behind the panel, never re-run)");
   assert.ok(debug.loop.tickCount > 0, "the room never stopped ticking");
 });
 
-let boot2AtPump = 0;
+// --- DW-24 (Story 2.8): the EXECUTED camera-basis tier -----------------------
+// The shim camera is a REAL three PerspectiveCamera (the shim is unchanged),
+// so main.ts's per-frame camera.rotation.set lands on a real Euler readable
+// here. Big drags ride the SHIPPED input path (the exact mousedown /
+// mousemove{movementX}/mouseup shape 2.4's drag leg uses — no lock granted),
+// pump past cumulative yaw beyond four full turns, and hammer dy into both
+// pitch clamps on alternate drags. At EVERY pumped frame the live Euler
+// keeps |rotation.x| <= PITCH_LIMIT with order YXZ. The owner-reported
+// browser flip stays labelled unreproduced at this tier (its repro tier is
+// the Epic 3 harness + the lead's smoke); what closes DW-24 is the missing
+// falsifiable pin: swapping the rotation.set ARGUMENT ORDER in core/main.ts
+// (yaw into .x) puts values up to ±pi into rotation.x and reddens the band
+// asserts below immediately.
+
+test("DW-24 boot tier (executed, Story 2.8): twelve half-turn drags past cumulative 4 full turns with dy hammered into both clamps alternately — at every pumped frame the live camera's real Euler keeps |rotation.x| <= PITCH_LIMIT and order YXZ", () => {
+  debug.player.teleport({ x: ENTRY_SPAWN.x, z: ENTRY_SPAWN.z, yaw: 0, pitch: 0 });
+  pump(1);
+  const cam = boot1.cameras[0]!;
+  assert.equal(cam.rotation.order, "YXZ", "the camera basis law (main.ts camera.rotation.order) holds on the executed camera before the sweep");
+  const halfTurnPx = Math.round(Math.PI / MOUSE_SENSITIVITY); // one half-turn of yaw per drag
+  const hammerPx = Math.round((4 * PITCH_LIMIT) / MOUSE_SENSITIVITY); // blows pitch past either clamp in ONE step
+  for (let i = 0; i < 12; i++) {
+    const dx = -halfTurnPx;
+    const dy = i % 2 === 0 ? -hammerPx : hammerPx;
+    fireWindow("mousedown", { button: 0 });
+    fireWindow("mousemove", { movementX: dx, movementY: dy });
+    fireWindow("mouseup", { button: 0 });
+    pump(1); // the loop's player.step consumes the aim, THEN frame() writes the camera from state (rAF registration order)
+    const s = debug.player.state;
+    assert.ok(Math.abs(s.pitch) <= PITCH_LIMIT, `player pitch ${String(s.pitch)} left the ±85° band at drag ${String(i + 1)}`);
+    assert.ok(s.yaw >= -Math.PI && s.yaw < Math.PI, `player yaw ${String(s.yaw)} left [-pi, pi) at drag ${String(i + 1)}`);
+    assert.ok(Math.abs(cam.rotation.x) <= PITCH_LIMIT + 1e-9, `the live camera's pitch Euler ${String(cam.rotation.x)} exceeded ±85° at drag ${String(i + 1)} — the floor-slam shape DW-24 reports (mutation: camera.rotation.set(yaw, pitch, 0) in core/main.ts lands yaw up to ±pi in .x — red here)`);
+    assert.ok(cam.rotation.y >= -Math.PI && cam.rotation.y < Math.PI, `the live camera's yaw Euler ${String(cam.rotation.y)} left [-pi, pi) at drag ${String(i + 1)}`);
+  }
+  assert.ok(Math.abs(Math.abs(cam.rotation.x) - PITCH_LIMIT) < 1e-9, "the sweep ends pinned ON a clamp — both clamp branches drove the EXECUTED camera, not just the law (the falsifier of the four-turn claim: the per-frame band above holds at every drag, and this proves the last drag drove a real clamp)");
+  assert.equal(cam.rotation.order, "YXZ", "the basis order survived the whole sweep");
+  // leave the fixture the way the later legs expect it: authored spawn,
+  // level view, exit view untouched (closed by the legs above).
+  debug.player.teleport({ x: ENTRY_SPAWN.x, z: ENTRY_SPAWN.z, yaw: 0, pitch: 0 });
+  pump(1);
+});
+
+// --- DW-62 (Story 2.8): the hermetic boot seam -------------------------------
+// The 2.5 baseline-slice idiom (appended0) generalized to every shared
+// record: bootWith() takes counter BASELINES around a fresh
+// ./main.ts?gapfill-<n>-<seam> re-import and returns live WINDOWS of that
+// boot's appends/removals/cameras/lights/matchMedia-calls and its
+// pointer-lock delta, plus its own debug handle (unchanged from pre-boot
+// when the boot fails). No leg reads live indices or absolute counters
+// anymore; each boot leg passes SOLO by name-pattern and in any file order.
+// arm/clean bracket the throw/probe seams so they are disarmed even when an
+// assertion reds mid-leg.
+interface Boot {
+  debug: Record<string, any>;
+  debugBefore: Record<string, any>;
+  appended(): FakeUiElement[];
+  removed(): FakeUiElement[];
+  cameras(): ShimCamera[];
+  lights(): LightRec[];
+  media(): string[];
+  locksDelta(): number;
+}
+let bootSeq = 0;
+async function bootWith(seam: string, opts?: { arm?: () => void; clean?: () => void }): Promise<Boot> {
+  const appended0 = bodyAppended.length;
+  const removed0 = bodyRemoved.length;
+  const cameras0 = shim.camerasBuilt.length;
+  const lights0 = shim.pointLightsBuilt.length;
+  const media0 = matchMediaQueries.length;
+  const locks0 = exitPointerLockCalls;
+  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
+  bootSeq += 1;
+  try {
+    opts?.arm?.();
+    await import(`./main.ts?gapfill-${String(bootSeq)}-${seam}`);
+  } finally {
+    opts?.clean?.();
+  }
+  return {
+    debug: (globalThis as Record<string, any>).window.arcadeDebug,
+    debugBefore,
+    appended: () => bodyAppended.slice(appended0),
+    removed: () => bodyRemoved.slice(removed0),
+    cameras: () => shim.camerasBuilt.slice(cameras0),
+    lights: () => shim.pointLightsBuilt.slice(lights0),
+    media: () => matchMediaQueries.slice(media0),
+    locksDelta: () => exitPointerLockCalls - locks0,
+  };
+}
+
+// Settings X — the stored payload the deep-link and AC5 legs commit
+// THEMSELVES (DW-62: boot-2 no longer rides boot-1's walk-out commits).
+// A fixed non-default payload (KeyV rebound, sens 50, master 40, FOV 90,
+// vignette ON, calm ON); every pin below reads only these values (master 40
+// -> gain 0.4, FOV 90 -> the recorded constructor argument, vignette true ->
+// the overlay boots on), independent of any other leg having run first.
+const settingsX: SettingsRows = {
+  ...defaults(),
+  sensitivity: 50,
+  lookSource: "arrows",
+  binding: { forward: "KeyV", back: "KeyS", left: "KeyA", right: "KeyD" },
+  masterVolume: 40,
+  preset: "low",
+  fov: 90,
+  vignette: true,
+  calmCabinets: true,
+};
 
 test("Story 2.4 boot tier (AC4/AC7): #settings at load boots STRAIGHT into the exit view over the still-ticking entry beat, and the return visit rides the stored rows verbatim — the seed port is NEVER consulted again, the stored FOV feeds camera CONSTRUCTION, and the stored vignette boots ON", async () => {
-  const rows1 = debug.settings.rows(); // settings X: everything committed during the tier above
-  const removed0 = panelCount(bodyRemoved);
-  const locks0 = exitPointerLockCalls;
+  // DW-62: this leg PRE-WRITES its own stored payload (settings X) and
+  // reads only its own boot window + deltas — every old absolute
+  // (panelCount===3, camerasBuilt.length===2, matchMedia length===1,
+  // bodyAppended index picks) is now a window count. Green solo, green
+  // reversed.
   setLocationStub("#settings");
-  await import("./main.ts?settings-boot");
-  const d2 = (globalThis as Record<string, any>).window.arcadeDebug;
-  boot2AtPump = pumpsRun;
-  assert.ok(d2, "the deep-link boot reached arcadeDebug (a throw would land the workbench and leave it undefined)");
-  assert.equal(panelCount(bodyAppended), 3, "the panel is UP AT BOOT — no walk needed (the hash hook, executed over the street/entry context)");
+  storeMap.set(SETTINGS_KEY, encodeRows(settingsX));
+  const b2 = await bootWith("settings-at-load");
+  const d2 = b2.debug;
+  assert.notEqual(d2, b2.debugBefore, "the deep-link boot published a NEW arcadeDebug handle (a fault-contained boot leaves the PREVIOUS boot's handle — the deepEqual below is the content pin; this guard is the reachability pin)");
+  assert.deepEqual(d2.settings.rows(), settingsX, "return visit: the stored payload rides verbatim (the matrix Return-visit row, executed across a real module re-import — the payload is THIS leg's pre-write, not boot-1's residue)");
+  assert.equal(d2.settings.state().stored, true, "the deep-link boot is a RETURN visit, not a seed (AC4, executed)");
+  assert.equal(b2.media().length, 0, "...and the seed port was NEVER consulted again on this boot (AC4's never-re-seed law, executed — boot-scoped media window, not the global counter)");
+  assert.equal(panelCount(b2.appended()), 1, "the panel is UP AT BOOT — no walk needed (the hash hook, executed over the street/entry context; counted inside THIS boot's window)");
   assert.equal(d2.sitePage.state(), "open", "2.5 matrix #settings-at-load row: the site page AND the settings panel are both open at load — the panel above, later DOM order (the deep-link page is this boot's, mounted before the hash hook ran)");
-  const page2 = bodyAppended.filter((n) => n.attrs?.get("data-page") === "site")[1]!;
-  assert.ok(page2 != null && bodyAppended.indexOf(page2) < bodyAppended.indexOf(bodyAppended.filter(isPanel).at(-1)!), "2.5: the boot-2 page mounted BEFORE its deep-linked panel (mutation: mount the page after bootArcade and the panel precedes it — order reddens here and at the glue tier)");
-  assert.deepEqual(d2.settings.rows(), rows1, "return visit: the stored payload rides verbatim (the matrix Return-visit row, executed across a real module re-import)");
-  assert.equal(matchMediaQueries.length, 1, "...and the seed port was NEVER consulted again (AC4's never-re-seed law, executed)");
-  assert.equal(shim.camerasBuilt.length, 2, "the second boot constructed its own camera");
-  assert.equal(shim.camerasBuilt[1]!.ctorFov, rows1.fov, "the RETURN-VISIT FOV feeds camera CONSTRUCTION — the recorded CONSTRUCTOR argument, not the post-apply live scalar (mutation: build the camera at hardcoded 60 in main.ts -> red here; applyRows alone never satisfies this)");
-  assert.equal(shim.camerasBuilt[1]!.fov, rows1.fov, "and the live camera carries it after boot too (the boot applyRows leg)");
-  const overlays = bodyAppended.filter((n) => n.attrs?.get("data-overlay") === "vignette");
-  assert.equal(overlays.length, 2, "one overlay per boot (mount-once, never per panel)");
-  assert.equal(overlays[1]!.style.display, "block", "the stored vignette=true rides applyRows AT boot onto the new overlay (the row was flipped true during the walk-out leg)");
+  const page2 = b2.appended().find((n) => n.attrs?.get("data-page") === "site")!;
+  assert.ok(page2 != null && b2.appended().indexOf(page2) < b2.appended().indexOf(b2.appended().filter(isPanel).at(-1)!), "2.5: this boot's page mounted BEFORE its deep-linked panel (mutation: mount the page after bootArcade and the panel precedes it — order reddens here and at the glue tier)");
+  const cams2 = b2.cameras();
+  assert.equal(cams2.length, 1, "the deep-link boot constructed exactly one camera (boot-scoped — the old absolute camerasBuilt.length===2 pinned arrival order, not the law)");
+  assert.equal(cams2[0]!.ctorFov, settingsX.fov, "the RETURN-VISIT FOV feeds camera CONSTRUCTION — the recorded CONSTRUCTOR argument, not the post-apply live scalar (mutation: build the camera at hardcoded 60 in main.ts -> red here; applyRows alone never satisfies this)");
+  assert.equal(cams2[0]!.fov, settingsX.fov, "and the live camera carries it after boot too (the boot applyRows leg)");
+  const overlays = b2.appended().filter((n) => n.attrs?.get("data-overlay") === "vignette");
+  assert.equal(overlays.length, 1, "one overlay in this boot (mount-once, never per panel)");
+  assert.equal(overlays[0]!.style.display, "block", "the stored vignette=true rides applyRows AT boot onto THIS boot's overlay (the row was pre-written by this leg)");
   // Round-2 review (Rule 19): the STORED non-default master row must be
   // observed on the second graph — boot 1's 1.0 leg equals the manager's
   // own MASTER_GAIN_DEFAULT and cannot distinguish the boot call's
   // argument; until now the boot application rode only the main-glue text
   // pin. (Mutation: compute both boot sites from masterVolume 100 instead
   // of the stored 40 -> red here; the text pin co-reds, honestly.)
-  assert.equal(d2.audio.state().masterGain, 0.4, "the stored master row (40, committed during the walk-out leg) boots onto the NEW graph at v/100 — the eager boot application executed, not just text-pinned");
+  assert.equal(d2.audio.state().masterGain, 0.4, "the stored master row (40, pre-written into the device store BY THIS LEG) boots onto the NEW graph at v/100 — the eager boot application executed, not just text-pinned");
   pump(6);
   assert.ok(d2.loop.tickCount > 0, "the loop ticks BEHIND the panel from load (matrix #settings row — the room never waits for the page)");
   assert.notEqual(d2.entry.phase(), "control", "the entry beat is still mid-run behind the panel (6 pumps = ~100 ms of fake clock)");
-  assert.equal(panelCount(bodyRemoved), removed0, "the panel stays up while the visitor (at spawn) has not crossed");
-  assert.ok(exitPointerLockCalls > locks0, "the deep-link open released the lock too (same code path as the walk-out)");
+  assert.equal(panelCount(b2.removed()), 0, "the panel stays up while the visitor (at spawn) has not crossed");
+  assert.ok(b2.locksDelta() > 0, "the deep-link open released the lock too (same code path as the walk-out)");
   // Review law (BH-1/EH-2): the spawn pose (5.6) sits inside the door's
   // close side — the CLOSE arm must be gated on an ACTUAL outward crossing,
   // or the detector tick-closes the panel the visitor opened by DEEP LINK.
@@ -692,24 +872,39 @@ test("Story 2.4 boot tier (AC4/AC7): #settings at load boots STRAIGHT into the e
     entryGuard += 1;
   }
   assert.equal(d2.entry.phase(), "control", "the entry beat still completes behind the deep-linked panel");
-  assert.equal(panelCount(bodyRemoved), removed0, "the deep-linked panel SURVIVES the control handover (mutation: drop the openedByCrossing arm in the close condition -> the spawn pose tick-closes it, red here; the entry dolly is view-side, so the phase gate above is defensive — the text tier pins that guard)");
+  assert.equal(panelCount(b2.removed()), 0, "the deep-linked panel SURVIVES the control handover (mutation: drop the openedByCrossing arm in the close condition -> the spawn pose tick-closes it, red here; the entry dolly is view-side, so the phase gate above is defensive — the text tier pins that guard)");
 });
 
-test("Story 2.4 boot tier (AC5): accommodations never fork a run — the boot-2 instance under settings X and a FRESH boot-3 instance under settings Y (same authored seed, age-aligned window) produce byte-identical stateHash sequences", async () => {
-  const d2 = (globalThis as Record<string, any>).window.arcadeDebug as Record<string, any>; // still boot 2
-  const instX = d2.instances.get("moon-patrol");
-  assert.ok(instX, "boot 2 attached the registry game instance (the instances leg reads the LIVE guarded map)");
+test("Story 2.4 boot tier (AC5): accommodations never fork a run — a self-booted instance X under settings X and a self-booted instance Y under settings Y (same authored seed, equal pump-age windows) produce byte-identical stateHash sequences", async () => {
+  // DW-62: BOTH boots belong to this leg. It pre-writes its own settings X,
+  // boots X, drives X to control + warm + sample; boots Y fresh, commits Y,
+  // and repeats at an IDENTICAL pump-age from Y's own boot. The every-50th
+  // pump double tick lands on the same sample in both loops because both
+  // loops have burned exactly the same number of pumps since their own
+  // boots — boot2AtPump and the age-index arithmetic are gone.
+  setLocationStub("");
+  storeMap.set(SETTINGS_KEY, encodeRows(settingsX));
+  const bx = await bootWith("ac5-settings-X");
+  assert.notEqual(bx.debug, bx.debugBefore, "the X boot published a NEW arcadeDebug handle (a fault-contained boot leaves the previous handle — the settingsX rows / sequence pins below are the content checks)");
+  const instX = bx.debug.instances.get("moon-patrol");
+  assert.ok(instX, "the X boot attached the registry game instance (the instances leg reads the LIVE guarded map)");
   const K = 120;
-  const seqX: Array<{ age: number; h: string }> = [];
+  const warm = 60;
+  let gX = 0;
+  while (bx.debug.entry.phase() !== "control" && gX < 500) {
+    pump(1);
+    gX += 1;
+  }
+  assert.equal(bx.debug.entry.phase(), "control", "the X boot reached control (the cabinet runtime advances the instance on every loop tick)");
+  pump(warm);
+  const seqX: string[] = [];
   for (let i = 0; i < K; i += 1) {
     pump(1);
-    seqX.push({ age: pumpsRun - boot2AtPump, h: instX.stateHash() });
+    seqX.push(instX.stateHash());
   }
-  setLocationStub("");
-  await import("./main.ts?identity-boot");
-  const d3 = (globalThis as Record<string, any>).window.arcadeDebug as Record<string, any>; // boot 3
-  assert.ok(d3.settings, "boot 3 reached the debug handle (a boot throw would land the workbench instead)");
-  d3.settings.commit({
+  const by = await bootWith("ac5-settings-Y");
+  assert.notEqual(by.debug, by.debugBefore, "the Y boot published a NEW arcadeDebug handle (a fault-contained boot leaves the previous handle — the committed-rows assertion below is the content check)");
+  by.debug.settings.commit({
     preset: "off",
     sensitivity: 25,
     fov: 110,
@@ -718,49 +913,55 @@ test("Story 2.4 boot tier (AC5): accommodations never fork a run — the boot-2 
     vignette: false,
     binding: { forward: "KeyM", back: "KeyN", left: "KeyH", right: "KeyJ" },
   });
-  assert.notEqual(d3.settings.rows().sensitivity, d2.settings.rows().sensitivity, "the windows really run under different rows (X: sens 100 / Y: sens 25 — the falsifier: a settings change that mutates game state is red below)");
-  const instY = d3.instances.get("moon-patrol");
-  assert.ok(instY, "boot 3 attached the same-seed instance (the SAME generated registry module — the authored seed is shared)");
-  // Age alignment: loop N steps floor(1.02 * age) ticks at age a — boot 3
-  // warms to ONE pump below boot 2's first-sample age, so its first sample
-  // lands at exactly that age (the every-50th double then lands on the same
-  // sample in both loops).
-  pump(seqX[0]!.age - 1);
+  assert.notEqual(by.debug.settings.rows().sensitivity, bx.debug.settings.rows().sensitivity, "the windows really run under different rows (X: sens 50 / Y: sens 25 — the falsifier: a settings change that mutates game state is red below)");
+  const instY = by.debug.instances.get("moon-patrol");
+  assert.ok(instY, "the Y boot attached the same-seed instance (the SAME generated registry module — the authored seed is shared)");
+  let gY = 0;
+  while (by.debug.entry.phase() !== "control" && gY < 500) {
+    pump(1);
+    gY += 1;
+  }
+  assert.equal(by.debug.entry.phase(), "control", "the Y boot reached control too");
+  assert.equal(gX, gY, "both boots burned the SAME pump count to control — equal pump-age replaces boot2AtPump (equal age means equal loop-tick schedules, the every-50th double landing identically)");
+  pump(warm);
   const seqY: string[] = [];
   for (let i = 0; i < K; i += 1) {
     pump(1);
     seqY.push(instY.stateHash());
   }
-  assert.notEqual(seqX[0]!.h, seqX[K - 1]!.h, "the sim ADVANCED during the window (a frozen comparison would pass vacuously)");
+  assert.notEqual(seqX[0], seqX[K - 1], "the sim ADVANCED during the window (a frozen comparison would pass vacuously)");
   for (let i = 0; i < K; i += 1) {
-    assert.equal(seqY[i], seqX[i]!.h, `sample ${i} (age ${seqX[i]!.age}): settings Y forked the seeded run (AC5 — accommodations are device-layer, never replay currency; AD-26)`);
+    assert.equal(seqY[i], seqX[i], `sample ${String(i)} (pump-age ${String(gY + warm + i + 1)}): settings Y forked the seeded run (AC5 — accommodations are device-layer, never replay currency; AD-26)`);
   }
 });
 
-// --- Story 2.5 boot tier: the site page legs. Boot 1's page is STILL open
-// at this point (nothing above dismissed it — every 2.3/2.4 leg ran behind
-// it), so the page-order, skip, and entry legs read boot 1's live page;
-// the probe-fail leg is a dedicated FOURTH boot with the webgl2 answer
-// flipped to null. All of it is this file's own stub state. ---
+// --- Story 2.5 boot tier: the site page legs. DW-62: the page-order and
+// skip/entry legs read BOOT-1's SNAPSHOT (boot1.appended) — the old
+// `page1 = bodyAppended[0]` live index is gone — and the skip/entry leg
+// closes the panel it opens, leaving boot-1's exit-view slot shut for every
+// other leg's self-armed crossing. The probe-fail and throw-seam legs boot
+// through bootWith() with their seams armed/cleaned around their own boot.
+// All of it is this file's own stub state. ---
 
-const page1 = bodyAppended[0]!;
+const b1page = boot1.appended[0]!;
+const b1canvas = boot1.appended[1]!;
 
-test("Story 2.5 boot tier (AC1/AC2, default-boot legs): the page is the boot's FIRST body append (page, canvas, vignette, panel order), bootArcade ran normally behind it (arcadeDebug.sitePage open), and the renderer canvas carries the recorded entry label — role=img + aria-label equal to CANVAS_LABEL (shim attribute recorder)", () => {
-  assert.equal(page1.attrs?.get("data-page"), "site", "the site-page root is bodyAppended[0] — mounted by bootSite() before the renderer exists, so every later surface paints above it");
-  assert.equal(bodyAppended[1]?.tag, "canvas", "the renderer canvas is appended AFTER the page (the 2.4 body order re-pins with the page at its head: page, canvas, vignette, panels)");
-  assert.equal(bodyAppended[1]?.attrs?.get("role"), "img", "AC2/UX-DR22: role=img SET on the renderer's own element (shim setAttribute recorder — without the recorder boot throws on the label line and arcadeDebug stays undefined)");
-  assert.equal(bodyAppended[1]?.attrs?.get("aria-label"), CANVAS_LABEL, "the aria-label is the single exported constant's value, recorded at construction (mutation: drop the setAttribute line and the record is empty — red here)");
-  assert.equal(debug.sitePage.state(), "open", "supported boot: the page is open and bootArcade ran normally behind it (the entry beat reached control behind the opaque page)");
-  const vignIdx = bodyAppended.findIndex((n) => n.attrs?.get("data-overlay") === "vignette");
-  const panelIdx = bodyAppended.findIndex(isPanel);
-  assert.ok(vignIdx > 1 && panelIdx > vignIdx, "the whole later-surface stack (vignette, panels) mounted above the page in DOM order — the 2.4 BH-8 posture, order re-pinned with the page leg");
+test("Story 2.5 boot tier (AC1/AC2, default-boot legs): boot-1's page is the boot's FIRST body append (page, canvas, vignette order), bootArcade ran normally behind it (boot-1's camera is in the snapshot), and the renderer canvas carries the recorded entry label — role=img + aria-label equal to CANVAS_LABEL (shim attribute recorder)", () => {
+  assert.equal(b1page.attrs?.get("data-page"), "site", "the site-page root is boot-1's FIRST body append — mounted by bootSite() before the renderer exists, so every later surface paints above it (DW-62: read off the boot-1 snapshot, never the live record)");
+  assert.equal(b1canvas.tag, "canvas", "the renderer canvas is appended AFTER the page (boot-1's own surface stack — the 2.4 body order re-pins with the page at its head)");
+  assert.equal(b1canvas.attrs?.get("role"), "img", "AC2/UX-DR22: role=img SET on the renderer's own element (shim setAttribute recorder — without the recorder boot throws on the label line and arcadeDebug stays undefined)");
+  assert.equal(b1canvas.attrs?.get("aria-label"), CANVAS_LABEL, "the aria-label is the single exported constant's value, recorded at construction (mutation: drop the setAttribute line and the record is empty — red here)");
+  assert.equal(boot1.cameras.length, 1, "supported boot: bootArcade ran normally behind the page — boot-1's own camera is in the snapshot (the page-open-then-dismissed half is the skip/entry leg's; the open-AT-LOAD half the deep-link leg's — no leg asserts a page state another leg may have moved)");
+  const vignIdx = boot1.appended.findIndex((n) => n.attrs?.get("data-overlay") === "vignette");
+  assert.ok(vignIdx > 1, "the vignette overlay mounted ABOVE page+canvas in boot-1's own stack — panels join later, above everything, pinned per-leg by the walk-out/skip window counts (DW-62: boot-1's BOOT mounts no panel, so no live panelIdx)");
 });
 
 test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the REAL openExitView — a settings panel joins the body record ABOVE the page, the fake hash never moves, the page stays open behind — and the entry click dismisses the page through one idempotent body removal without disturbing the entry phase", () => {
-  const nodes = [page1, ...collectTree(page1)];
+  const nodes = [b1page, ...collectTree(b1page)];
   const skip = nodes.find((el) => el.attrs.get("href") === "#settings");
   assert.ok(skip, "the skip link exists in the mounted page at the boot tier");
   const panels0 = panelCount(bodyAppended);
+  const removedPanels0 = panelCount(bodyRemoved);
   const locks0 = exitPointerLockCalls;
   const removed0 = bodyRemoved.length;
   const prevented0 = preventDefaultCalls;
@@ -769,38 +970,49 @@ test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the 
   assert.equal((globalThis as Record<string, any>).location.hash, "", "the stub hash never changed — the hash is read-only at this tier; the preventDefault pin above is the mechanism");
   assert.equal(panelCount(bodyAppended), panels0 + 1, "the REAL openExitView ran — a settings panel is in the body record (the skip seam drives the shipped path, not a mock handler)");
   assert.ok(exitPointerLockCalls > locks0, "the open is the shipped path (silent lock release)");
-  assert.ok(bodyAppended.indexOf(page1) < bodyAppended.length - 1, "the panel sits AFTER the page in DOM order — it paints above it (Decided-in-stage 6)");
+  assert.ok(bodyAppended.indexOf(b1page) < bodyAppended.length - 1, "the panel sits AFTER the page in DOM order — it paints above it (Decided-in-stage 6)");
   assert.equal(debug.sitePage.state(), "open", "the page stays open behind the panel (matrix Skip-link row; closing settings returns to the page)");
   assert.equal(bodyRemoved.length, removed0, "opening the panel removed nothing (same-document, no reload)");
   const entry = nodes.find((el) => el.attrs.get("data-entry") === "enter");
   assert.ok(entry, "the entry control exists at the boot tier");
   entry.fire("click");
-  assert.equal(bodyRemoved.filter((n) => n === page1).length, 1, "dismissal is exactly one body.removeChild of the page root (the page controller's own removal)");
+  assert.equal(bodyRemoved.filter((n) => n === b1page).length, 1, "dismissal is exactly one body.removeChild of the page root (the page controller's own removal)");
   assert.equal(debug.sitePage.state(), "closed");
   entry.fire("click");
-  assert.equal(bodyRemoved.filter((n) => n === page1).length, 1, "the second click no-ops (close() is guarded; the control is gone with the root anyway)");
+  assert.equal(bodyRemoved.filter((n) => n === b1page).length, 1, "the second click no-ops (close() is guarded; the control is gone with the root anyway)");
   assert.equal(debug.entry.phase(), "control", "dismissal never disturbs the entry phase — the beat was never gated (Decided-in-stage 1; entry.ts stays byte-preserved)");
-  assert.equal(bodyRemoved.filter((n) => n.tag === "canvas").length, 0, "no canvas was ever removed on the supported boot (the canvas handoff belongs to the failure paths only)");
+  assert.ok(!bodyRemoved.includes(b1canvas), "boot-1's canvas was never removed on the supported boot (DW-62: scoped to boot-1's OWN canvas — the canvas handoff belongs to the failure boots and is asserted in their own legs)");
+  // DW-62: leave boot-1's exit view CLOSED — close the skip-opened panel
+  // through its own Back control (the tick detector never closes a skip
+  // opening — the openedByCrossing law), so a solo run and every other
+  // leg's self-armed outward crossing both start with the slot free.
+  const panel1 = bodyAppended.slice(panels0).find(isPanel)!;
+  const back = collectTree(panel1).find((el) => el.textContent === "Back to the arcade");
+  assert.ok(back, "the skip-opened panel carries its Back control (the same-document return seam)");
+  back!.fire("click");
+  pump(1);
+  assert.equal(panelCount(bodyRemoved) - removedPanels0, 1, "the panel THIS leg opened is closed by its own Back — the leg leaves the exit view SHUT");
 });
 
-test("Story 2.5 boot tier (AC3 falsifier leg): with the webgl2 answer null, bootArcade NEVER runs — the fourth boot appends exactly ONE node (the page, showing the failure block), ZERO canvases, leaves window.arcadeDebug untouched, wires exactly one reload listener, and the failure page carries no skip link", async () => {
-  webgl2Mode = "null";
-  const appended0 = bodyAppended.length;
-  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
+test("Story 2.5 boot tier (AC3 falsifier leg): with the webgl2 answer null, bootArcade NEVER runs — the boot appends exactly ONE node (the page, showing the failure block), ZERO canvases, leaves window.arcadeDebug untouched, wires exactly one reload listener, and the failure page carries no skip link", async () => {
+  // DW-62: self-booted through bootWith — the seam is armed/cleaned around
+  // THIS boot only (every other boot in the process keeps the supported
+  // answer even when a pin here reds), and every counter below is this
+  // boot's own window or delta. Green solo by name-pattern.
+  setLocationStub("");
   const reloads0 = reloadCalls;
-  try {
-    await import("./main.ts?site-fail-boot");
-  } finally {
-    // hermetic even when this leg's assertions red: every other boot in
-    // this process must keep the supported answer, or a red here cascades
-    // probe-fail symptoms onto later legs.
-    webgl2Mode = "truthy";
-  }
-  const d4 = (globalThis as Record<string, any>).window.arcadeDebug;
-  const added = bodyAppended.slice(appended0) as FakeUiElement[];
+  const b = await bootWith("site-fail", {
+    arm: () => {
+      webgl2Mode = "null";
+    },
+    clean: () => {
+      webgl2Mode = "truthy";
+    },
+  });
+  const added = b.appended();
   assert.equal(added.length, 1, "the failing boot appends EXACTLY ONE body node: the site page (mutation: drop the probe gate and bootArcade runs — canvas + vignette appear and this reddens)");
   assert.equal(added.filter((n) => n.tag === "canvas").length, 0, "ZERO canvases appended by the probe-fail boot — the entry never half-loads (mutation: move the gate after bootArcade and bootArcade's renderer canvas appears)");
-  assert.equal(d4, debugBefore, "window.arcadeDebug is UNCHANGED — this boot never reached its assignment (bootArcade is the only arcadeDebug assignment site, so a fresh undefined handle for THIS boot is proven by the unchanged reference: boots 1-3 legitimately own the existing handle)");
+  assert.equal(b.debug, b.debugBefore, "window.arcadeDebug is UNCHANGED — this boot never reached its assignment (bootArcade is the only arcadeDebug assignment site, so the pre-boot handle is proven unchanged by identity: earlier supported boots legitimately own it)");
   const page = added[0]!;
   assert.equal(page.attrs.get("data-page"), "site", "the failure page IS the site page (the failure block lands on the page, not on a painted canvas)");
   const nodes = [page, ...collectTree(page)];
@@ -822,46 +1034,48 @@ test("Story 2.5 boot tier (matrix 'Boot throw after append' row, executed): a bo
   // lights build only after main.ts appended the renderer canvas, so this
   // boot has a live canvas in the body when the catch runs (the 1.9 every-
   // path fault shape, now executed rather than substring-pinned).
-  const g = globalThis as Record<string, unknown>;
-  g.__threeShimThrow = "after-append"; // the shim seam: throw at the first room light
-  const appended0 = bodyAppended.length;
-  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
-  try {
-    await import("./main.ts?boot-throw-after-append");
-  } finally {
-    delete g.__threeShimThrow; // hermetic: the seam is armed for THIS boot only — disarmed even on a red assertion, or later boots inherit the fault
-  }
-  const added = bodyAppended.slice(appended0) as FakeUiElement[];
+  // DW-62: bootWith brackets the seam (disarmed even on a red pin, or later
+  // boots inherit the fault) and every record below is this boot's window.
+  setLocationStub("");
+  const b = await bootWith("throw-after-append", {
+    arm: () => {
+      (globalThis as Record<string, unknown>).__threeShimThrow = "after-append"; // the shim seam: throw at the first room light
+    },
+    clean: () => {
+      delete (globalThis as Record<string, unknown>).__threeShimThrow;
+    },
+  });
+  const added = b.appended();
   const page = added[0]!;
-  assert.equal(page.attrs.get("data-page"), "site", "the fifth boot mounts the page first (the probe answers supported — the fault lands later)");
+  assert.equal(page.attrs.get("data-page"), "site", "the boot mounts the page first (the probe answers supported — the fault lands later)");
   assert.equal(added.filter((n) => n.tag === "canvas").length, 1, "exactly one canvas APPENDED on this boot — the append is the receipt the catch hands back");
-  assert.equal(added.filter((n) => n.tag === "canvas").filter((n) => bodyRemoved.includes(n)).length, 1, "that very canvas was REMOVED via the page controller (mutation: reorder the catch to showFailure BEFORE removeCanvas and a throwing failure-block build would strand the canvas — here the removal is proven executed, not substring-pinned)");
+  assert.equal(added.filter((n) => n.tag === "canvas").filter((n) => b.removed().includes(n)).length, 1, "that very canvas was REMOVED via the page controller (mutation: reorder the catch to showFailure BEFORE removeCanvas and a throwing failure-block build would strand the canvas — here the removal is proven executed, not substring-pinned)");
   const nodes = [page, ...collectTree(page)];
   assert.ok(nodes.map((n) => n.textContent).includes("The arcade didn't open."), "the page carries the failure block (WORKBENCH_HEADING) — the failure panel lives ON the page, not on a painted canvas");
-  assert.equal((globalThis as Record<string, any>).window.arcadeDebug, debugBefore, "window.arcadeDebug UNCHANGED — the fault was contained at the device edge, the half-boot never published a handle");
+  assert.equal(b.debug, b.debugBefore, "window.arcadeDebug UNCHANGED — the fault was contained at the device edge, the half-boot never published a handle");
 });
 
 test("Story 2.5 boot tier (QA: the BEFORE-append fault shape, executed): renderer construction — the boot gate's usual thrower — faults with no canvas ever receipted; the catch hands the page the failure block, appends nothing but the page, and never calls removeCanvas with the null bootCanvas (the guard executed)", async () => {
   // The 1.9 boot gate's ORIGINAL fault shape (construction throws, the
   // usual thrower) moved onto the page handoff in 2.5 and had never been
   // executed headless: the probe-fail leg bypasses the catch, and the
-  // fail-after-append leg has the receipt live. This sixth boot runs the
-  // catch with bootCanvas never assigned — the guard's half of 1.9's
-  // every-path law.
-  const g = globalThis as Record<string, unknown>;
-  g.__threeShimThrow = "at-construction"; // the shim seam: throw AT the WebGLRenderer constructor
-  const appended0 = bodyAppended.length;
-  const removed0 = bodyRemoved.length;
-  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
-  try {
-    await import("./main.ts?boot-throw-at-construction");
-  } finally {
-    delete g.__threeShimThrow; // hermetic: the seam is armed for THIS boot only — disarmed even on a red assertion, or later boots inherit the fault
-  }
-  const added = bodyAppended.slice(appended0) as FakeUiElement[];
+  // fail-after-append leg has the receipt live. This boot runs the catch
+  // with bootCanvas never assigned — the guard's half of 1.9's every-path
+  // law. DW-62: booted through bootWith with the seam bracketed; the
+  // removal pin is this boot's OWN empty window, not a live diff.
+  setLocationStub("");
+  const b = await bootWith("throw-at-construction", {
+    arm: () => {
+      (globalThis as Record<string, unknown>).__threeShimThrow = "at-construction"; // the shim seam: throw AT the WebGLRenderer constructor
+    },
+    clean: () => {
+      delete (globalThis as Record<string, unknown>).__threeShimThrow;
+    },
+  });
+  const added = b.appended();
   assert.equal(added.length, 1, "exactly ONE node appended by the before-append fault boot: the site page (the renderer never constructed — not even its domElement exists)");
   assert.equal(added.filter((n) => n.tag === "canvas").length, 0, "ZERO canvas nodes ever enter the body record on this path");
-  assert.equal(bodyRemoved.length, removed0, "and ZERO removals — the catch's `bootCanvas != null` guard stands, the page is never handed a phantom receipt (mutation: delete the guard and removeCanvas(null) records a removal — this reddens; showFailure still runs, so no other tier notices)");
+  assert.equal(b.removed().length, 0, "ZERO removals IN THIS BOOT — the catch's `bootCanvas != null` guard stands, the page is never handed a phantom receipt (mutation: delete the guard and removeCanvas(null) records a removal — this reddens; showFailure still runs, so no other tier notices)");
   const page = added[0]!;
   assert.equal(page.attrs.get("data-page"), "site", "the page mounted before the throw — the failure block lands ON it");
   const nodes = [page, ...collectTree(page)];
@@ -870,5 +1084,5 @@ test("Story 2.5 boot tier (QA: the BEFORE-append fault shape, executed): rendere
   assert.ok(texts.includes("Needs a modern desktop browser with 3D support"), "the UX-DR15 line present (the page's own lazy buildFailure — the probe answered supported, this is a THROW, not a probe fail)");
   assert.ok(texts.includes("Reload."), "the Reload action present");
   assert.equal(nodes.filter((el) => el.attrs.has("data-entry")).length, 0, "no entry control behind the failed boot");
-  assert.equal((globalThis as Record<string, any>).window.arcadeDebug, debugBefore, "window.arcadeDebug UNCHANGED — bootArcade never reached its assignment");
+  assert.equal(b.debug, b.debugBefore, "window.arcadeDebug UNCHANGED — bootArcade never reached its assignment");
 });

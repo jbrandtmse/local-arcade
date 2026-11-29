@@ -36,8 +36,26 @@ import {
 import { SETTINGS_HIT_TARGET } from "./settings-ui.ts";
 import { WORKBENCH_ACTION, WORKBENCH_HEADING } from "./workbench.ts";
 import { UI_SURFACE, UI_TEXT, toCss } from "./room/tokens.ts";
+import { stripComments } from "../ci/scan-support.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
+
+// DW-66 (Story 2.8): the module scans strip comments via the SHARED
+// string-aware walk (ci/scan-support.mjs) — the old replace-chain cut at any
+// "//", including inside string/template literals, hiding planted tokens.
+// The census patterns live at module scope so the real-code leg and the
+// DW-66 planted-literal leg read the SAME rule.
+const CODE_CENSUS_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/welcome|amazing|\bepic\b|\bfun\b|exciting|classic|retro|nostalg|legendary|ultimate|discover|explore|experience|80s/, 'the page voice stays plain declarative workbench copy — no era-styled or marketing vocabulary anywhere in the module code'],
+  [/non-sighted|sighted|blind|accessib|screen reader|\beyes?\b|completion|completable/, "AC5's negative law: no accessibility/non-sighted-completion claim anywhere in the page module (2.6 writes the verdict through CLAIM_ROWS; this story ships the absence)"],
+];
+// DW-66 (Story 2.8): the AC4 colour-literal law, lifted to module scope so
+// the real-code leg and the DW-66 planted-literal leg read the SAME regexes
+// (a hand-copied pattern would drift against the law it pins — DW-33's class).
+const COLOR_LITERAL_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/0x[0-9a-fA-F]/, "zero 0x hex literals — tokens.ts owns every hex (the hue-set guard's law extended to the third element module)"],
+  [/#[0-9a-fA-F]{3,}\b/, "and zero CSS-colour literals"],
+];
 
 // --- the fake recorder (settings-ui.test.ts idiom) --------------------------
 
@@ -306,9 +324,10 @@ test("Story 2.5 (AC4): the fixed opaque full-viewport UI_SURFACE root per the se
   assert.equal(root.style.height, "100%");
   assert.equal(root.style.overflowY, "auto", "scrollable inside the viewport (the disclosure list must reach the bottom on a short window)");
   assert.equal(root.children[0]!.style.width, "min(680px, calc(100% - 48px))", "the 2.4 panel's 680px measure capped inside the root's 24px padding — a narrower desktop window reflows rather than forcing a horizontal scrollbar (mutation: plain \"680px\" and this pin reddens)");
-  const code = readFileSync(path.join(REPO, "core", "site-page.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-  assert.ok(!/0x[0-9a-fA-F]/.test(code), "zero 0x hex literals — tokens.ts owns every hex (the hue-set guard's law extended to the third element module)");
-  assert.ok(!/#[0-9a-fA-F]{3,}\b/.test(code), "and zero CSS-colour literals");
+  const code = stripComments(readFileSync(path.join(REPO, "core", "site-page.ts"), "utf8"));
+  for (const [pattern, why] of COLOR_LITERAL_PATTERNS) {
+    assert.ok(!pattern.test(code), why);
+  }
 });
 
 // --- AC4 copy law + AC5 negative laws ----------------------------------------
@@ -323,11 +342,8 @@ test("Story 2.5 (AC4/AC5, negative laws): ASCII copy only; the module's string l
   // never trips \bfun\b, "interact" never trips \bera-stem\b, and a planted
   // claim sentence anywhere in code (not just in the exported rows) trips
   // it (the falsifiability half of AC5).
-  const code = readFileSync(path.join(REPO, "core", "site-page.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "").toLowerCase();
-  for (const [pattern, why] of [
-    [/welcome|amazing|\bepic\b|\bfun\b|exciting|classic|retro|nostalg|legendary|ultimate|discover|explore|experience|80s/, 'the page voice stays plain declarative workbench copy — no era-styled or marketing vocabulary anywhere in the module code'],
-    [/non-sighted|sighted|blind|accessib|screen reader|\beyes?\b|completion|completable/, "AC5's negative law: no accessibility/non-sighted-completion claim anywhere in the page module (2.6 writes the verdict through CLAIM_ROWS; this story ships the absence)"],
-  ] as const) {
+  const code = stripComments(readFileSync(path.join(REPO, "core", "site-page.ts"), "utf8")).toLowerCase();
+  for (const [pattern, why] of CODE_CENSUS_PATTERNS) {
     const hit = code.match(pattern);
     assert.ok(!hit, `${why} (found "${hit?.[0]}")`);
   }
@@ -343,4 +359,30 @@ test("Story 2.5 (matrix Reload row): a fresh boot re-mounts the page — two mou
   p1.close();
   assert.equal(p1.state(), "closed");
   assert.equal(p2.state(), "open", "each mount is its own controller — the second page is untouched by the first's dismissal");
+});
+
+// DW-66 (Story 2.8): the AC4/AC5 censuses used a replace-chain that cut at
+// ANY "//" — inside a literal too — so a marketing/claim token (or a hex)
+// planted after "//" inside a string or template was invisible to them. The
+// shared string-aware strip is the fix; this leg pins it on the SAME
+// pattern objects the real-code legs read. Reverting either chain to the
+// naive form reddens this leg.
+test("DW-66 (Story 2.8): the marketing/claim census is string-aware — a token planted after // INSIDE a string literal or template text is SEEN; the same token in a real comment stays invisible; a planted hex after // is seen too", () => {
+  const planted =
+    'const blurb = "https://example.com// amazing marketing after the double-slash";\n' +
+    "const tpl = `era // text carrying a completion claim inside template`;\n" +
+    "const hex = \"a url// suffix with 0xdeadbeef and #ff00ff planted\";\n" +
+    "// amazing and completion belong to a real comment — invisible to the census\n";
+  const out = stripComments(planted).toLowerCase();
+  const marketing = out.match(CODE_CENSUS_PATTERNS[0][0]);
+  assert.ok(marketing?.[0] === "amazing", "the marketing token after // INSIDE the string literal is SEEN — the naive chain cut at https:// and hid it (the DW-66 blind spot)");
+  const claim = out.match(CODE_CENSUS_PATTERNS[1][0]);
+  assert.ok(claim?.[0] === "completion", "the claim token in template text containing // survives stripping (matrix: backtick text containing //) and is SEEN");
+  assert.ok(COLOR_LITERAL_PATTERNS[0][0].test(out), "the hex scan sees the planted 0x after // inside a literal (fixture red against the AC4 colour law)");
+  assert.ok(COLOR_LITERAL_PATTERNS[1][0].test(out), "and the planted CSS colour");
+  assert.ok(out.includes("// amazing marketing after the double-slash"), "the literal is kept VERBATIM — string-aware strip never cuts literals");
+  const clean = stripComments("// amazing completion claim inside a line comment\n/* sighted eyes inside a block comment */\nconst ok = 1;\n").toLowerCase();
+  for (const [pattern, why] of CODE_CENSUS_PATTERNS) {
+    assert.ok(!pattern.test(clean), `a documented honesty law in a real COMMENT never trips the census (${why})`);
+  }
 });

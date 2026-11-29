@@ -15,11 +15,16 @@
 // citing file:line.
 // Tokenizes with the pinned TypeScript compiler API (typescript/unstable/ast
 // scanner; TS7's native port has no legacy JS compiler API) - no new deps.
+// DW-46 (Story 2.8): the token walk lives once in ci/scan-support.mjs with
+// template-substitution-frame tracking, so a `${}`-bearing template can no
+// longer swallow the rest of the file and blind every gate to the specifiers
+// after it.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { createScanner, SyntaxKind, computeLineStarts } from "typescript/unstable/ast";
+import { computeLineStarts } from "typescript/unstable/ast";
+import { moduleSpecifiers } from "./scan-support.mjs";
 
 const args = process.argv.slice(2);
 const rootIdx = args.indexOf("--root");
@@ -61,38 +66,6 @@ function lineAndCol(lineStarts, pos) {
     else hi = mid - 1;
   }
   return { line: lo + 1, col: pos - lineStarts[lo] + 1 };
-}
-
-// Specifier positions from the token stream: `from "..."`, bare
-// `import "..."`, `import("...")`, `require("...")`, and the no-substitution
-// template-literal forms of the dynamic calls. `x.from(...)` and
-// `{ from: "..." }` never match (prev token is OpenParen/Colon there).
-function moduleSpecifiers(text) {
-  const scanner = createScanner();
-  scanner.setText(text);
-  const specs = [];
-  let prev = SyntaxKind.Unknown;
-  let prevPrev = SyntaxKind.Unknown;
-  let guard = 0;
-  const isTrivia = (t) => t >= SyntaxKind.FirstTriviaToken && t <= SyntaxKind.LastTriviaToken;
-  while (guard++ < text.length + 16) {
-    const token = scanner.scan();
-    if (token === SyntaxKind.EndOfFile) break;
-    if (isTrivia(token)) continue; // whitespace/comments must not break adjacency
-    if (token === SyntaxKind.StringLiteral || token === SyntaxKind.NoSubstitutionTemplateLiteral) {
-      const dynamic =
-        (prev === SyntaxKind.OpenParenToken && prevPrev === SyntaxKind.ImportKeyword) ||
-        (prev === SyntaxKind.OpenParenToken && prevPrev === SyntaxKind.RequireKeyword);
-      const staticFrom = prev === SyntaxKind.FromKeyword && prevPrev !== SyntaxKind.DotToken;
-      const sideEffect = prev === SyntaxKind.ImportKeyword;
-      if (dynamic || staticFrom || sideEffect) {
-        specs.push({ spec: scanner.getTokenValue(), pos: scanner.getTokenStart() });
-      }
-    }
-    prevPrev = prev;
-    prev = token;
-  }
-  return specs;
 }
 
 const violations = [];

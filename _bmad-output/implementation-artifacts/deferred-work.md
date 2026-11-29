@@ -432,3 +432,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6-a-busy-machine-shows-it-is-busy-and-so-does-waiting | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: _bmad-output/planning-artifacts/sprint-status.yaml generated 11-22-2026 20:30 pre-replan: key 2-6-the-m1-walk-sm-1-in-both-variants-honestly-measured; a Tier-3 scan or key discovery pointed at planning-artifacts resolves 2.6 to the wrong story
 - 2026-11-29T12:03:49Z status=decision-pending owner=burndown by=cr note=human=delete or relocate the stray tracker (canonical tracker is _bmad-output/implementation-artifacts/sprint-status.yaml, synced by this pass); the lead ordered the code-review stage never to touch the file; by=cr
+
+### DW-73: ci/scan-support.mjs shared token walk tolerates desync: a regex-literal brace inside a ${} substitution (and unbalanced templates generally) silently drops every token after the desync point, and both consumers discard the non-zero final frame depth, so a desynced scan passes green
+- source: implement stage review layers (story 2.8) | severity: med | fix-risk: med | footprint: small
+- evidence: measured: with ${ /x{2/.test(s) } then an import, moduleSpecifiers returns [] and forEachToken ends at frame depth 1; probe of the baseline depcheck inline walk vs the new shared walk on identical fixtures returned identical blindness (pre-existing, refactor moved it); no repo source triggers it; valid-TS files balance, typecheck guards upstream
+- 2026-11-29T22:03:07Z status=routed owner=burndown by=harvest note=blind-hunter 2 med + edge-case 1 low grouped into one entry; ci/scan-support.mjs:39-65 frame-stack law

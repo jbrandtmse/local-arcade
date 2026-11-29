@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createServer } from "vite";
+import { stripComments } from "../ci/scan-support.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const CONFIG = path.join(REPO, "vite.config.ts");
@@ -24,7 +25,13 @@ const DEV_PORT = 4641; // named target, distinct from app-serve's 4639; strictPo
 // 1.8 storage scan and the 1.10 camera-law scan REUSE the same site — DW-33
 // counts comment-strip sites repo-wide; a fourth independent strip reopens
 // it, and per-file isolation is the 1.9-confirmed convention).
-const strip = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+// DW-66 (Story 2.8): the internals are now the shared string-aware walk in
+// ci/scan-support.mjs — comments are removed only where the scanner reports
+// comment tokens. The old two-regex chain cut at ANY "//", including inside
+// string and template literals, hiding banned tokens planted after a "//"
+// in a literal from every scan below. The DW-66 leg at the end of this file
+// is the pin; reverting this one line to the naive chain reddens it.
+const strip = (src: string): string => stripComments(src);
 const walk = (dir: string, ext: string): string[] => {
   const files: string[] = [];
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
@@ -401,4 +408,25 @@ test("dev serve (real HTTP): the served body is unchanged, the 1.2 shell modules
   } finally {
     await server.close();
   }
+});
+
+// DW-66 (Story 2.8): the old naive chain cut at ANY "//" — including inside
+// a literal — so a banned token planted after "//" inside a string was
+// invisible to every scan in this file (the ban scans below all read
+// strip(src).includes(token)). The shared string-aware strip is the fix;
+// this leg pins the semantics against the exact includes()-ban scan shape,
+// and reverting strip() to the naive chain reddens the first assert.
+test("DW-66: a banned token after // INSIDE a string literal or template text is SEEN by the scan; the same token inside a real comment stays invisible; literals keep their layout", () => {
+  const planted =
+    'const banner = "https://example.com// localStorage the planted token";\n' +
+    "const tpl = `walk // past the door and localStorage again`;\n" +
+    "// localStorage — a real comment, invisible to the scan\n";
+  const out = strip(planted);
+  assert.ok(out.includes('const banner = "https://example.com// localStorage the planted token";'), "the string literal survives stripping VERBATIM — a naive chain would cut at https:// and erase the planted token (the DW-66 blind spot)");
+  assert.ok(out.includes("walk // past the door and localStorage again"), "template text containing // survives stripping (matrix: backtick text containing //)");
+  assert.ok(!out.includes("localStorage — a real comment"), "the real comment's copy is removed — a module may document a ban without tripping the scan");
+  assert.equal(out.split("\n").length, planted.split("\n").length, "line layout survives (comment spans blanked, not deleted) so citing scans keep their positions");
+  const block = strip("/* localStorage in a block\ncomment spanning lines */\nconst q = 1;\n");
+  assert.ok(!block.includes("localStorage"), "a multi-line comment is removed entirely — comment spans only, never a literal");
+  assert.equal(block.split("\n").length, 4, "block-comment newlines are preserved — every later line keeps its byte position");
 });

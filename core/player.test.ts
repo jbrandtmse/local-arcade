@@ -159,6 +159,29 @@ test("DW-24: continuous yaw past one full turn at the pitch clamp holds the cano
   assert.ok(Math.abs(p.state.pitch - (85 * Math.PI) / 180) < 1e-12, "pitch is still pinned at the 85 deg clamp at the end");
 });
 
+// DW-24 close (Story 2.8), law tier: the reported symptom is a camera that
+// flips/slamS-to-floor under EXTREME horizontal drag, and the 2.0 leg drove
+// pitch to ONE constant clamp while yaw swept. This is the full falsifier:
+// cumulative yaw well past four full turns AND pitch hammered past BOTH
+// clamps on alternating steps — the shape where a weakened clamp branch
+// would let a ±5.9 rad impulse sail through and slam the view. Both laws
+// are asserted at EVERY step, so weakening either `if (state.pitch ...)`
+// branch in core/player.ts reddens this leg (Rule 19 mutation).
+test("DW-24 (Story 2.8): full-yaw sweep past four turns with pitch hammered past BOTH clamps alternately — |pitch| <= 85 deg and yaw stays in [-pi, pi) at EVERY step", () => {
+  const p = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  const halfTurn = Math.PI / MOUSE_SENSITIVITY; // one half-turn of yaw per step
+  const hammer = (4 * PITCH_LIMIT) / MOUSE_SENSITIVITY; // blows pitch past either clamp in ONE step
+  for (let i = 0; i < 16; i++) { // 16 half-turn steps = 8 full yaw turns — past the extreme the owner drags to
+    p.step(1, view([0, 0], [-halfTurn, i % 2 === 0 ? -hammer : hammer]));
+    assert.ok(Math.abs(p.state.pitch) <= PITCH_LIMIT, `pitch ${String(p.state.pitch)} left the ±85 deg band at step ${String(i + 1)} — that is the floor-slam shape DW-24 reports`);
+    assert.ok(p.state.yaw >= -Math.PI && p.state.yaw < Math.PI, `yaw ${String(p.state.yaw)} left the canonical [-pi, pi) range at step ${String(i + 1)}`);
+  }
+  // The alternating hammer ENDS pinned exactly on a clamp: both clamp
+  // branches were exercised (a weakened one would have left the pitch
+  // mid-freefall, and the per-step band assert above would have reddened).
+  assert.ok(Math.abs(Math.abs(p.state.pitch) - PITCH_LIMIT) < 1e-12, `the sweep ends sitting ON a clamp, got pitch ${String(p.state.pitch)}`);
+});
+
 test("wall block: stop at face minus player radius; strafing still slides", () => {
   const p = createPlayerController(collisionVolumes, { x: 3, z: 0 });
   stepN(p, 400, view([1, 0])); // straight at the back wall

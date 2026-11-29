@@ -2,15 +2,34 @@
 title: 'Story 2.8: Epic 2 gap-fill — scanner blind spots, the camera flip, and the shared boot narrative'
 type: 'bugfix'
 created: '2026-11-29'
-status: 'in-review'
+status: 'done'
 baseline_revision: '671dff0e5182be0bcc325531cc8b3ae1584644ce'
+baseline_commit: '671dff0e5182be0bcc325531cc8b3ae1584644ce'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '_bmad-output/planning-artifacts/architecture/architecture-local-arcade-2026-11-19/ARCHITECTURE-SPINE.md'
   - '_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: ['multiple-goals', 'oversized']
-deferred: []
+deferred:
+  - summary: >-
+      The shared token walk tolerates desync: a regex-literal brace inside a `${}`
+      substitution (and unbalanced templates generally) silently drops every token
+      after the desync point, and both consumers discard forEachToken's non-zero
+      final frame depth, so a desynced scan passes green.
+    evidence: |-
+      Measured real at the cited location: with `${ /x{2/.test(s) }` followed by an
+      import, moduleSpecifiers returns [] and forEachToken ends at frame depth 1;
+      `/from "games\/x"/` yields a bogus specifier citation. Pre-existing, not
+      caused by this story: a probe of the baseline depcheck inline walk versus the
+      new shared walk on identical regex/template fixtures returned identical
+      outcomes (both blind, same false citation), so the refactor moved the
+      blindness rather than introduced it; no repo source triggers it and valid-TS
+      files balance (typecheck guards upstream).
+    location: >-
+      ci/scan-support.mjs:39-65 (forEachToken frame-stack law), consumed by
+      ci/depcheck.mjs and stripComments
+    severity: medium
 ---
 
 <intent-contract>
@@ -123,7 +142,62 @@ Shared surfaces: none — no production count/list added, no pinned output forma
 
 Hermetic criterion: every added or changed test passes on a fresh environment, in either order — forward and reversed file order, and each converted boot-tier leg also passes alone by name-pattern.
 
+## Review Triage Log
+
+### 2026-11-29 — Review pass
+- verdicts: 16 findings — high 0, medium 2, low 8, false 6, maybe-false 0
+- findings:
+  - `[false]` `[reject]` [intent-alignment] DW-66 lives at the strip-helper surface, not the scan-run surface — no real ban/census scan runs over a planted fixture. Refuted: the fix is the shared primitive itself; every real scan leg consumes the fixed `strip`/`stripComments`, so a token planted after `//` inside a literal is no longer invisible to any scan — the legs pin the scan expression plus the named mutation pin, and the Tasks bullets never asked for scan-leg parameterization.
+  - `[false]` `[reject]` [intent-alignment] DW-62 "self-booted handles" bullet vs the implemented hybrid (2.3-bleed/2.5/2.4-arc legs stay on the frozen boot-1 snapshot). Refuted: the Design Notes' "keep module boot-1 as the fixture" reading is the implemented one and the AC's testable bar is met — every leg green solo by name-pattern and the changed files green in reversed file order (node --test gives each file its own process).
+  - `[false]` `[reject]` [intent-alignment] "Assert deltas not absolutes" incomplete — snapshot absolutes remain (`boot1.cameras[0].fov === 60`, `vignIdx > 1`). Refuted: cross-boot absolutes are all gone (no panelCount/camerasBuilt.length/bodyAppended[0] picks); within-boot absolutes against the frozen snapshot are the 2.5 baseline-slice idiom the Design Notes say to extend; delta form is fully realized on every `bootWith` leg.
+  - `[false]` `[reject]` [intent-alignment] "boot-2 self-commits its settings rows" implemented as a device-store pre-write, not a commit through the shipped settings path. Refuted: the pre-write goes through the shipped `encodeRows`/SETTINGS_KEY and boot reads it through the shipped path; the committed-write half stays pinned at the boot-1 walk-out tier, un-dropped.
+  - `[low]` `[patch]` [verification-gap] boot-qa header comment certifies "the file runs green forward AND reversed" — in-file reordering would red the boot-1-aliased pins (`:495` fov 60 vs `:611` fov 90 on the same camera object). Fix applied: comment reworded to what actually holds — solo-by-name-pattern green plus per-file process isolation (the project convention reverses FILE order); the flagged first-visit leg was proven solo-green.
+  - `[low]` `[patch]` [verification-gap] The DW-24 boot leg's `cumulativeRad > 4 * Math.PI` assert is test-side arithmetic that can never fail (same defect as BH6 — same group). Fix applied: variable and assert removed; extremeness carried by the per-frame bands plus the final "ends pinned ON a clamp" assert on the executed real camera.
+  - `[low]` `[reject]` [verification-gap] The spec's solo-probe command puts `--test-name-pattern` after the file — silently ignored on the review environment's Node v24 (all 15 legs ran; false green). Rejected: the fix would edit this build's own `## Verification` line; handled operationally — every solo probe this pass ran the flag BEFORE the file, and the v24 quirk is recorded in Auto Run Result residual risks.
+  - `[false]` `[reject]` [verification-gap] Comment-vs-code drift: the "walk lives once" posture overstates unification while `ci/lint-bans.mjs` keeps its own substitution walk. Refuted (same refutation as BH1): the comments name their scope, lint-bans' separate walk pre-existed untouched and its template visibility is pinned at its own boundary (`ci/lint-bans.test.ts` nested-substitution and after-template legs), and the spec's Consumed-by list deliberately scopes lint-bans out.
+  - `[false]` `[reject]` [blind-hunter] "The template law lives once claim is false repo-wide" — two divergent template-mode walks after this change. Refuted: the cited comment is scoped — scan-support.mjs:1-4 says the ONE walk is shared "by the AD-1/AD-2 import gate … and the source-scanning test legs", not repo-wide; lint-bans' independent walk predates this story, was untouched by it, and is pinned by its own tests; two walks existed before and after.
+  - `[medium]` `[defer]` [blind-hunter] The shared walk has no regex-literal handling: a brace inside a `${}` regex reopens a swallowed literal so an import planted after it passes depcheck green again, and regex bodies yield false specifier citations. Deferred as pre-existing: measured real (`${ /x{2/.test(s) }` → specifiers `[]`, frame depth 1) but the baseline inline walk behaved IDENTICALLY on the same fixtures (probe OLD vs NEW), the refactor moved rather than introduced the blindness, and no repo site triggers it — recorded in frontmatter `deferred`.
+  - `[medium]` `[defer]` [blind-hunter] `forEachToken`'s non-zero final frame depth is a canary no gate reads — depcheck and stripComments discard it, so the blinded regex case returns partial specifiers and exits green. Deferred, grouped with the row above (same root cause: walk desync tolerance; entry severity medium); the only depth pin is `ci/depcheck.test.ts:188`, never the gate itself — same frontmatter `deferred` entry.
+  - `[low]` `[patch]` [blind-hunter] The self-boot "reached the debug handle" guards are vacuous on a fault-contained boot: `window.arcadeDebug` keeps the PREVIOUS boot's handle, so `assert.ok(d2)` / `assert.ok(bx.debug.settings)` pass trivially and their comments assert a false mechanism. Fix applied: deep-link and AC5 X/Y guards strengthened to `assert.notEqual(debug, debugBefore)` (reachability pin), comments now state the previous-handle mechanism and name the content pins that carry the rest.
+  - `[low]` `[patch]` [blind-hunter] The `settingsX` provenance comment claims the values "mirror what the walk-out sequence used to leave behind" — the removed leg left KeyQ / sens 100, not KeyV / sens 50. Fix applied: reworded — a fixed self-consistent non-default payload every pin reads independently of any other leg having run first.
+  - `[low]` `[patch]` [blind-hunter] Both DW-24 legs' `cumulativeRad > 4 * Math.PI` asserts are arithmetic the test itself accumulates — they can never fail against the system (same group as VG2). Fix applied in both files: dead variable and assert removed; per-step bands plus the ends-pinned-on-clamp asserts kept (player.test.ts: 16 half-turn law steps; boot leg: the last drag drives a real clamp on the executed camera).
+  - `[low]` `[patch]` [blind-hunter] `core/site-page.test.ts` planted-literal leg hand-copied the AC4 hex/CSS-colour regexes — the drift class the file's own DW-33 comment warns about. Fix applied: patterns lifted to a module-scope `COLOR_LITERAL_PATTERNS` array; the real AC4 leg and the DW-66 planted leg now read the same regex objects.
+  - `[low]` `[defer]` [edge-case-hunter] One unhandled boundary in the new walk: a malformed/unbalanced template leaves the frame stack open at EOF and both consumers discard the returned depth (guard snippet offered). Deferred, grouped with BH2/BH3 (same root cause); the hunter's own note concedes valid-TS files always balance (typecheck guards upstream) — no observed failure; same frontmatter `deferred` entry.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+Summary: Epic 2 gap-fill on the story's four owned items, on top of baseline 671dff0. DW-46: the AD-1/AD-2 import gate's token walk is rewritten once in a new shared `ci/scan-support.mjs` (substitution-frame stack + `reScanTemplateToken`), so specifiers after a `${}`-bearing template are finally seen; five DW-46 legs drive the real gate binary over fixture trees. DW-66: both scan tests' comment-strip swaps to the shared scanner-precise `stripComments` (only reported comment trivia is blanked), with planted-token legs pinning the after-`//`-inside-a-literal shape. DW-62: boot-qa hermeticity — `bootWith(seam)` self-booted handles with boot-scoped windows for boot-2/AC5/probe-fail/throw legs, frozen `boot1` snapshot for the boot-1-fixture legs, and solo-by-name-pattern green per leg. DW-24: law-tier yaw-wrap/pitch-clamp sweep in player.test plus an executed boot-tier drag leg reading the shim's real-three PerspectiveCamera Euler (`|rotation.x| <= PITCH_LIMIT`, order YXZ); `core/player.ts` and `core/main.ts` production code untouched.
+
+Files changed (7, all uncommitted in the working tree per the lead's ownership of commits):
+- `ci/scan-support.mjs` (new) — the substitution-frame-stack token walk, `moduleSpecifiers`, and scanner-precise `stripComments`; the single law for the import gate and the strip legs.
+- `ci/depcheck.mjs` — inline token walk replaced by `import { moduleSpecifiers } from "./scan-support.mjs"`; citation formatting and output stay byte-stable.
+- `ci/depcheck.test.ts` — five DW-46 legs run the real gate via `execFileSync --root` over fixture trees; the nested-frame leg pins `forEachToken` final depth 0.
+- `core/main-boot-qa.test.ts` — `bootWith(seam)` mechanism + boot1 snapshot fixture; converted legs self-boot with delta counters; DW-24 boot-tier camera leg; vacuous-handle guards strengthened to `notEqual(debug, debugBefore)`; header/settingsX comments corrected (review patches).
+- `core/player.test.ts` — DW-24 law-tier sweep leg (16 half-turn steps, per-step canonical bands, ends pinned ON the clamp); tautological accumulator removed (review patch).
+- `core/site-page.test.ts` — DW-66 planted-literal leg for the marketing/claim census; AC4 colour regexes lifted to shared `COLOR_LITERAL_PATTERNS` (review patch).
+- `core/no-ui-dom.test.ts` — `strip` swapped to shared `stripComments`; DW-66 planted-token leg at the includes-ban shape.
+
+Review findings breakdown: one review pass (re-dispatch: the prior agent's four layers died with the harness and were re-run fresh — blind-hunter, edge-case-hunter after one timeout retry, verification-gap, intent-alignment), 16 findings — high 0, medium 2, low 8, false 6, maybe-false 0.
+- Patches applied: 5 entries / 6 rows, all verdict `low` — boot-qa header comment scope fix (VG1); boot-leg accumulator removal (VG2); vacuous debug-handle guards + mechanism comments (BH4); settingsX provenance comment (BH5); DW-24 accumulator removal in player.test, grouped with VG2 (BH6); site-page shared `COLOR_LITERAL_PATTERNS` (BH7). All fixes recorded in the triage rows.
+- Deferred: 1 frontmatter `deferred` entry (severity `medium`, shared root cause: shared-walk desync tolerance — regex brace inside `${}` + discarded non-zero final frame depth), covering 3 rows (BH2, BH3, EC1); probe evidence OLD==NEW on identical fixtures proves it pre-existing, not introduced by this story.
+- Rejected (7 rows, reasons logged in the triage rows): BH1 and VG4 `false` — the "walk lives once" comments are scoped, lint-bans' separate walk pre-existed untouched and is pinned at its own boundary; IA1–IA4 `false` — the intent-layer's reading divergences (DW-66 helper-vs-scan surface, DW-62 self-boot-vs-snapshot hybrid, in-snapshot absolutes, boot-2 store pre-write) are all met by the implemented Design-Notes reading and the AC's testable bar (solo-by-pattern + reversed file order); VG3 `low` — its fix would edit this build's own spec Verification line (rejected on that rule; handled operationally by running every solo probe with the flag before the file).
+- Follow-up review recommendation: `false` (first pass; no patched entry was `high`, no `medium` patched — patched counts by verdict: low 6, medium 0, high 0).
+
+Verification performed (all foreground, one suite per call, on the patched tree):
+- Rule 19 falsification of every verification claim — mutation applied → observed RED → restored, each restore byte-identical by md5:
+  1. DW-46: deleted the frame-stack/`reScanTemplateToken` handling in `ci/scan-support.mjs` → the four after-template DW-46 legs RED (planted specifiers lost) → restored; md5 `09501944ab31375f50306dfb2f4feb6f` unchanged; `ci/depcheck.test.ts` 15/15 green.
+  2. DW-24 law tier: weakened the upper clamp in `core/player.ts` (`PITCH_LIMIT * 8`) → the Story 2.8 sweep leg and the 2.0 clamp pins RED (13 pass / 3 fail) → restored; md5 `f9cc7d2fa5f9661742c9cf2eedf03613` unchanged; `core/player.test.ts` 16/16 green.
+  3. DW-24 boot tier: swapped both `camera.rotation.set` argument orders in `core/main.ts` → the DW-24 boot leg RED at drag 1: `the live camera's pitch Euler -3.140685307179586 exceeded ±85°` → restored via git checkout (file had no working-tree changes); md5 `b7c612da23f84e2c17e8e8a3b85822cc` unchanged; solo probe 1/1 green.
+  4. DW-66: reverted `core/no-ui-dom.test.ts` `strip` to the naive regex chain → the planted DW-66 leg RED ("the string literal survives stripping VERBATIM — a naive chain would cut at https:// …", 12/13) → restored; md5 `5424044e95049abec4da3656231859ff` unchanged; 13/13 green.
+- Loop commands: `node --test ci/depcheck.test.ts` 15/15; `node --test core/player.test.ts` 16/16; `node --test core/main-boot-qa.test.ts` 15/15; `node --test core/no-ui-dom.test.ts` 13/13 and `core/site-page.test.ts` 9/9; solo `--test-name-pattern` probes green for the converted boot-tier legs (flag before the file); `node ci/depcheck.mjs` silent-green (no AD-1 violation).
+- Once commands: `npm run typecheck` clean; `npm test` 554/554 green; the changed test files re-run whole in REVERSE file order (site-page 9/9, player 16/16, no-ui-dom 13/13, main-boot-qa 15/15, depcheck.test 15/15); `node ci/lint-bans.mjs` silent-green; `node tools/gen-registry.mjs && git diff --exit-code -- generated/` no drift; `npm run build` succeeded (the 500 kB chunk warning is pre-existing).
+- Hermeticity per the criterion: every added/changed leg passes SOLO by name-pattern (flag before the file) and the changed files pass in reversed file order (node --test isolates each file in its own process); within `main-boot-qa.test.ts` the boot-1 snapshot legs keep declaration order by project convention — the header comment now states exactly this.
+
+Residual risks:
+- Node version: `engines` pins Node 26; this review ran on v24.16.0. Every suite, gate and build passed under v24. On v24 a `--test-name-pattern` flag placed AFTER the positional file is silently ignored (VG3) — all solo evidence above used the flag before the file; a lead re-run on the pinned version is unaffected.
+- Browser tier: the DW-24 owner symptom stays labelled-unreproduced per the intent; the lead's manual Chrome drag check (Manual checks above) is the remaining evidence for the reported symptom.
+- Spec-text wording slip: `## Verification` :106 says the after-template legs "go green" under the DW-46 mutation; the observed and intended result is RED (each leg's own mutation line) — recorded here; the spec body was not edited this pass.
+- Delivery: intentionally NOT committed — the lead makes every commit; the reviewed 7-file diff plus this spec sit in the working tree on top of `671dff0`.
