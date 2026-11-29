@@ -430,3 +430,35 @@ test("DW-66: a banned token after // INSIDE a string literal or template text is
   assert.ok(!block.includes("localStorage"), "a multi-line comment is removed entirely — comment spans only, never a literal");
   assert.equal(block.split("\n").length, 4, "block-comment newlines are preserved — every later line keeps its byte position");
 });
+
+// QA (Story 2.8): DW-66 rides the SAME substitution-frame walk as the
+// import gate — the DW-66 leg above plants tokens around templates that
+// carry NO substitution, so nothing pinned that the walk stays aligned for
+// what follows a `${}`-bearing template (the toCss shape plus an
+// object-literal substitution that exercises the frame's brace-depth
+// counting). A planted token after `//` inside a later string literal must
+// stay SEEN, and a REAL comment after the templates must still be removed.
+// Mutation: delete the CloseBrace-at-depth-0 reScanTemplateToken handling
+// in ci/scan-support.mjs (the DW-46 law, restated) — the closing backtick
+// opens the bogus literal that swallows the rest of the file, the comment
+// never becomes comment trivia, and its copy SURVIVES (leg red; the DW-46
+// gate legs red with it, as the story already recorded).
+test("QA (DW-66 x DW-46): the strip stays correct AFTER ${}-bearing templates — brace-depth substitutions keep comment detection aligned", () => {
+  const planted =
+    "export function toCss(hex: number): string {\n" +
+    '  return `#${hex.toString(16).padStart(6, "0")}`;\n' +
+    "}\n" +
+    "const label = `x${ {o: 1} }y`;\n" +
+    'const banner = "https://example.com// localStorage planted inside the literal";\n' +
+    "// localStorage — a real comment after the templates, invisible to the scan\n";
+  const out = strip(planted);
+  assert.ok(
+    out.includes('const banner = "https://example.com// localStorage planted inside the literal";'),
+    "the literal after the templates survives stripping VERBATIM — the substitutions must not blind the walk",
+  );
+  assert.ok(
+    !out.includes("a real comment after the templates"),
+    "the comment after the `${}` templates is still REMOVED — comment detection rides the substitution-frame walk (the DW-46 law)",
+  );
+  assert.equal(out.split("\n").length, planted.split("\n").length, "line layout survives — citing scans keep their positions");
+});

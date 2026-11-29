@@ -142,6 +142,17 @@ Shared surfaces: none — no production count/list added, no pinned output forma
 
 Hermetic criterion: every added or changed test passes on a fresh environment, in either order — forward and reversed file order, and each converted boot-tier leg also passes alone by name-pattern.
 
+**QA pass (2026-11-29): files touched, marked `(QA)`** — `ci/depcheck.test.ts` (QA): 3 new legs (15 → 18); `core/no-ui-dom.test.ts` (QA): 1 new leg (13 → 14). No production file changed; the mutations below were applied to `ci/scan-support.mjs` / `ci/depcheck.mjs` temporarily and every revert md5-verified identical to the implement-stage baseline (`3d4bffbbd333d99292a6c8ac962598e2` / `acaf7f19c41911cd82183e88e3baa6cd`).
+
+QA mutation witnesses (each applied → observed red → reverted; none repeats the lead's four):
+- mutation: `moduleSpecifiers`' dynamic clause → `const dynamic = false;` (ci/scan-support.mjs) → "QA DW-46: dynamic import() and require() specifiers AFTER a ${} template are cited at their own lines" red (fixture passes green); the two pre-DW-46 dynamic legs red with it (15 pass / 3 fail).
+- mutation: `staticFrom` loosened to match FromKeyword at `prev` OR `prevPrev` → "QA: a .from(...) method call and a { from: \"...\" } object key draw no citation (no false red)" red — the object key gets a false citation (17 pass / 1 fail).
+- mutation: AD-1 message reworded "Core imports games/**:" → "Core imports from games/**:" (ci/depcheck.mjs) → only "QA: depcheck's stderr citation format is byte-stable (exact bytes for a known violation)" red — every regex leg stays green (17 pass / 1 fail).
+- mutation: delete the CloseBrace-at-depth-0 `reScanTemplateToken` branch from `forEachToken` (ci/scan-support.mjs) → "QA (DW-66 x DW-46): the strip stays correct AFTER ${}-bearing templates — brace-depth substitutions keep comment detection aligned" red at the comment-still-REMOVED assert (no-ui-dom.test.ts:459); collateral: the DW-11 camera-blind leg red too (same shared walk).
+- mutation: revert `stripComments` to the pre-DW-66 naive regex chain (ci/scan-support.mjs) → "DW-66 (Story 2.8): the marketing/claim census is string-aware — a token planted after // INSIDE a string literal or template text is SEEN..." (core/site-page.test.ts — the SECOND named strip site) red (8 pass / 1 fail); this is that leg's first observed red, at a different site than the lead's no-ui-dom `strip()` witness.
+
+QA verification runs: each of the 4 new legs green SOLO by name-pattern (flag BEFORE the file — v24 quirk); the story's five test files in reversed order 72/72; `ci/depcheck.test.ts` 18/18, `core/no-ui-dom.test.ts` 14/14, `core/site-page.test.ts` 9/9 post-revert; `npm test` 558/558 (554 + 4); `npm run typecheck` clean; `node ci/depcheck.mjs` and `node ci/lint-bans.mjs` green.
+
 ## Review Triage Log
 
 ### 2026-11-29 — Review pass

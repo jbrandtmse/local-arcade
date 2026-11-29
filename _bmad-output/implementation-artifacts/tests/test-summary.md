@@ -1,3 +1,56 @@
+# Test Automation Summary — Story 2.8 (QA stage, 2026-11-29)
+
+## Gap-hunt result
+The implement suite pins every I/O-matrix row and AC with recorded mutations (the lead's four
+witnesses: scan-support frame-stack/reScan deletion, player pitch-clamp weakening, main.ts
+`rotation.set` arg swap, no-ui-dom `strip()` revert) — none repeated. The gap hunt found five
+unpinned halves, now each pinned and witnessed: (1) dynamic `import()`/`require()` specifier
+SHAPES after a `${}` template — DW-46 claims every position, only the static import-from shape
+was pinned post-template; (2) comment-strip correctness after `${}`-bearing templates — DW-66
+rides the DW-46 walk and nothing pinned the interaction; (3) the Always constraint "depcheck's
+stderr format unchanged" had no byte-level pin (all legs used loose regexes); (4) the walk's
+false-red guard (`x.from(...)`, `{ from: ... }`) had no green fixture shape; (5) site-page's
+DW-66 leg (the SECOND named strip site) had never been observed red. DW-73 (regex-literal brace
+inside `${}` desyncs the frame stack) is ledger-owned (owner=burndown) — no leg added pins that
+blind behaviour; the ledger was not touched, per dispatch.
+
+## Generated Tests
+- [x] ci/depcheck.test.ts (QA, 3 legs): "QA DW-46: dynamic import() and require() specifiers
+  AFTER a ${} template are cited at their own lines" (both shapes, own-line citations, exact
+  citation count); "QA: a .from(...) method call and a { from: \"...\" } object key draw no
+  citation (no false red)"; "QA: depcheck's stderr citation format is byte-stable (exact bytes
+  for a known violation)" — full violation line + summary line by equality.
+- [x] core/no-ui-dom.test.ts (QA, 1 leg): "QA (DW-66 x DW-46): the strip stays correct AFTER
+  ${}-bearing templates" — planted in-literal banner survives verbatim, a real comment after
+  nested-brace substitutions is still stripped, line layout preserved.
+
+## Verification run (post-QA)
+- `npm test`: 558/558 pass (554 at dev finalize + 4 QA legs).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+  `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: clean. `npm run build`:
+  ok (pre-existing chunk-size warning).
+- Per-file: depcheck.test.ts 18/18, no-ui-dom.test.ts 14/14, site-page.test.ts 9/9,
+  player.test.ts 16/16, main-boot-qa.test.ts 15/15.
+- Hermeticity: all 4 new legs green SOLO by name-pattern (flag BEFORE the file — v24 quirk);
+  the story's five test files green in reversed order 72/72.
+- Rule 19: 5 QA mutations demonstrated — (a) `moduleSpecifiers` dynamic clause ->
+  `const dynamic = false;` -> QA post-template dynamic leg red (+2 pre-existing dynamic legs);
+  (b) `staticFrom` loosened to prev/prevPrev -> false-red leg red (only it); (c) AD-1 message
+  reworded in depcheck.mjs -> byte-stability leg red (only it); (d) CloseBrace-at-depth-0
+  reScan branch deleted from `forEachToken` -> DW-66×DW-46 leg red at the
+  comment-still-REMOVED assert (DW-11 leg red, collateral on the shared walk); (e) `stripComments`
+  reverted to the pre-DW-66 naive chain -> site-page DW-66 leg red (its first observed red; a
+  DIFFERENT site than the lead's no-ui-dom `strip()` witness). All mutations in
+  ci/scan-support.mjs / ci/depcheck.mjs, each reverted md5-identical to the implement baseline
+  (scan-support `3d4bffbbd333d99292a6c8ac962598e2`, depcheck.mjs
+  `acaf7f19c41911cd82183e88e3baa6cd`); lines recorded in the spec's `## Verification`.
+
+## Next Steps
+- Lead commits the two test files + the spec Verification block + this summary (stage forbids
+  committing; tree left uncommitted at HEAD b9747cd).
+- DW-73 stays burndown-owned: every new leg uses only balanced-source shapes, so a DW-73 fix
+  to the frame-depth law rides these pins for free — nothing here pins the desync behaviour.
+
 # Test Automation Summary — Story 2.6 (QA stage, 2026-11-29)
 
 ## Gap-hunt result

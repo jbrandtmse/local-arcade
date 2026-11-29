@@ -201,3 +201,61 @@ test("DW-46: a compliant template-heavy core file stays green (templates before 
   const r = run(dir);
   assert.equal(r.ok, true, r.stderr);
 });
+
+// --- QA pass (Story 2.8): unpinned halves of the story's own claims, one
+// leg each; every mutation below is recorded in the spec's Verification.
+
+// DW-46's claim is the gates see specifiers at EVERY position — and every
+// specifier SHAPE. The four legs above pin the static import-from shape
+// after a ${} template; the dynamic import()/require() shapes are pinned by
+// the pre-DW-46 legs only at pre-template positions. This is their
+// post-template shape. Mutation: drop the dynamic (OpenParen + Import/
+// Require adjacency) clause from ci/scan-support.mjs's moduleSpecifiers —
+// both specifiers vanish and the fixture passes green (leg red; the two
+// pre-DW-46 dynamic legs red with it).
+test("QA DW-46: dynamic import() and require() specifiers AFTER a ${} template are cited at their own lines", () => {
+  const dir = fixtureCore({
+    "after-tpl-dyn.ts":
+      'const label = `${1 + 2}`;\nconst dyn = await import("games/y/sim");\nconst req = require("games/z/sim");\nvoid dyn; void req;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false, "post-template dynamic/require specifiers must NOT pass green (DW-46)");
+  assert.match(r.stderr, /after-tpl-dyn\.ts:2/, r.stderr);
+  assert.match(r.stderr, /after-tpl-dyn\.ts:3/, r.stderr);
+  assert.ok(r.stderr.includes("games/y/sim"), r.stderr);
+  assert.ok(r.stderr.includes("games/z/sim"), r.stderr);
+  assert.equal((r.stderr.match(/Core imports/g) ?? []).length, 2, `both dynamic forms cited, nothing else:\n${r.stderr}`);
+});
+
+// The walk's false-red guard: `from` as a method name or object key is not
+// a specifier (the scan-support law) — the AC's "no legit construct draws a
+// false citation" half at the shapes the green fixtures never exercise.
+// Mutation: loosen staticFrom to match FromKeyword at prevPrev as well as
+// prev — the { from: "games/b" } object key gets cited and this leg goes
+// red (no other leg contains these shapes).
+test("QA: a .from(...) method call and a { from: \"...\" } object key draw no citation (no false red)", () => {
+  const dir = fixtureCore({
+    "not-a-spec.ts": 'log.from("games/a");\nconst cfg = { from: "games/b" };\nvoid cfg;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, true, r.stderr);
+});
+
+// The story's Always constraint — the stderr citation format is byte-stable
+// (the legs above match loose regexes; nothing pinned the exact bytes).
+// Mutation: reword the AD-1 violation message in ci/depcheck.mjs
+// ("Core imports games/**:" -> "Core imports from games/**:") — every regex
+// leg stays green and only this exact-equality leg goes red.
+test("QA: depcheck's stderr citation format is byte-stable (exact bytes for a known violation)", () => {
+  const dir = fixtureCore({
+    "fmt.ts": 'import { createSim } from "../games/x/sim/index.js";\nexport const s = createSim;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false);
+  const rel = path.join("core", "fmt.ts");
+  assert.equal(
+    r.stderr,
+    `depcheck: ${rel}:1:27: Core imports games/**: "../games/x/sim/index.js"\n` +
+      "depcheck: 1 import-direction violation(s) found (AD-1: the registry is Core's only game surface; AD-2: a sim imports only its own sim tree; a presentation imports three/Core/its own game only)\n",
+  );
+});
