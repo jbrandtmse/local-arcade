@@ -141,3 +141,6 @@
 2026-11-29T08:40:15Z | Story 2.6 | stage_spawned | stage=qa spawn_at=2026-11-29T08:40:15Z agent_name=2-6-busy-machine-qa-1 cycle_iteration=1
 2026-11-29T09:22:53Z | Story 2.6 | qa_complete | spawn_at=2026-11-29T08:40:15Z tests_added=1 mutations_demonstrated=2 first_run_failures=0 clarifications=0 closing_sections_present=true cycle_iteration=1
 2026-11-29T09:23:28Z | Story 2.6 | stage_spawned | stage=code-review spawn_at=2026-11-29T09:23:28Z agent_name=2-6-busy-machine-code-review-1 cycle_iteration=1
+2026-11-29T12:09:05Z | Story 2.6 | cr_complete | spawn_at=2026-11-29T09:23:28Z resolved=5 fixed_at_source=5 routed=1 wontfix_accepted=1 decision_pending=1 high=0 med=1 low=6 rows=16 unresolved_high_med=1 clarifications=0 closing_sections_present=true cycle_iteration=1
+2026-11-29T12:11:10Z | Story 2.6 | ledger_routed_planned | story=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make entries=1 excess=0 by=adjudication
+2026-11-29T12:11:10Z | Story 2.6 | ledger_adjudicated | owned=3 resolved=2 reowned=1 terminal=0

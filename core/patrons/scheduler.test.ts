@@ -491,7 +491,10 @@ test("2.6 QA walk-out end to end: a held claim survives a real walk out across t
   assert.equal(v.b0().queue.length, 1, "the claim is held at the machine");
   const join = v.sched.drainWaitCues();
   assert.deepEqual(join, [{ volumeId: "cabinet-B0", kind: "join" }], "the join queued its cue");
-  for (const cue of join) assert.deepEqual(JSON.parse(JSON.stringify(cue)), cue, "cue records are plain data at the real rig (AD-6 footing)");
+  for (const cue of join) {
+    assert.deepEqual(JSON.parse(JSON.stringify(cue)), cue, "cue records are plain data at the real rig (AD-6 footing)");
+    assert.equal(Object.getPrototypeOf(cue), Object.prototype, "cue records are plain OBJECTS at the real rig — prototype identity, not just JSON-loose equality (deepEqual alone cannot see a class instance)");
+  }
   assert.equal(absent, 0, "present through the claim: the dwell clock stands at zero");
 
   // Walk out with real movement: KeyS backs off the machine until presence
