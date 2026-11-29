@@ -2,7 +2,8 @@
 title: 'Story 2.8: Epic 2 gap-fill — scanner blind spots, the camera flip, and the shared boot narrative'
 type: 'bugfix'
 created: '2026-11-29'
-status: 'ready-for-dev'
+status: 'in-review'
+baseline_revision: '671dff0e5182be0bcc325531cc8b3ae1584644ce'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
