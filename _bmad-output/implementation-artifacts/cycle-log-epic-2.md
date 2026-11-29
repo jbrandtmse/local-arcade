@@ -132,3 +132,4 @@
 2026-11-29T01:54:21Z | Story 2.5 | committed | sha=e1f6e6c submodules= ci=none runs=none
 2026-11-29T01:54:21Z | Story 2.5 | story_cycle | plan_to_commit_min=473 implement_passes=1 reviews=1 rework=0 first_ci=none
 2026-11-29T03:58:08Z | Epic 2 | epic_context_compiled | attempt=7 agent=epic-2-context-prewarm-2-2 reason=planning_artifact_newer lines=62 bytes=9125 note=recompile_after_replan_a1761af;8_story_entries(2.6_busy-machine_new_+_2.7_walk_renumbered_+_UX-DR6_content-gate);header_verified;2-6_plan_spawn_reuses_this
+2026-11-29T03:59:21Z | Story 2.6 | stage_spawned | stage=plan spawn_at=2026-11-29T03:59:21Z agent_name=2-6-busy-machine-plan-1 cycle_iteration=1
