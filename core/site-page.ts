@@ -125,8 +125,6 @@ export interface SitePageOptions {
 }
 
 export interface SitePage {
-  /** The page's root overlay element — the one body append. */
-  root: SettingsEl;
   state(): SitePageState;
   /** Replaces the page's content with the failure block (AC3): the
    * workbench copy constants + the 3D-support line + Reload, rendered by
@@ -309,7 +307,11 @@ export function mountSitePage(doc: SitePageDoc, opts: SitePageOptions): SitePage
   function buildFailure(): SettingsEl {
     const failure = doc.createElement("div");
     failure.setAttribute("data-block", "failure");
-    const failureHeading = doc.createElement("h2");
+    // The failure heading is the page's ONE h1 while it stands — content
+    // (with the page heading) was just removed, and the error path is the
+    // most AT-critical one: an h2-only document would collapse the
+    // heading hierarchy exactly when the visitor needs the outline most.
+    const failureHeading = doc.createElement("h1");
     failureHeading.textContent = WORKBENCH_HEADING;
     failure.appendChild(failureHeading);
     const supportLine = doc.createElement("p");
@@ -333,7 +335,6 @@ export function mountSitePage(doc: SitePageDoc, opts: SitePageOptions): SitePage
   }
 
   return {
-    root,
     state: () => state,
     showFailure(): void {
       if (state !== "open") return; // idempotent, and a dismissed page never resurrects an invisible failure block

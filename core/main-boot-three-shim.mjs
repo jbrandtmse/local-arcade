@@ -19,7 +19,11 @@
 // construction (the room builds its lights only AFTER main.ts has appended
 // the renderer canvas) throws — driving the boot catch's page-handoff leg
 // with an already-appended canvas, the exact fault shape 1.9's every-path
-// law names.
+// law names. The seam answers "at-construction" too: the WebGLRenderer
+// constructor itself throws (the boot gate's usual thrower — renderer
+// construction), driving the catch's NO-canvas-appended shape: the
+// bootCanvas receipt stays null and the catch's guard must never call
+// removeCanvas with it.
 // Reached ONLY via the hook (parentURL guard below) from that one test
 // file; every other suite boots in its own process and sees real three.
 export * from "three";
@@ -56,6 +60,12 @@ export class PointLight extends RealPointLight {
 
 export class WebGLRenderer {
   constructor() {
+    // 2.5 QA fail-at-construction seam: renderer construction is the boot
+    // gate's USUAL thrower (1.9's wording) — throwing HERE drives the catch
+    // with bootCanvas never receipted (the before-append shape).
+    if (globalThis.__threeShimThrow === "at-construction") {
+      throw new Error("three-shim: injected construction-time boot fault");
+    }
     this.domElement = {
       tag: "canvas", // 2.5: the body-append record reads the canvas by tag (page-vs-canvas order)
       width: 0,

@@ -186,9 +186,11 @@ declare global {
 // substring is byte-unchanged inside bootArcade(); a throwing handoff is
 // one logged line — the catch itself must never die uncaught.
 let bootCanvas: HTMLCanvasElement | null = null;
-// (No `= null` initializer: bootSite() assigns this from inside its own
-// function body, and control-flow analysis can only see the initializer at
-// the catch — an explicit null would collapse the guard below to never.)
+// (sitePage carries NO `= null` initializer on purpose: bootSite() assigns
+// it from inside its own function body, and control-flow analysis can only
+// see the initializer at the catch — an explicit `undefined`/null would
+// collapse the `sitePage != null` guard below to never. bootCanvas above
+// does have its initializer; this line governs sitePage only.)
 let sitePage: SitePage | undefined;
 // 2.5 skip-link seam: openExitView is a closure inside bootArcade (it
 // needs settings/input/player), and bootArcade hands the hook its

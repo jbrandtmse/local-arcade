@@ -31,9 +31,11 @@
 // setAttribute, so the canvas entry-label pair is readable at the boot
 // tier. The 2.5 legs: page-first body order + the recorded label pair,
 // the skip link reaching the REAL openExitView, entry-click dismissal,
-// the probe-fail boot (zero canvases ever appended), and the
-// fail-after-append boot (the catch hands a page-owned failure over with
-// the appended canvas removed first — the every-path law executed).
+// the probe-fail boot (zero canvases ever appended), the fail-after-append
+// boot (the catch hands a page-owned failure over with the appended canvas
+// removed first — the every-path law executed), and the construction-throw
+// boot (the BEFORE-append fault shape: the catch's bootCanvas guard never
+// hands the page a phantom receipt).
 // Hermeticity: this file creates its own stub globals at boot and never
 // touches :5173, generated/, or any other suite's state (per-file process
 // isolation under node --test).
@@ -786,8 +788,14 @@ test("Story 2.5 boot tier (AC3 falsifier leg): with the webgl2 answer null, boot
   const appended0 = bodyAppended.length;
   const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
   const reloads0 = reloadCalls;
-  await import("./main.ts?site-fail-boot");
-  webgl2Mode = "truthy"; // hermetic: every other boot in this process keeps the supported answer
+  try {
+    await import("./main.ts?site-fail-boot");
+  } finally {
+    // hermetic even when this leg's assertions red: every other boot in
+    // this process must keep the supported answer, or a red here cascades
+    // probe-fail symptoms onto later legs.
+    webgl2Mode = "truthy";
+  }
   const d4 = (globalThis as Record<string, any>).window.arcadeDebug;
   const added = bodyAppended.slice(appended0) as FakeUiElement[];
   assert.equal(added.length, 1, "the failing boot appends EXACTLY ONE body node: the site page (mutation: drop the probe gate and bootArcade runs — canvas + vignette appear and this reddens)");
@@ -818,8 +826,11 @@ test("Story 2.5 boot tier (matrix 'Boot throw after append' row, executed): a bo
   g.__threeShimThrow = "after-append"; // the shim seam: throw at the first room light
   const appended0 = bodyAppended.length;
   const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
-  await import("./main.ts?boot-throw-after-append");
-  delete g.__threeShimThrow; // hermetic: the seam is armed for THIS boot only
+  try {
+    await import("./main.ts?boot-throw-after-append");
+  } finally {
+    delete g.__threeShimThrow; // hermetic: the seam is armed for THIS boot only — disarmed even on a red assertion, or later boots inherit the fault
+  }
   const added = bodyAppended.slice(appended0) as FakeUiElement[];
   const page = added[0]!;
   assert.equal(page.attrs.get("data-page"), "site", "the fifth boot mounts the page first (the probe answers supported — the fault lands later)");
@@ -828,4 +839,36 @@ test("Story 2.5 boot tier (matrix 'Boot throw after append' row, executed): a bo
   const nodes = [page, ...collectTree(page)];
   assert.ok(nodes.map((n) => n.textContent).includes("The arcade didn't open."), "the page carries the failure block (WORKBENCH_HEADING) — the failure panel lives ON the page, not on a painted canvas");
   assert.equal((globalThis as Record<string, any>).window.arcadeDebug, debugBefore, "window.arcadeDebug UNCHANGED — the fault was contained at the device edge, the half-boot never published a handle");
+});
+
+test("Story 2.5 boot tier (QA: the BEFORE-append fault shape, executed): renderer construction — the boot gate's usual thrower — faults with no canvas ever receipted; the catch hands the page the failure block, appends nothing but the page, and never calls removeCanvas with the null bootCanvas (the guard executed)", async () => {
+  // The 1.9 boot gate's ORIGINAL fault shape (construction throws, the
+  // usual thrower) moved onto the page handoff in 2.5 and had never been
+  // executed headless: the probe-fail leg bypasses the catch, and the
+  // fail-after-append leg has the receipt live. This sixth boot runs the
+  // catch with bootCanvas never assigned — the guard's half of 1.9's
+  // every-path law.
+  const g = globalThis as Record<string, unknown>;
+  g.__threeShimThrow = "at-construction"; // the shim seam: throw AT the WebGLRenderer constructor
+  const appended0 = bodyAppended.length;
+  const removed0 = bodyRemoved.length;
+  const debugBefore = (globalThis as Record<string, any>).window.arcadeDebug;
+  try {
+    await import("./main.ts?boot-throw-at-construction");
+  } finally {
+    delete g.__threeShimThrow; // hermetic: the seam is armed for THIS boot only — disarmed even on a red assertion, or later boots inherit the fault
+  }
+  const added = bodyAppended.slice(appended0) as FakeUiElement[];
+  assert.equal(added.length, 1, "exactly ONE node appended by the before-append fault boot: the site page (the renderer never constructed — not even its domElement exists)");
+  assert.equal(added.filter((n) => n.tag === "canvas").length, 0, "ZERO canvas nodes ever enter the body record on this path");
+  assert.equal(bodyRemoved.length, removed0, "and ZERO removals — the catch's `bootCanvas != null` guard stands, the page is never handed a phantom receipt (mutation: delete the guard and removeCanvas(null) records a removal — this reddens; showFailure still runs, so no other tier notices)");
+  const page = added[0]!;
+  assert.equal(page.attrs.get("data-page"), "site", "the page mounted before the throw — the failure block lands ON it");
+  const nodes = [page, ...collectTree(page)];
+  const texts = nodes.map((n) => n.textContent);
+  assert.ok(texts.includes("The arcade didn't open."), "failure block present (WORKBENCH_HEADING via the catch's showFailure handoff)");
+  assert.ok(texts.includes("Needs a modern desktop browser with 3D support"), "the UX-DR15 line present (the page's own lazy buildFailure — the probe answered supported, this is a THROW, not a probe fail)");
+  assert.ok(texts.includes("Reload."), "the Reload action present");
+  assert.equal(nodes.filter((el) => el.attrs.has("data-entry")).length, 0, "no entry control behind the failed boot");
+  assert.equal((globalThis as Record<string, any>).window.arcadeDebug, debugBefore, "window.arcadeDebug UNCHANGED — bootArcade never reached its assignment");
 });

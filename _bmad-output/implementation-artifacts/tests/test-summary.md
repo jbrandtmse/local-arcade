@@ -1,3 +1,28 @@
+# Test Automation Summary — Story 2.5 (QA stage, 2026-11-28)
+
+Target: the implemented deliverable of Story 2.5 (`git diff --name-only 7b211e5..HEAD` — the site page module `core/site-page.ts`, its boot re-order/probe-gate/catch-handoff/label wiring in `core/main.ts`, and the story's own pins: `core/site-page.test.ts`, `core/main-glue.test.ts`, `core/main-boot-qa.test.ts`, `core/main-boot-three-shim.mjs`, `core/no-ui-dom.test.ts`). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser harness (frontmatter deferred items 1/3 — the executed AT/browser tier stays the Epic-3 harness + the M1 walk; the real-runtime tiers this story already carries: the six-boot executable boot tier and the no-ui-dom real-HTTP dev-serve leg resolving `/core/site-page.ts`).
+
+## Gap-hunt result
+The implement pass + the review patch round recorded 12 demonstrated mutations covering AC1-AC5, the dismissal law, the executed catch-handoff leg, the closed-state guard, the width cap, and the preventDefault/reload/openExitView seams — the suite re-verified green over them (no re-demonstration). The one residual found: **the boot gate's BEFORE-append fault shape was unexecuted after this story moved its handoff target.** main.ts calls renderer construction "the usual thrower" (1.9's boot gate) — but with the page handoff shipped, no boot drove that shape: the probe-fail boot never reaches the catch, and the fifth boot faults AFTER the append. Consequence measured, not inferred: deleting the catch's `if (bootCanvas != null)` guard left all 537 pre-QA tests green — the page could be handed a phantom `removeCanvas(null)` receipt on the construction-throw path with no tier noticing. Closed by the leg below; nothing else unpinned found (the walk-out-under-page, stacking, and AT rows are the triage-ruled browser-tier envelope — frontmatter deferred items, untouched per dispatch).
+
+## Generated Tests
+### Executable boot tier extension (existing files, in place)
+- [x] `core/main-boot-qa.test.ts` (QA) — a SIXTH boot (`./main.ts?boot-throw-at-construction`): renderer construction throws with `bootCanvas` never receipted — exactly ONE body append (the page, carrying the failure block: WORKBENCH_HEADING + the UX-DR15 line + Reload, no entry control), ZERO canvas nodes ever in the body record, ZERO removals (the guard executed — the page is never handed a phantom), `window.arcadeDebug` unchanged (bootArcade never reached its assignment).
+- [x] `core/main-boot-three-shim.mjs` (QA, rig support — not a test file) — the existing `__threeShimThrow` seam gains its `"at-construction"` answer at the `WebGLRenderer` constructor (the seam the fifth leg already owns, extended not copied).
+
+## Verification run (post-QA)
+- `npm test`: 538/538 pass (537 at dev finalize + 1 QA test).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: byte-identical.
+- Hermeticity: the four story test files run in one sweep FORWARD and REVERSE order: 49/49 both orders; the QA leg arms its seam for its own boot only and snapshots records before acting (the established boot-qa posture). :5173 untouched; no browser instance; the ledger untouched (nothing new to file — the four frontmatter deferred items stand unchanged).
+- Rule 19: 1 QA mutation demonstration — delete the `if (bootCanvas != null)` guard in main.ts's boot catch -> ONLY the new leg reds (fail 1 / pass 13 in-file; every other tier green — the discriminator); reverted, `sha256sum -c` byte-identical (main.ts 9b62d7ac…), boot tier re-green 14/14. Recorded in the spec's `## Verification` QA block. `mutations_demonstrated=1`.
+- `npm run build` not re-run (test-only change; the once-per-story build ran at dev finalize).
+
+## Next Steps
+- Lead commits `core/main-boot-qa.test.ts` + `core/main-boot-three-shim.mjs` + the spec Verification QA block + this summary (this stage forbids committing), then the fresh-environment forward/reverse check and the per-story smoke. The smoke can cross-check the new shape live: with WebGL2 blocked via a construction-level override (not just context-null), the page shows the failure block and the body holds no canvas node — the before-append shape the boot tier now executes headless.
+
+---
+
 # Test Automation Summary — Story 2.4 (QA stage, 2026-11-28)
 
 Target: the implemented deliverable of Story 2.4 (`git diff --name-only 0eccd50..664c6d1` — the device-layer settings tier `core/settings.ts` + `core/settings-ui.ts`, the storage export, the consumer seams in `core/{main,player,storage}.ts`, `core/input/index.ts`, `core/audio/{manager,mix}.ts`, the `door-front` walk-out + tokens, and the story's own pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser harness (frontmatter deferred item 1 — the executed AT/browser tier stays the Epic-3 harness + M1 walk). The 27 implement witnesses, the lead's 7 Layer-1 witnesses, and the boot tier itself were not re-run (per dispatch); the dispatch named ONE open leg for this QA pass.

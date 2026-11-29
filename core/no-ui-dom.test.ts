@@ -164,8 +164,8 @@ test("2.5 site-page.ts's DOM surface is exactly the pinned allowlist: per-tag cr
   for (const m of sp.matchAll(/\.createElement\("([a-z0-9]+)"\)/g)) census[m[1]] = (census[m[1]] ?? 0) + 1;
   assert.deepEqual(
     census,
-    { canvas: 1, div: 3, h1: 1, button: 2, section: 2, h2: 3, ul: 2, li: 2, p: 2, a: 2 },
-    "the element families the page may grow, exactly — the ONE canvas is probe3d's throwaway (created and discarded, never appended), divs are the root/content/failure wrappers, anchors are issues+skip, p is the claim-row seam + the failure line (a new tag family is loud)",
+    { canvas: 1, div: 3, h1: 2, button: 2, section: 2, h2: 2, ul: 2, li: 2, p: 2, a: 2 },
+    "the element families the page may grow, exactly — the ONE canvas is probe3d's throwaway (created and discarded, never appended), divs are the root/content/failure wrappers, h1s are the page heading + the failure heading (only one is ever in the live tree at a time), h2s are the two section headings, anchors are issues+skip, p is the claim-row seam + the failure line (a new tag family is loud)",
   );
   assert.equal((sp.match(/\.createElement\(/g) ?? []).length, 20, "the per-tag census sums to EVERY createElement call — no variable/dynamic tag smuggles a family past the census");
   assert.equal((sp.match(/\.appendChild\(/g) ?? []).length, 19, "every tree edge is counted (an extra append is a new surface node — census edit or red)");

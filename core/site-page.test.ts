@@ -33,6 +33,7 @@ import {
   probe3d,
   type SitePageDoc,
 } from "./site-page.ts";
+import { SETTINGS_HIT_TARGET } from "./settings-ui.ts";
 import { WORKBENCH_ACTION, WORKBENCH_HEADING } from "./workbench.ts";
 import { UI_SURFACE, UI_TEXT, toCss } from "./room/tokens.ts";
 
@@ -130,6 +131,7 @@ test("Story 2.5 (AC1/UX-DR15): the mounted page carries the entry control, the c
   assert.equal(entry[0]!.tag, "button", "a real <button> (WCAG posture inherited from settings-ui)");
   assert.equal(entry[0]!.textContent, ENTRY_LABEL);
   assert.equal(ENTRY_LABEL, "Enter", "authored constant pinned — plain declarative voice, owner veto is one line (Decided-in-stage 4)");
+  assert.equal(entry[0]!.style.minHeight, SETTINGS_HIT_TARGET, "the entry control rides settings-ui's exported hit-target law — the inherited WCAG posture is pinned at this tier, not just claimed (mutation: drop the minHeight line in site-page.ts and this reddens)");
 
   const lists = byTag(root, "ul");
   assert.equal(lists.length, 2, "two lists: controls + disclosures");
@@ -188,6 +190,7 @@ test("Story 2.5 (AC3): showFailure replaces the page content with the failure bl
   const root = appended[0]!;
   const failure = byAttr(root, "data-block", "failure");
   assert.equal(failure.length, 1, "showFailure is idempotent: one failure block ever (mutation: drop the state guard and a double handoff stacks two)");
+  assert.equal(byTag(root, "h1").length, 1, "the failure page keeps exactly one document-level h1 — the heading hierarchy survives on the AT-critical error path (mutation: build the failure heading as h2 and this reddens)");
   const words = all(failure[0]!).map((n) => n.textContent).filter((t): t is string => t != null);
   assert.ok(words.includes(WORKBENCH_HEADING) && words.includes(THREE_D_SUPPORT_LINE) && words.includes(WORKBENCH_ACTION), "the Epic-1 panel's copy lives ON this page (Decided-in-stage 2: the panel content, not a new vocabulary)");
   assert.equal(WORKBENCH_HEADING, "The arcade didn't open.", "the failure heading IS the imported workbench constant's value — one vocabulary home (the page restates nothing)");
@@ -198,6 +201,7 @@ test("Story 2.5 (AC3): showFailure replaces the page content with the failure bl
   const reload = byAttr(root, "data-reload", "reload");
   assert.equal(reload.length, 1);
   assert.equal(reload[0]!.tag, "button");
+  assert.equal(reload[0]!.style.minHeight, SETTINGS_HIT_TARGET, "the Reload button rides the same exported hit-target law as the entry control");
   assert.equal(reload[0]!.listenerCount("click"), 1, "exactly one reload listener (AC3's copy leg at the unit tier; the boot tier reads the same single-listener shape in the fake DOM)");
 });
 
