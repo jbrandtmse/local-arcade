@@ -148,3 +148,4 @@
 2026-11-29T13:07:31Z | Story 2.6 | fresh_check | env=recipe-fresh-29 tests=11 result=pass order=forward,reverse note=fresh-29@9c30067-clean-HEAD-no-overlay;node--test_forward_149/149_reverse_149/149;worktree_removed
 2026-11-29T13:07:31Z | Story 2.6 | committed | sha=931ccb6 submodules=none ci=none runs=none amendments=none note=pushed-ARC-1-epic2
 2026-11-29T13:07:31Z | Story 2.6 | story_cycle | plan_to_commit_min=526028 implement_passes=1 reviews=1 rework=0 first_ci=none
+2026-11-29T13:19:53Z | Epic 2 | epic_context_compiled | attempt=8 agent=epic-2-context-compile-1 reason=planning_artifact_newer note=recompile_after_DW-70_epics.md_amendment;header_verified;release-law_verified_in-cache (handover/fault-void/stand-law/out-of-reach-dwell, no room-exit anywhere);closes_DW-70_with_trailer
