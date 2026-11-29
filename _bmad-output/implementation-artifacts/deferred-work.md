@@ -371,6 +371,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-28T14:02:49Z status=open owner=2-4-the-settings-page-comfort-presets-on-at-first-visit by=harvest note=
 - 2026-11-28T17:03:10Z by=cr occurrence=2-4-the-settings-page-comfort-presets-on-at-first-visit
 - 2026-11-28T17:18:22Z status=routed owner=burndown by=adjudication note=restated: main-boot-qa.test.ts legs share the boot-2 handle/boot2AtPump/absolute counters — deterministic in declaration order only; fresh-check reverse runs pass (evidence fresh-26..) but per-test hermetic legs are the honest shape; LOW, two occurrences (harvest + round-2 re-hit) — into the epic-2 burn-down charter or wontfix with the reverse-run probe at that gate
+- 2026-11-29T01:37:43Z occurrence=2-5-the-site-page-and-honest-disclosures by=cr note=2.5 legs deepen the same coupling (file-global webgl2Mode/__threeShimThrow seams, page1 = bodyAppended[0], boot-2 pins by index); seams now restored in finally; fresh reverse runs green
 
 ### DW-63: 2.5 browser-tier claims (AT announcement of the canvas entry label, the probe against a genuinely WebGL2-less browser, rendered contrast, actual navigation to the issues URL) have no executed browser tier — pinned at structure/style-values plus boot tier; the executed browser tier defers to the Epic-3 harness and the M1 walk (2.6)
 - source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: med | footprint: core
