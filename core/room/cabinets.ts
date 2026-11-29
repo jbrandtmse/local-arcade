@@ -323,8 +323,15 @@ export function closedYaw(facing: Vec2XZ): number {
 }
 
 export function coinDoorPose(volumeId: string, open: boolean): DoorPose {
-  const placement = placementByVolumeId(volumeId);
-  const g = placementGeometry(placement.slotId);
+  return coinDoorPoseFor(placementGeometry(placementByVolumeId(volumeId).slotId), open);
+}
+
+/** Story 2.6: the SAME coin-door/slot pose law, reachable straight from a
+ * placement geometry — the Audio Manager mounts cue panners at the closed
+ * coin-slot pose of EVERY placed cabinet, including test-injected
+ * placements that have no entry in the authored volume-id table (the
+ * volume-id lookup would throw on them; the geometry never does). */
+export function coinDoorPoseFor(g: ReturnType<typeof placementGeometry>, open: boolean): DoorPose {
   const door = SHELL.coinDoor;
   const slot = SHELL.coinSlot;
   const yaw0 = closedYaw(g.facing);

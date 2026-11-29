@@ -987,7 +987,14 @@ test("2.0 shell build: profiled side panels + core, front panel, tilted screen s
     const faceMap = screenFace.mat.params["emissiveMap"] as { source?: unknown };
     assert.ok(faceMap === screen.texture, "the screen face's emissiveMap IS the returned handle's texture (a repaint marks that texture and this face shows it)");
     assert.ok(faceMap.source === screen.canvas, "and that texture's source is the handle's canvas (one canvas, one texture, one face)");
-    assert.ok(built.canvasTexts.some((t) => t.includes(p.screenZones.next.toUpperCase())), "the screen canvas is lettered with the NEXT zone at build (step 0)");
+    // Story 2.6 (DW-68) moved pin: the boot face composes next: "" — the
+    // announce law is false at tick 0 (no Patron mid-play, nobody queueing),
+    // so the screen canvas letters the attract words and NO NEXT row. The
+    // NEXT glyph appears only while the content gate is open (the painter
+    // gate itself is pinned in cabinets.test.ts).
+    const bootScreenTexts = built.canvasTexts.find((list) => list.includes(p.screenZones.attract.split(/\s+/)[0]!.toUpperCase()));
+    assert.ok(bootScreenTexts, "the screen canvas is lettered with the attract words at build (step 0)");
+    assert.ok(!bootScreenTexts!.includes(p.screenZones.next.toUpperCase()), 'the boot screen canvas carries NO NEXT row (scene.ts composes next: ""; mutation: restore the ungated boot paint and this reddens)');
     assert.ok(built.textureUpdateCount() === 0, "the BUILD itself never marks textures updated (repaint is frame-side)");
   }
 });

@@ -430,7 +430,10 @@ function bootArcade(): void {
   const presenter = createFigurePresenter();
   const busyGate: BusyGate = {
     busyFor: (volumeId) => scheduler.busyFor(volumeId),
-    toggleWait: (volumeId) => scheduler.toggleWait(volumeId),
+    // Story 2.6 (DW-67): the sit-vs-wait branch and the sticky claim both
+    // defer to the scheduler's live occupancy (busy is a texture).
+    playingFor: (volumeId) => scheduler.playingFor(volumeId),
+    claimWait: (volumeId) => scheduler.claimWait(volumeId),
   };
   // 1.7: the containment predicate is injected deferred (BusyGate idiom) —
   // a faulted Cabinet falls back to the plain coin-door E law, and a seated
@@ -779,7 +782,14 @@ function bootArcade(): void {
   // byte-identical to the 2.1 graph), and every panel commit lands on the
   // SAME node through the setter — live apply, no rebuild, no reload.
   audio.setMasterGain(masterGain(settings.rows()));
-  loop.addSystem("audio", () => audio.tick());
+  // Story 2.6 (DW-67): the wait-claim cues cross the kernel->mix seam in
+  // the audio system slot — the scheduler owns the queue (AD-23), the ONE
+  // Manager renders it (AD-7), and the drain PRECEDES the mix tick so the
+  // cue rides this tick (AD-6 plain-data records, no Core event bus).
+  loop.addSystem("audio", () => {
+    for (const cue of scheduler.drainWaitCues()) audio.waitCue(cue.volumeId);
+    audio.tick();
+  });
 
   // Story 2.4 (AC1/AC3): the vignette overlay + live-apply seam. The node
   // is created ONCE by core/settings-ui.ts (this file grows no markup —
@@ -844,6 +854,10 @@ function bootArcade(): void {
   // runtime's paint STEP changed — equal ticks paint equal pixels, and a
   // still step costs no repaint at all.
   let lastScreenPaintStep = -1;
+  // Story 2.6 (DW-68): the per-volume NEXT announce (Patron mid-play or a
+  // held wait-claim) — occupancy/queue transitions are paint steps, so an
+  // announce flip repaints even inside a steady paint step.
+  let lastAnnounce = new Map<string, boolean>();
   // 1.7: faces whose draw leg faulted — persistent, logged ONCE (the Never
   // against silent per-frame try/catch: a draw fault flips that face to the
   // fallback painter forever, the sim half keeps ticking untouched).
@@ -974,8 +988,27 @@ function bootArcade(): void {
     // anyway) or its draw leg faulted once. No fault UI: the fallback IS the
     // fiction (AD-24).
     const paintStep = screenPaintStep(cabinets);
-    if (paintStep !== lastScreenPaintStep) {
+    // Story 2.6 (DW-68): announce = Patron mid-play OR a held claim —
+    // read from the scheduler's settled view every frame (render READS
+    // kernel state, never decides it; visitor-seated does NOT announce,
+    // the AC enumerates autoplay-or-claim). The gate is DATA-shaped:
+    // compose `next: ""` into the same composed-zones mechanism 1.8
+    // started — no painter signature change, AD-28 geometry untouched
+    // (an empty zone renders nothing, the score-row empty-zone law).
+    const announceByVolume = new Map<string, boolean>();
+    for (const c of scheduler.state().cabinets) {
+      announceByVolume.set(c.volumeId, c.occupancy === "patron-autoplay" || c.queue.length > 0);
+    }
+    let announceChanged = false;
+    for (const [volumeId, announce] of announceByVolume) {
+      if (lastAnnounce.get(volumeId) !== announce) {
+        announceChanged = true;
+        break;
+      }
+    }
+    if (paintStep !== lastScreenPaintStep || announceChanged) {
       lastScreenPaintStep = paintStep;
+      lastAnnounce = announceByVolume;
       for (const s of handles.screens) {
         const placement = placementByVolumeId(s.id);
         const faceComposites =
@@ -992,10 +1025,17 @@ function bootArcade(): void {
         // block and paints under the live scan band (AD-28). Composite faces
         // keep the 1.5 pixel law: the raw authored zones stay there (the
         // vendored adapter's session HI-SCORE is NOT the table).
-        const zones =
+        const tableZones =
           placement.gameId != null
             ? { ...placement.screenZones, score: storage.rowsFor(placement.gameId) }
             : placement.screenZones;
+        // Story 2.6 (DW-68): the NEXT leg rides the same announce gate —
+        // announce-false faces (boot, faulted fallback, quiet attract)
+        // compose an empty zone and render no panel.
+        const zones = {
+          ...tableZones,
+          next: announceByVolume.get(placement.volumeId) === true ? tableZones.next : "",
+        };
         repaintScreen(
           s.canvas,
           zones,
@@ -1031,9 +1071,16 @@ function bootArcade(): void {
         hook: "draw",
         call: () => {
           pres.drawFrame(instance.snapshot());
+          // Story 2.6 (DW-68): the composite face gates the NEXT row on
+          // the same announce data (the game half still feeds its own
+          // pixels; the Core-painted row obeys the queue/occupancy view).
+          const faceZones = {
+            ...placement.screenZones,
+            next: announceByVolume.get(placement.volumeId) === true ? placement.screenZones.next : "",
+          };
           compositeScreen(
             s.canvas,
-            placement.screenZones,
+            faceZones,
             pres.canvas,
             toCss(ROOM_BLACK),
             toCss(placement.marqueeHue),

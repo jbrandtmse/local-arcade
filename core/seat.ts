@@ -10,12 +10,16 @@
 // declared control slots (AD-7/AD-16); the game never sees codes.
 //
 // Story 1.6 made the seat arbitration-aware (busy is the placement's flag,
-// read through the injected busy gate — never a hand-typed id): at a BUSY
-// cabinet the second E joins the scheduler's queue (pose untouched, the
-// Patron keeps playing), a third E un-waits, and the scheduler hands the
-// chair over at a canonical break through takeOver() (the sit law below,
-// reused). The seat also stops being the loop's event drainer: the patrons
-// system drains once per tick (AD-23 phase order) and forwards the records
+// read through the injected busy gate — never a hand-typed id); Story 2.6
+// (DW-67) made that gate occupancy-aware: at a BUSY cabinet the sit branch
+// opens whenever no Patron is mid-play (busy is a texture, never a lock —
+// the scheduler's chair-promotion law acknowledges occupancy next
+// dispatch), while mid-play the E claims the wait (pose untouched, the
+// Patron keeps playing) STICKILY — a repeat press re-affirms, never
+// silently drops — and the scheduler honours the claim at a canonical
+// break through takeOver() (the sit law below, reused). The seat also
+// stops being the loop's event drainer: the patrons system drains once
+// per tick (AD-23 phase order) and forwards the records
 // into step(codes, records); the sink and the rolling debug window still
 // live here, and the gameEnded->attract flip stays seat-side for tracked
 // NOT-busy cabinets only — busy cabinets' flip belongs to the scheduler
@@ -73,12 +77,15 @@ export interface SeatTrackEntry {
   keys: SeatKeyMap;
 }
 
-/** The scheduler legs the seat is allowed to see (Story 1.6): whether a
- * volume is a tracked busy cabinet, and the wait/un-wait toggle. main.ts
- * wires them as deferred closures over the scheduler. */
+/** The scheduler legs the seat is allowed to see (Story 1.6; extended by
+ * Story 2.6, DW-67): whether a volume is a tracked busy cabinet, whether
+ * a Patron is actually playing there right now (busy is a texture, never
+ * a lock — the sit branch opens whenever it isn't), and the sticky wait
+ * claim. main.ts wires them as deferred closures over the scheduler. */
 export interface BusyGate {
   busyFor(volumeId: string): boolean;
-  toggleWait(volumeId: string): void;
+  playingFor(volumeId: string): boolean;
+  claimWait(volumeId: string): void;
 }
 
 /** Plain-data debug view (the arcadeDebug.seat record). */
@@ -226,11 +233,20 @@ export function createSeatService(opts: {
         return;
       }
       if (opts.busy?.busyFor(volumeId) === true) {
-        // Story 1.6: at a busy cabinet the second E WAITS (joins the
-        // scheduler's queue — pose untouched, the Patron keeps playing),
-        // and a third E un-waits. Sitting happens only through the
-        // scheduler's break-time handover.
-        opts.busy.toggleWait(volumeId);
+        // Story 2.6 (DW-67, the owner's blocker): busy is a texture,
+        // never a lock. Only a Patron MID-PLAY gates the sit — at a busy
+        // Cabinet in attract (or faulted-released) the E sits seat-side,
+        // and the scheduler's chair-promotion law acknowledges occupancy
+        // at the next dispatch (scheduler.ts).
+        if (opts.busy.playingFor(volumeId) !== true) {
+          sitDown(entry);
+          return;
+        }
+        // Mid-play: the press claims the wait — STICKY (a repeat press
+        // re-affirms, never silently drops; the old toggle's third-E
+        // un-wait is gone). Pose untouched, the Patron keeps playing;
+        // honour comes at the break via the scheduler's handover.
+        opts.busy.claimWait(volumeId);
         return;
       }
       sitDown(entry);

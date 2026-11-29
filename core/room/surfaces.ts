@@ -419,11 +419,18 @@ function drawScreen(
       ctx.fillText(row, w / 2, baseline);
     });
   }
-  const nextCap = Math.round(nextCapM * pxPerM);
-  ctx.fillStyle = nextCss;
-  ctx.font = `600 ${nextCap}px ${MARQUEE_FONT_STACK}`;
-  fitLine(ctx, zones.next.toUpperCase(), nextCap, maxLineWidth);
-  ctx.fillText(zones.next.toUpperCase(), w / 2, nextBaseline);
+  // Story 2.6 (DW-68): the NEXT zone is content-gated — an empty zone
+  // renders nothing (the score-row empty-zone precedent above, and 1.4's
+  // CAP-8 honesty). The reserved geometry (nextTop/nextBaseline, the
+  // cap-fit and collision throws) is UNTOUCHED: AD-28's 0.18 m floor
+  // governs the when-painted geometry, not whether the row paints.
+  if (zones.next !== "") {
+    const nextCap = Math.round(nextCapM * pxPerM);
+    ctx.fillStyle = nextCss;
+    ctx.font = `600 ${nextCap}px ${MARQUEE_FONT_STACK}`;
+    fitLine(ctx, zones.next.toUpperCase(), nextCap, maxLineWidth);
+    ctx.fillText(zones.next.toUpperCase(), w / 2, nextBaseline);
+  }
 }
 
 /** Build a cabinet screen canvas at the face metres (mesh aspect == canvas
@@ -523,11 +530,16 @@ export function compositeScreen(
   );
   ctx.textAlign = "center";
   const maxLineWidth = w - 2 * MARQUEE_MARGIN_PX;
-  const nextCap = Math.round(nextCapM * pxPerM);
-  ctx.fillStyle = nextCss;
-  ctx.font = `600 ${nextCap}px ${MARQUEE_FONT_STACK}`;
-  fitLine(ctx, zones.next.toUpperCase(), nextCap, maxLineWidth);
-  ctx.fillText(zones.next.toUpperCase(), w / 2, nextBaseline);
+  // Story 2.6 (DW-68): the composite path gates the NEXT row on the same
+  // empty-zone law as drawScreen — announce rides the composed zones, so
+  // both paint paths honour it without a signature change.
+  if (zones.next !== "") {
+    const nextCap = Math.round(nextCapM * pxPerM);
+    ctx.fillStyle = nextCss;
+    ctx.font = `600 ${nextCap}px ${MARQUEE_FONT_STACK}`;
+    fitLine(ctx, zones.next.toUpperCase(), nextCap, maxLineWidth);
+    ctx.fillText(zones.next.toUpperCase(), w / 2, nextBaseline);
+  }
 }
 
 // --- Story 2.0: cabinet-art painters (brief section 5) ---------------------

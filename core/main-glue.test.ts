@@ -239,7 +239,7 @@ test("1.5 seat wiring (1.6/1.7-moved pins): the seat service owns the game-cabin
   const body = frameBody(MAIN);
   assert.ok(body.includes("pres.drawFrame(instance.snapshot());"), "the game half paints from the instance snapshot every frame");
   assert.ok(body.includes("compositeScreen("), "the Core composites the game canvas under the Core-painted NEXT row");
-  assert.match(body, /compositeScreen\(\s*s\.canvas,\s*placement\.screenZones,/, "1.8: the COMPOSITE path keeps the raw authored zones — the table feeds the fallback face only, the vendored presentation's session HI-SCORE is not the Core table (AD-16)");
+  assert.match(body, /compositeScreen\(\s*s\.canvas,\s*faceZones,/, "1.8 pin moved by 2.6: the COMPOSITE path keeps the raw authored zones SPREAD (never the Core table — the vendored presentation's session HI-SCORE is not the table, AD-16) and hands the composite the announce-gated compose — the gate stays data-shaped, no signature change");
   assert.ok(body.includes("!containment.faultedFor(placement.gameId) &&"), "1.7: a quarantined sim half takes the fallback painter (the face gate widens past 'has a presentation')");
   assert.ok(body.includes("if (faceComposites) continue;"), "a compositing face still skips the paint-step fallback (the 1.5 gate law survives under the wider gate)");
 });
@@ -260,7 +260,8 @@ test("1.6 patrons wiring: one drain per tick in a patrons system registered BETW
   // mutating a finished object.
   assert.ok(MAIN.includes("const presenter = createFigurePresenter();"), "the kernel owns the reaction library + figure state");
   assert.ok(MAIN.includes("busyFor: (volumeId) => scheduler.busyFor(volumeId),"), "the seat's busy leg defers to the scheduler");
-  assert.ok(MAIN.includes("toggleWait: (volumeId) => scheduler.toggleWait(volumeId),"), "and the wait toggle");
+  assert.ok(MAIN.includes("playingFor: (volumeId) => scheduler.playingFor(volumeId),"), "2.6 (DW-67): the sit-vs-wait branch defers to the scheduler's live occupancy — busy is a texture, never a lock");
+  assert.ok(MAIN.includes("claimWait: (volumeId) => scheduler.claimWait(volumeId),"), "and the sticky wait claim defers too (2.6 moved pin: the toggleWait deferral retired with the toggle)");
   const schedBlock = creationBlock(MAIN, "scheduler");
   assert.ok(schedBlock.includes("createPatronScheduler({"), "the scheduler gets the seat through the SeatHandover interface (one direction, scheduler -> seat)");
   assert.ok(
@@ -522,7 +523,11 @@ test("2.1 audio wiring: one AudioContext construction, audio after seat, gesture
   const seatAt = MAIN.indexOf('loop.addSystem("seat"');
   const audioAt = MAIN.indexOf('loop.addSystem("audio"');
   assert.ok(patronsAt > 0 && seatAt > patronsAt && audioAt > seatAt, "registration order: ... patrons -> seat -> audio");
-  assert.ok(MAIN.includes('loop.addSystem("audio", () => audio.tick());'), "the manager body is one supervisor-wrapped system call (AD-15)");
+  const audioBlock = MAIN.match(/loop\.addSystem\("audio", \(\) => \{([\s\S]*?)\n {2}\}\);/);
+  assert.ok(audioBlock, "the manager body is one supervisor-wrapped system BLOCK (2.6 moved pin: the 2.1 one-liner grew the cue-drain leg inside the same slot)");
+  assert.ok(audioBlock[1].includes("for (const cue of scheduler.drainWaitCues()) audio.waitCue(cue.volumeId);"), "2.6 (DW-67): the wait-claim cues cross from the scheduler to the ONE Manager in the audio system slot (AD-6 plain-data records, AD-7 one graph) — no other consumer exists");
+  assert.ok(audioBlock[1].includes("audio.tick();"), "the mix law still runs inside the same registered block");
+  assert.ok(audioBlock[1].indexOf("drainWaitCues()") < audioBlock[1].indexOf("audio.tick();"), "the drain leg PRECEDES the mix tick — the claim's envelope rides this tick's settled queue (AD-23 phase order at the shipped entry)");
 
   // Autoplay law at the device edge: click, mousedown and keydown each
   // attempt one resume (rejected attempts are swallowed in the manager and
@@ -661,4 +666,19 @@ test("2.5 site-page boot block: page mounted before the renderer, probe gate bef
   );
   assert.ok(MAIN.includes("onReload: () => location.reload(),"), "the failure block's Reload is the real one, wired at the glue — the page module never names the navigation primitive (workbench's injected-reload idiom)");
   assert.ok(MAIN.includes("sitePage: SitePage;"), "the arcadeDebug TYPE carries the additive 2.5 leg (field-access readers only — the boot tier reads state())");
+});
+
+// Story 2.6 (DW-67/DW-68) glue pins: the announce gate and the wait-cue
+// drain in the SHIPPED entry. The executed half lives in the scheduler
+// suites (queue/occupancy law + cues) and core/audio/manager.test.ts
+// (the cue subgraph); these pins prove main.ts routes queue state to the
+// renderer AND the mix — the I/O matrix's "queue state feeds… the
+// Core-painted face" row at the shipped wiring, DW-44 tier.
+test("2.6 glue: busyGate defers playingFor/claimWait, the frame composes the NEXT leg through the announce gate on BOTH paint paths, the repaint gate widens to announce flips, and the audio block drains the wait cues before the mix tick", () => {
+  const body = frameBody(MAIN);
+  assert.ok(body.includes('c.occupancy === "patron-autoplay" || c.queue.length > 0'), "announce = Patron mid-play OR a held claim, read from scheduler.state() — visitor-seated does NOT announce (Design Notes 6; mutation: add visitor-seated and a seated Cabinet keeps its NEXT row — red here)");
+  assert.ok(body.includes("if (paintStep !== lastScreenPaintStep || announceChanged)"), "occupancy/queue transitions ARE paint steps: an announce flip repaints inside a steady paint step (matrix transition row)");
+  assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? tableZones.next : ""'), "the FALLBACK face gates NEXT on the announce data — empty zone renders nothing (the score-row empty-zone precedent; AD-28 geometry untouched)");
+  assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? placement.screenZones.next : ""'), "the COMPOSITE face gates NEXT the same way — both paint paths honour the gate (AC2)");
+  assert.ok(body.includes("lastAnnounce = announceByVolume;"), "the gate records the announce map it just painted (a gate that never records would repaint every frame — the 1.5 cost law intact)");
 });

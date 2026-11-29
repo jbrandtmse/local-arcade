@@ -5,10 +5,13 @@
 // I/O matrix rows as executed tests: busy start after the authored dwell
 // (derived seed, liveness, figure active, twin determinism), reaction
 // causality on a real autoplay run (1:1 with the embedded mapping, unmapped
-// events silent, state never outlives the authored duration), wait/un-wait/
-// take-over at the break, walk-away (presence fails, autoplay re-offers that
-// same break on the NEXT derived seed, the claim persists and is honoured at
-// a later break without a re-press), the chair law (game over under a seated
+// events silent, state never outlives the authored duration), sticky wait /
+// re-affirm / take-over at the break, walk-away-within-the-dwell (the claim
+// persists while the claimant is briefly out of reach and is honoured when
+// they walk back — the absent-at-break re-offer on the next derived seed
+// and the >= WAIT_LEAVE_DWELL release ride scheduler-breaks.test.ts), the
+// DW-67 sit-at-attract + chair-promotion law, the chair law (game over
+// under a seated
 // Visitor -> attract in place, Enter restarts seat-local, figure never
 // returns to an occupied chair), stand + re-arm after the dwell, the
 // track()/busyFor validation laws, and the AC3 NEXT-at-the-cap pin on the
@@ -67,7 +70,8 @@ function rig(seedFn: () => number, faultedFor?: (gameId: string) => boolean): Vi
   const presenter = createFigurePresenter();
   const busyGate: BusyGate = {
     busyFor: (volumeId) => scheduler.busyFor(volumeId),
-    toggleWait: (volumeId) => scheduler.toggleWait(volumeId),
+    playingFor: (volumeId) => scheduler.playingFor(volumeId),
+    claimWait: (volumeId) => scheduler.claimWait(volumeId),
   };
   const seat = createSeatService({ player, cabinets, busy: busyGate, seedFn });
   seat.track({
@@ -282,7 +286,7 @@ test("reaction causality on a real autoplay run: exactly one reaction starts per
 
 // --- AC4: wait, take over, controls afterwards --------------------------------
 
-test("wait at the busy machine, un-wait, re-wait; at the break the PRESENT waiting Visitor takes over (kernel-fresh play, play-pose teleport, figure lifts off, claim cleared) and the declared slots drive the buggy", () => {
+test("wait at the busy machine — STICKY claim, a repeat press re-affirms and never drops; at the break the PRESENT waiting Visitor takes over (kernel-fresh play, play-pose teleport, figure lifts off, claim cleared) and the declared slots drive the buggy", () => {
   let visitorSeeds = 0;
   const v = walkToB0(() => {
     visitorSeeds += 1;
@@ -296,22 +300,23 @@ test("wait at the busy machine, un-wait, re-wait; at the break the PRESENT waiti
   assert.equal(v.cabinets.coinDoors["cabinet-B0"], true, "first E still opens the coin door (1.4 law intact)");
 
   const poseBefore = poseOf(v.player);
-  pressE(v); // would-sit -> WAIT
+  pressE(v); // would-sit -> CLAIM the wait (a Patron is mid-play)
   assert.deepEqual(poseOf(v.player), poseBefore, "the wait press leaves the visitor standing, pose byte-identical");
-  assert.equal(v.seat.state().seated, false, "no sit at a busy cabinet");
+  assert.equal(v.seat.state().seated, false, "no sit while the Patron plays");
   assert.equal(v.b0().queue.length, 1, "the claim joined the queue");
+  assert.deepEqual(v.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "join" }], "the join queued one plain-data cue for the audio system (AD-6 footing, AC1)");
   assert.equal(v.instance.mode(), "autoplay", "the Patron keeps playing");
   assert.equal(v.sched.figureActive("cabinet-B0"), true, "the figure stays at the machine");
   const h0 = v.instance.stateHash();
   for (let i = 0; i < 20; i++) v.tick();
   assert.notEqual(v.instance.stateHash(), h0, "the queued wait never pauses the run");
 
-  pressE(v); // third E un-waits
-  assert.equal(v.b0().queue.length, 0, "un-waited");
+  pressE(v); // repeat press: the held claim is STICKY — re-affirms, never silently drops (DW-67; mutation: a toggle-style un-wait reddens this leg)
+  assert.equal(v.b0().queue.length, 1, "the claim sticks through the repeat press");
+  assert.deepEqual(v.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "reaffirm" }], "the re-affirm queued its own cue — kind rides the record for 3.9 consumers");
+  assert.deepEqual(v.sched.drainWaitCues(), [], "the cue queue drains empty after the read");
 
-  pressE(v); // queue again for the handover
-  assert.equal(v.b0().queue.length, 1, "waiting again for this break");
-
+  // The held claim carries straight into the handover (no re-press needed).
   let guard = 0;
   while (v.b0().occupancy === "patron-autoplay" && guard < 30000) {
     v.tick();
@@ -334,46 +339,96 @@ test("wait at the busy machine, un-wait, re-wait; at the break the PRESENT waiti
   assert.ok(Math.abs(buggy.speed - 190) < 1e-6, "KeyD reached the declared move slot: the buggy hit the fast cap");
 });
 
-// --- AC4 + AC5: walk-away, persistence, presence-before-queue, restart -------
+// --- DW-67 (the owner's blocker): sit at an attract-state busy Cabinet -----
 
-test("walk away: presence fails at the break, autoplay re-offers THAT same break on the next derived seed (run N and N+1 differ), the absent claim persists, and a later break honours it without a re-press", () => {
+test("DW-67: E at a busy Cabinet whose Patron is NOT mid-play SITS (busy is a texture, never a lock); the next dispatch promotes occupancy to visitor-seated and clears any held claim; the chair law and stand-dwell re-arm ride the promotion", () => {
+  const v = rig(() => 4242); // NO walk: the attract dwell has not closed, nothing is playing — the case the old busyFor-only branch locked out
+  // The off-axis stance the presence law pins (inside TARGET_REACH of the
+  // body box, targeted from this yaw): teleport parks it there at tick 0.
+  const g = placementGeometry("B0");
+  const box = collisionVolumes.find((c) => c.id === "cabinet-B0")!;
+  const px = g.front.x + g.facing.x * 1.5 + g.right.x * 1.5;
+  const pz = g.front.z + g.facing.z * 1.5 + g.right.z * 1.5;
+  const dx = (box.min.x + box.max.x) / 2 - px;
+  const dz = (box.min.z + box.max.z) / 2 - pz;
+  v.player.teleport({ x: px, z: pz, yaw: math.atan2(-dx, -dz), pitch: 0 });
+  v.tick();
+  assert.equal(v.player.state.targetId, "cabinet-B0", "E reaches this stance (the presence/target geometry is the same one)");
+  assert.equal(v.b0().occupancy, "attract", "the dwell has not closed: the Cabinet is busy but NOT playing");
+  assert.equal(v.sched.playingFor("cabinet-B0"), false, "playingFor is the occupancy-true question, not busyFor");
+
+  v.sched.claimWait("cabinet-B0"); // kernel-legal claim at attract (the seat never routes it there post-2.6) — set-up for the promotion's queue clear
+  assert.deepEqual(v.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "join" }], "the kernel-side claim queued its join cue");
+  assert.equal(v.b0().queue.length, 1, "the claim is held while nothing plays");
+
+  pressE(v); // first E: the 1.4 coin-door law opens first
+  assert.equal(v.cabinets.coinDoors["cabinet-B0"], true, "the first press still opens the door");
+  const h0 = v.instance.stateHash();
+  pressE(v); // second E at attract-busy: SITS (mutation: busyFor-only gates the sit -> this leg sits nothing, red here)
+  assert.equal(v.seat.state().seated, true, "the sit branch opened: nothing was playing");
+  assert.equal(v.instance.mode(), "play", "kernel-fresh play through the seat (seedFn role intact)");
+  assert.equal(v.b0().occupancy, "visitor-seated", "the dispatch that saw the chair promoted occupancy (chair law)");
+  assert.deepEqual(v.b0().queue, [], "promotion cleared the held claim — the seated Visitor IS the player");
+  assert.equal(v.sched.figureActive("cabinet-B0"), false, "no Patron figure over the occupied chair");
+  assert.notEqual(v.instance.stateHash(), h0, "the promoted run is live (no stranding at the promotion tick)");
+
+  // The promotion is what makes the scheduler's chair law reachable: die
+  // mid-seat and the busy machine flips to attract IN PLACE (the seat
+  // suppresses its own flip while busy; without promotion occupancy would
+  // strand at attract and the flip never fires — mutation red here).
+  let guard = 0;
+  while (v.instance.mode() === "play" && guard < 30000) {
+    v.tick();
+    guard += 1;
+  }
+  assert.ok(guard < 30000, "the seated run reached game over inside the cap");
+  assert.equal(v.instance.mode(), "attract", "game over under the promoted chair -> attract in place");
+  assert.equal(v.b0().occupancy, "visitor-seated", "occupancy stays with the Visitor");
+  assert.equal(v.seat.state().seated, true, "no auto-eject (1.5 chair law)");
+
+  pressE(v); // stand
+  assert.equal(v.seat.state().seated, false, "E stands up");
+  assert.equal(v.b0().occupancy, "attract", "the scheduler observed the empty chair (stand law rides the promoted occupancy)");
+  assert.equal(v.b0().rearmTick, v.loop.tickCount + ATTRACT_DWELL_TICKS, "the stand-dwell re-arm stamped (mutation: no promotion -> this leg is unreachable, red)");
+  assert.deepEqual(v.b0().queue, [], "nothing re-queued on stand");
+});
+
+// --- AC4 + AC5: walk-away inside the dwell, persistence, presence-before-queue --
+// 2.6 law-forced rework (Decision 8): the OLD leg stayed absent across a
+// whole autoplay run — a span any sane WAIT_LEAVE_DWELL exceeds — so its
+// absent-at-break re-offer half (same-break restart, next derived seed,
+// run N/N+1 differ) moved to scheduler-breaks.test.ts (seam tier, where
+// it stands), and the out-of-reach DWELL RELEASE gets its own dedicated
+// leg there. This real-rig leg keeps the walk-away FACT (presence fails,
+// the claim persists inside the dwell) plus honour-without-re-press.
+
+test("walk away and back inside the dwell: presence fails while the claimant is out of reach, the claim persists, and the next break honours it without a re-press", () => {
   let visitorSeeds = 0;
   const v = walkToB0(() => {
     visitorSeeds += 1;
     return 77;
   });
   waitPatron(v);
-  const seed0 = v.b0().lastSeed;
-  assert.equal(seed0, derivedSeed(ENTRY.seed!, 0));
+  assert.equal(v.b0().lastSeed, derivedSeed(ENTRY.seed!, 0));
 
   pressE(v); // door
-  pressE(v); // wait
+  pressE(v); // claim the wait
   assert.equal(v.b0().queue.length, 1);
 
-  // Walk out of reach (KeyS backs away, yaw untouched).
+  // Walk out of reach (KeyS backs away, yaw untouched) and hold a while:
+  // well inside WAIT_LEAVE_DWELL_TICKS, so the claim stands untouched.
   v.key("KeyS", true);
   for (let i = 0; i < 150; i++) v.tick();
   v.key("KeyS", false);
   assert.ok(distToFront(v) > TARGET_REACH, `the visitor left the presence radius (dist=${distToFront(v).toFixed(2)} > ${TARGET_REACH})`);
+  for (let i = 0; i < 120; i++) v.tick();
+  assert.equal(v.b0().queue.length, 1, "absence inside the authored dwell never drops a held claim (DW-67 sticky law; mutation: release-on-first-absent-dispatch reddens here)");
+  assert.equal(v.b0().runCount, 1, "the run still holds the machine while the claimant is away");
 
-  let guard = 0;
-  while (v.b0().runCount === 1 && guard < 30000) {
-    v.tick();
-    guard += 1;
-  }
-  assert.equal(v.b0().runCount, 2, "busy never withholds: the break re-offered as autoplay");
-  assert.equal(v.b0().occupancy, "patron-autoplay", "no handover while absent");
-  assert.equal(v.seat.state().seated, false, "the absent claim was not honored");
-  assert.equal(v.b0().queue.length, 1, "the claim persists across the break (until un-waited or honored)");
-  const seed1 = v.b0().lastSeed;
-  assert.equal(seed1, derivedSeed(ENTRY.seed!, 1), "the same-break restart took the next derived seed");
-  assert.notEqual(seed1, seed0, "run N and run N+1 seeds differ");
-  assert.notEqual(derivedSeed(ENTRY.seed!, 0), derivedSeed(ENTRY.seed!, 1), "the derived arithmetic itself keys on runCount (mutation red here)");
-  assert.equal(v.sched.figureActive("cabinet-B0"), true, "the Patron (run 2) stands again");
-
-  // Walk back; the NEXT break honours the persisted claim with no re-press.
+  // Walk back inside reach; the NEXT break honours the persisted claim
+  // with no re-press (the whole absent span stays far under the dwell).
   v.key("KeyW", true);
-  guard = 0;
+  let guard = 0;
   while (v.player.state.targetId === null && guard < 6000) {
     v.tick();
     guard += 1;
@@ -387,7 +442,7 @@ test("walk away: presence fails at the break, autoplay re-offers THAT same break
   }
   assert.equal(v.b0().occupancy, "visitor-seated", "presence beats the wait: the persisted claim was honored at this break");
   assert.equal(v.instance.mode(), "play");
-  assert.equal(v.b0().runCount, 2, "the handover consumed no extra autoplay run");
+  assert.equal(v.b0().runCount, 1, "the handover consumed no extra autoplay run");
   assert.deepEqual(v.b0().queue, [], "queue cleaned on handover");
   assert.equal(visitorSeeds, 1, "exactly one fresh seed across the whole wait-then-honor path");
 });
@@ -497,7 +552,7 @@ test("seated Visitor's game over: the scheduler flips the busy machine to attrac
 
 // --- scheduler data laws: validation + the busy flag as placement data -------
 
-test("the busy flag is placement data, and track()/toggleWait die loudly on authoring gaps (duplicate, unknown volume, not-busy, per-game uniqueness, non-integer seed)", () => {
+test("the busy flag is placement data, and track()/claimWait die loudly on authoring gaps (duplicate, unknown volume, not-busy, per-game uniqueness, non-integer seed)", () => {
   assert.deepEqual(
     cabinetPlacements.filter((p) => p.busy === true).map((p) => p.volumeId),
     ["cabinet-B0"],
@@ -527,7 +582,7 @@ test("the busy flag is placement data, and track()/toggleWait die loudly on auth
   ]);
   s5.track({ ...base, volumeId: "cabinet-B9" });
   assert.throws(() => s5.track({ ...base, volumeId: "cabinet-B9c" }), /already tracked/, "one run state per game (the by-game map)");
-  assert.throws(() => make().toggleWait("cabinet-B0"), /untracked/, "the seat can only toggle a tracked queue");
+  assert.throws(() => make().claimWait("cabinet-B0"), /untracked/, "the seat can only claim a tracked queue (the message now names claimWait — 2.6 rename, /untracked/ law intact)");
 });
 
 // --- impulse-stage scope laws (pinned scheduler laws, per the module header) --

@@ -581,7 +581,12 @@ export function buildRoomScene(
     sub(screenGroup, bezelGeo, bezelMat, 0, 0, 0.002);
     const screenCanvas = paintScreen(
       makeCanvas,
-      p.screenZones,
+      // Story 2.6 (DW-68): the boot face is an announce-false face — no
+      // Patron plays and no claim is held at tick 0, so the NEXT zone
+      // composes empty and renders nothing (content-gated paint; the
+      // reserved geometry is untouched, AD-28). main.ts re-paints the
+      // row the frame the Cabinet starts announcing.
+      { ...p.screenZones, next: "" },
       0,
       toCss(ROOM_BLACK),
       toCss(p.hue),

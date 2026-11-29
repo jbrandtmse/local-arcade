@@ -13,10 +13,11 @@ import { math } from "../contract/index.ts";
 import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
 import { ENTRY_STREET_VIEW, type EntryPhase, type EntryPose, type EntryState } from "../entry.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "../room/collision-volumes.ts";
-import { cabinetPlacements, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
+import { cabinetPlacements, coinDoorPose, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
 import { GLOW_CYAN, GLOW_MARQUEE } from "../room/tokens.ts";
-import { EYE_HEIGHT, type PlayerState } from "../player.ts";
-import type { Occupancy } from "../patrons/scheduler.ts";
+import { EYE_HEIGHT, createPlayerController, type PlayerState } from "../player.ts";
+import { ATTRACT_DWELL_TICKS, createPatronScheduler, type Occupancy } from "../patrons/scheduler.ts";
+import { createFigurePresenter } from "../patrons/presenter.ts";
 import {
   MASTER_GAIN_DEFAULT,
   MASTER_GAIN_MAX,
@@ -24,6 +25,9 @@ import {
   PANNER_SETUP,
   SMOOTHING_S,
   SPEAKER_HEIGHT_M,
+  WAIT_CLAIM_CUE,
+  WAIT_CUE_GAIN,
+  WAIT_CUE_WINDOW_TICKS,
   createAudioManager,
   createSilentGraph,
   createWebAudioGraph,
@@ -245,21 +249,24 @@ function behindPillar1(): { x: number; z: number } {
 
 // --- Pins ------------------------------------------------------------------
 
-test("one owned chain per Cabinet: fake graph shows one source/lowpass/gain/panner plus the 2.4 master gain, connected source->lowpass->gain->panner->MASTER->destination", () => {
+test("one owned chain per Cabinet: fake graph shows the attract chain (source/lowpass/gain/panner) plus the 2.6 cue subgraph (loop source / cue gain / coin-slot panner) plus the 2.4 master gain — both panners land on MASTER, never the destination", () => {
   const { rig } = build("suspended");
   const placements = 1; // the authored cabinetPlacements list (B0)
-  assert.equal(rig.labels.sources.length, placements);
-  assert.equal(rig.labels.lowpasses.length, placements);
-  assert.equal(rig.labels.gains.length, placements + 1, "the per-chain gains PLUS the one master gain (Story 2.4; the master is the LAST gain node — created after every chain)");
-  assert.equal(rig.labels.panners.length, placements);
-  const master = rig.labels.gains[placements]!;
+  assert.equal(rig.labels.sources.length, placements + 1, "the attract source PLUS the per-Cabinet cue source (2.6: the cue rides every Cabinet's chain under the forever-loop law)");
+  assert.equal(rig.labels.lowpasses.length, placements, "exactly ONE lowpass per Cabinet: the cue subgraph adds no filter — the confirmation is gain-only (AD-27)");
+  assert.equal(rig.labels.gains.length, 2 * placements + 1, "per-chain gain + per-Cabinet cue gain (2.6) + the one master gain (Story 2.4; the master is the LAST gain node — created after every chain and cue subgraph)");
+  assert.equal(rig.labels.panners.length, 2 * placements, "one speaker panner + one coin-slot cue panner per Cabinet (2.6, AD-7: the cue rides the SAME graph)");
+  const master = rig.labels.gains.at(-1)!;
   assert.deepEqual(rig.connects, [
     `${rig.labels.sources[0]}->${rig.labels.lowpasses[0]}`,
     `${rig.labels.lowpasses[0]}->${rig.labels.gains[0]}`,
     `${rig.labels.gains[0]}->${rig.labels.panners[0]}`,
+    `${rig.labels.sources[1]}->${rig.labels.gains[1]}`,
+    `${rig.labels.gains[1]}->${rig.labels.panners[1]}`,
     `${rig.labels.panners[0]}->${master}`,
+    `${rig.labels.panners[1]}->${master}`,
     `${master}->${rig.labels.destination}`,
-  ], "no panner reaches the destination directly anymore: the master sits between (falsifiability: master built but never wired before destination reds here)");
+  ], "attract chain source->lowpass->gain->panner; cue chain source->cue gain->slot panner (2.6); BOTH panners land on the master — no panner reaches the destination directly (falsifiability: an unwired cue panner silences the coin slot, red here)");
 });
 
 test("Story 2.4 master gain: created once (never per chain), settled to 1.0 at build, and setMasterGain lands on the SAME node's param — out-of-range setters clamp (AC2: fake audio graph master gain settles to the slider fraction)", () => {
@@ -278,25 +285,39 @@ test("Story 2.4 master gain: created once (never per chain), settled to 1.0 at b
   assert.equal(manager.state().masterGain, 0.4);
 });
 
-test("the chain carries the recipe as PCM: one buffer sized to the render, written once, looped source started once even while suspended", () => {
+test("the chain carries the recipe as PCM and the Manager renders ONE shared cue buffer through the same synth: attract buffer sized to the render written once, cue buffer rendered once per Manager (every Cabinet's cue source reads it), loop sources started once even while suspended", () => {
   const { rig } = build("suspended");
-  assert.deepEqual(rig.buffers, [{ sampleCount: 35280, sampleRate: 22050, writtenLengths: [35280] }]);
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }]);
+  const cueSamples = Math.round(WAIT_CLAIM_CUE.loopSeconds * WAIT_CLAIM_CUE.sampleRate);
+  assert.equal(cueSamples, 19845, "the authored cue length as a LITERAL (round(0.9 s x 22050 Hz)): the window is shorter than the loop, so AT MOST one blip pair can sound per claim (the loop's phase at claim time decides which part lands inside the window — phase alignment is 3.7's authored pass)");
+  // Constant-IS-the-value drift pins (the SPEAKER_HEIGHT_M idiom): every
+  // cue leg reads these as constants, so a coordinated move needs the
+  // literals here to go red.
+  assert.equal(WAIT_CUE_GAIN, 0.5, "the cue envelope level IS 0.5 (drift pin: a coordinated gain move would otherwise pass the whole suite)");
+  assert.equal(WAIT_CUE_WINDOW_TICKS, 45, "the cue window IS 45 kernel ticks = 0.75 s at 60 Hz (drift pin; shorter than the 0.9 s loop — the at-most-one-pair law above)");
+  assert.deepEqual(rig.buffers, [
+    { sampleCount: 35280, sampleRate: 22050, writtenLengths: [35280] },
+    { sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] },
+  ], "attract render first, then the WAIT_CLAIM_CUE render — the same renderAttractLoop synth, one cue buffer per Manager (mutation: per-Cabinet cue renders land a third buffer here)");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }, { bufferIndex: 1, started: 1 }], "attract source + cue source, both started once at build even suspended (forever-loop law: the GAIN carries the cue, start/stop never does)");
 });
 
-test("HRTF panner with the authored distance model, positioned once at the Cabinet's authored speaker point", () => {
+test("HRTF panners with the authored distance model, each positioned exactly once: the attract panner at the Cabinet's authored speaker point, the 2.6 cue panner at the CLOSED coin-slot pose", () => {
   const { rig } = build("suspended");
   // The authored law as LITERALS (placeholder pending 3.7): drift in any
   // value reds this pin (mutation: bump SPEAKER_HEIGHT_M or swap the
   // distance model and the whole suite stays green without these lines).
   assert.deepEqual(PANNER_SETUP, { panningModel: "HRTF", distanceModel: "inverse", refDistance: 1.5, maxDistance: 40, rolloffFactor: 1 });
   assert.equal(SPEAKER_HEIGHT_M, 1.5);
-  assert.deepEqual(rig.pannerSetups, [PANNER_SETUP]);
+  assert.deepEqual(rig.pannerSetups, [PANNER_SETUP, PANNER_SETUP], "the cue panner rides the SAME authored panner law — one graph, one panner vocabulary (AD-7)");
   const b0 = placementGeometry("B0").center;
-  assert.deepEqual(rig.pannerPositions, [{ x: b0.x, y: SPEAKER_HEIGHT_M, z: b0.z }]);
+  const slot = coinDoorPose("cabinet-B0", false).slot;
+  assert.deepEqual(rig.pannerPositions, [
+    { x: b0.x, y: SPEAKER_HEIGHT_M, z: b0.z },
+    { x: slot.x, y: slot.y, z: slot.z },
+  ], "attract speaker first, then the CLOSED coin-slot pose — the diegetic claim lands where the coin lands (UX-DR25; the fake graph's once-per-node setPosition assert covers both)");
 });
 
-test("the Cabinet with no recipe keeps its full chain but starts no source (silent attract; the debug record says so)", () => {
+test("the Cabinet with no recipe keeps its full chain but starts no ATTRACT source (silent attract; the debug record says so) — the 2.6 cue subgraph rides regardless: the confirmation is Core room fact, not game content (1.x pin narrowed, never deleted)", () => {
   const rig = createFakeGraph("suspended");
   const entryKit = makeEntry("control", 1);
   const occupancy = { value: "attract" as Occupancy };
@@ -308,18 +329,21 @@ test("the Cabinet with no recipe keeps its full chain but starts no source (sile
     player: playerKit.player,
     entry: entryKit.entry,
   });
-  assert.deepEqual(rig.sources, [], "no source is started for a recipe-less Cabinet");
-  assert.deepEqual(rig.buffers, [], "no buffer is rendered from a missing recipe");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }], "the ONLY source is the Core cue source: a missing recipe still starts no ATTRACT source (the 1.x silent-attract law intact — mutation: starting an attract source without a recipe reds the buffer count)");
+  assert.deepEqual(rig.buffers, [{ sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] }], "no attract buffer is rendered from a missing recipe; the single buffer is the shared WAIT_CLAIM_CUE render (2.6: the cue is Core-owned, not game content)");
   assert.equal(rig.labels.lowpasses.length, 1);
-  assert.equal(rig.labels.gains.length, 2, "one chain gain + the one master (2.4); recipe-less does not skip the master");
-  assert.equal(rig.labels.panners.length, 1);
-  const master = rig.labels.gains[1]!;
+  assert.equal(rig.labels.gains.length, 3, "one chain gain + one cue gain (2.6) + the one master (2.4); recipe-less skips neither the master nor the cue");
+  assert.equal(rig.labels.panners.length, 2, "speaker panner + coin-slot cue panner");
+  const master = rig.labels.gains[2]!;
   assert.deepEqual(rig.connects, [
     `${rig.labels.lowpasses[0]}->${rig.labels.gains[0]}`,
     `${rig.labels.gains[0]}->${rig.labels.panners[0]}`,
+    `${rig.labels.sources[0]}->${rig.labels.gains[1]}`,
+    `${rig.labels.gains[1]}->${rig.labels.panners[1]}`,
     `${rig.labels.panners[0]}->${master}`,
+    `${rig.labels.panners[1]}->${master}`,
     `${master}->${rig.labels.destination}`,
-  ], "the room services stay uniform: one chain, only the source leg is absent — and the master still sits before the destination");
+  ], "the room services stay uniform: one chain, only the ATTRACT source leg is absent — the cue subgraph and the master still land, and every panner still reaches the master before the destination");
   manager.tick();
   const chain = manager.state().chains[0]!;
   assert.equal(chain.hasRecipe, false, "the debug record carries the truth (mutation: drop the hasRecipe guard and renderAttractLoop(undefined) throws at boot \u2014 red here)");
@@ -551,7 +575,7 @@ test("occupancy through the manager: seated ducks the gain to zero law-only (no 
   manager.tick();
   assert.equal(gainParam.targets.at(-1), 0);
   assert.equal(freqParam.targets.at(-1), OPEN_PROFILE.lowpassHz, "gate is gain-only: colour stays open");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }], "the looping source is never started/stopped by occupancy");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }, { bufferIndex: 1, started: 1 }], "the looping sources are never started/stopped by occupancy (2.6 widened: attract + cue ride the same forever-loop law)");
 
   occupancy.value = "patron-autoplay";
   manager.tick();
@@ -678,10 +702,16 @@ function buildTwo(initialState: GraphState = "running") {
   return { rig, manager, entryKit, occupancy, playerKit };
 }
 
-/** The two gain params in chain order (params push lowpass-then-gain per
- * chain; the filter keeps placement order). */
+/** The ATTRACT-chain gain params in placement order (params push
+ * lowpass-then-gain per chain; the filter keeps placement order). 2.6
+ * widened the graph: every chain now also owns a cue gain created right
+ * after its chain gain, and the master is the LAST gain param — so the
+ * attract chain gains are the even-positioned entries minus the master.
+ * Call sites read attract levels from here; the cue params are read by
+ * label index in the 2.6 cue legs. */
 function gainParamsOf(rig: ReturnType<typeof createFakeGraph>): FakeParam[] {
-  return rig.params.filter((p) => p.label.endsWith(".gain"));
+  const gains = rig.params.filter((p) => p.label.endsWith(".gain"));
+  return gains.slice(0, gains.length - 1).filter((_, i) => i % 2 === 0);
 }
 
 /** Mirror of the manager's OWN planar-distance form (same operands, same
@@ -719,7 +749,7 @@ test("the seated focus mix at the manager tier: sitting at B0 collapses every OT
   assert.equal(b1Gain!.targets.at(-1), ATTRACT_BASE_GAIN * FOCUS_DUCK, "0.03125: the room collapses around the machine the visitor sits at \u2014 the non-focus chain sits at base x clear-rung x FOCUS_DUCK (mutation: focus never arming, e.g. seatedVolumeId mis-read as undefined: B1 stays at 0.5 \u2014 red here)");
   assert.equal(b1Gain!.targets.at(-1), 0.03125, "the floor product as a literal, so the level itself is pinned: FOCUS_DUCK -> 1 reads 0.5 here (mutation: FOCUS_DUCK -> 1 \u2014 red here)");
   assert.equal(b0Gain!.targets.at(-1), 0, "the seated Cabinet's own attract stays silent: that is 2.1's occupancyGate, byte-preserved. Its focus multiplier reads FULL (1) \u2014 observable at the law tier (mix.test.ts's composition pin), because at this tier the gate zeroes the gain for any focus value");
-  assert.deepEqual(rig.sources.map((s) => s.started), [1, 1], "the collapse is gain-only: both forever-loops started exactly once at build and never restart (mutation: start/stop the source on focus and the count reds)");
+  assert.deepEqual(rig.sources.map((s) => s.started), [1, 1, 1, 1], "the collapse is gain-only: both attract forever-loops AND both 2.6 cue loops started exactly once at build and never restart (mutation: start/stop the source on focus and the count reds)");
   const dbg = manager.state();
   assert.equal(dbg.chains[0]!.occupancy, "visitor-seated", "focus follows the scheduler's settled occupancy record \u2014 exactly this value arms it (the busy pin below proves nothing else does)");
   assert.equal(dbg.chains[1]!.audible, true, "near-silent is not budget-silent: the ducked chain stays awake and in budget");
@@ -804,7 +834,7 @@ test("QA (Story 2.4): the shipped one-chain room cannot arm focus 'other' — th
     "strength 100 -> 0 moves NOTHING observable on the shipped one-chain composition — this is the measurement behind 'the boot-tier hop is infeasible this story' (it reddens precisely when a second chain ships to duck)",
   );
   const actedGains = rig.params.filter((p) => p.label.endsWith(".gain"));
-  assert.equal(actedGains.length, 2, "one chain gain + the one master gain: no hidden second chain exists to actuate");
+  assert.equal(actedGains.length, 3, "one chain gain + one 2.6 cue gain (never actuated without a claim) + the one master gain: no hidden second chain exists to actuate");
   assert.ok(
     actedGains.every((p) => p.targets.every((t) => t === 0 || t === MASTER_GAIN_DEFAULT)),
     "every actuated param is the gate-zero (0) or the master default (1) — the strength never touches a graph write on this census",
@@ -834,7 +864,7 @@ test("QA: seated at the SECOND placement \u2014 seatedVolumeId resolves to the s
   assert.equal(b0Gain!.targets.at(-1), ATTRACT_BASE_GAIN * LADDER_FAR_DUCK * FOCUS_DUCK, "the collapse composes on top of the ladder rung: base x low rung x focus floor");
   assert.equal(b0Gain!.targets.at(-1), 0.0078125, "the composed product as a literal (mutation: FOCUS_DUCK -> 1 reads 0.125; the wrong-cabinet resolution above lands 0.125 here too \u2014 red)");
   assert.equal(b1Gain!.targets.at(-1), 0, "the seated chain's attract stays gate-silent: its FULL multiplier is observable at this tier ONLY through the record's focus leg (the gate zeroes the gain for any focus value \u2014 the multiplier contract itself is pinned in mix.test.ts)");
-  assert.deepEqual(rig.sources.map((s) => s.started), [1, 1], "gain-only at the mirror seat too: both forever-loops stay untouched");
+  assert.deepEqual(rig.sources.map((s) => s.started), [1, 1, 1, 1], "gain-only at the mirror seat too: both attract forever-loops and both 2.6 cue loops stay untouched");
   occupancy.B1 = "attract";
   manager.tick();
   assert.equal(manager.state().chains[0]!.focus, "none", "standing up disarms the layer one tick later: nobody seated, nobody 'self' (mutation: seatedVolumeId armed from the view even with no seat in it \u2014 the layer never lifts \u2014 red here)");
@@ -929,7 +959,7 @@ test("the NEAREST_N rank cut through the manager's own projection: at the spawn 
   assert.ok(b0Gain.targets.every((t) => t === 0), "rank-silent is a constant gain 0 — no rung leaks through (mutation above reads 0.125 here too)");
   const b0Lowpass = rig.params.filter((p) => p.label.endsWith(".frequency"))[0]!;
   assert.ok(b0Lowpass.targets.every((t) => t === OPEN_PROFILE.lowpassHz), "the rank cut never re-colours: the lowpass never moved");
-  assert.deepEqual(rig.sources.map((s) => s.started), [1, 1, 1, 1, 1], "all five forever-loops started exactly once at build: the cut is gain-only, never a start/stop (AD-27)");
+  assert.deepEqual(rig.sources.map((s) => s.started), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], "all five attract forever-loops AND five 2.6 cue loops started exactly once at build: the cut is gain-only, never a start/stop (AD-27; the scale-law census doubles at the cue subgraph, not at the actuation)");
 });
 
 test("no-cull-today on the authored one-Cabinet room: the shipped placeholders leave the lone chain audible at the full base gain, ladder clear (Design Notes 5)", () => {
@@ -955,17 +985,94 @@ test("budget silence at the manager tier is gain-only: turned away past the near
   assert.equal(chain.gain, 0, "silence is the gain multiplier, computed in the law");
   assert.equal(gainParam.targets.at(-1), 0, "and it reaches the param as a setTarget value, never as a stop");
   assert.ok(freqParam.targets.every((t) => t === OPEN_PROFILE.lowpassHz), "the lowpass never moved: budget silence never re-colours a chain");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }], "the looping source is neither started nor stopped by the budget (gain-only law, widened)");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }, { bufferIndex: 1, started: 1 }], "the looping sources (attract + 2.6 cue) are neither started nor stopped by the budget (gain-only law, widened)");
 });
 
-test("two Placements, one graph, still exactly one looping chain each: no new node kind anywhere (AD-7's one-graph law widened to the Story 2.2 room)", () => {
+test("two Placements, one graph, still exactly one looping chain each: no new node kind anywhere (AD-7's one-graph law widened to the Story 2.2 room, and the 2.6 cue subgraph rides per-Cabinet on the SAME kinds)", () => {
   const { rig } = buildTwo("suspended");
   const placements = 2;
-  assert.equal(rig.labels.sources.length, placements);
-  assert.equal(rig.labels.lowpasses.length, placements);
-  assert.equal(rig.labels.gains.length, placements + 1, "per-chain gains PLUS exactly ONE master gain (Story 2.4) — the master is graph-wide, never per-chain");
-  assert.equal(rig.labels.panners.length, placements);
-  assert.equal(rig.connects.length, 4 * placements + 1, "every leg is source->lowpass->gain->panner->master, twice, plus the one master->destination leg: the ladder, the focus layer, the budget, and the master add NO per-chain node (mutation: a per-chain duck node lands here as a 5th kind)");
+  assert.equal(rig.labels.sources.length, 2 * placements, "attract source + cue source per Cabinet (2.6) — and the cue BUFFER stays one per Manager (the buffers pin above)");
+  assert.equal(rig.labels.lowpasses.length, placements, "still exactly one lowpass per Cabinet: the cue adds no filter kind");
+  assert.equal(rig.labels.gains.length, 2 * placements + 1, "chain gain + cue gain per Cabinet PLUS exactly ONE master gain (Story 2.4) — the master is graph-wide, never per-chain");
+  assert.equal(rig.labels.panners.length, 2 * placements, "speaker panner + coin-slot cue panner per Cabinet");
+  assert.equal(rig.buffers.length, placements + 1, "THREE renders for two Cabinets, not four: one attract render each PLUS the ONE shared cue render — B1's cue source re-reads the same cue buffer (no per-Cabinet cue re-render; the sharing law, widened)");
+  assert.equal(rig.connects.length, 7 * placements + 1, "per Cabinet: attract legs (source->lowpass, lowpass->gain, gain->panner) + cue legs (source->cue-gain, cue-gain->slot-panner) + two master legs, plus the one master->destination leg: the ladder, the focus layer, the budget, the cue, and the master add NO fifth node kind (mutation: a per-chain duck node or a cue master bypass lands here)");
+});
+
+// --- Story 2.6 (DW-67): the wait-claim cue, real kernel -> fake graph ------
+// The spec's named integration tier: the REAL PatronScheduler (its own
+// queue + cue law, driven straight through claimWait/drainWaitCues) feeds
+// the manager through the same scheduler seam main.ts wires; the fake
+// graph records the actuations. Hermetic: no wall clock, no browser.
+
+function cueRig(initialState: GraphState) {
+  const rig = createFakeGraph(initialState);
+  const entryKit = makeEntry("control", 1);
+  const player = createPlayerController(collisionVolumes, ENTRY_SPAWN);
+  const sched = createPatronScheduler({
+    seat: { takeOver: () => false, seatedAt: () => false },
+    player,
+    presenter: createFigurePresenter(),
+  });
+  sched.track({
+    volumeId: "cabinet-B0",
+    gameId: "moon-patrol",
+    instance: { autoplay() {}, attract() {} },
+    seed: 7,
+    impulses: {},
+  });
+  const manager = createAudioManager({
+    graph: rig.graph,
+    registry,
+    scheduler: sched,
+    player: { state: player.state },
+    entry: entryKit.entry,
+    placements: twoPlacements, // B0 tracked, B1 untracked: "moves ONLY that cabinet" needs a second chain
+  });
+  const gains = rig.params.filter((p) => p.label.endsWith(".gain"));
+  return { rig, manager, sched, chainB0: gains[0]!, cueB0: gains[1]!, chainB1: gains[2]!, cueB1: gains[3]! };
+}
+
+test("2.6 integration (real scheduler + fake graph): a join claim moves ONLY that Cabinet's cue gain — join raises, reaffirm re-raises — and the envelope decays to 0 after exactly WAIT_CUE_WINDOW_TICKS; the attract chain and the other Cabinet's cue gain never move (AC1: diegetic coin-slot confirmation on the ONE graph, never a UI beep)", () => {
+  const r = cueRig("running");
+  assert.deepEqual(r.cueB0.targets, [0], "the cue gain boots silent (the cue subgraph exists at rest; gain carries the cue)");
+  for (let t = 1; t <= ATTRACT_DWELL_TICKS; t++) r.sched.dispatch([], t);
+  assert.equal(r.sched.playingFor("cabinet-B0"), true, "the real scheduler put a Patron on the machine (the claim's kernel context)");
+
+  r.sched.claimWait("cabinet-B0");
+  const joinCues = r.sched.drainWaitCues();
+  assert.deepEqual(joinCues, [{ volumeId: "cabinet-B0", kind: "join" }], "the join rides the plain-data record to the audio slot (AD-6, main.ts glue tier)");
+  for (const cue of joinCues) r.manager.waitCue(cue.volumeId);
+  assert.deepEqual(r.cueB0.targets, [0, WAIT_CUE_GAIN], "the claim lands on ITS Cabinet's cue gain — the coin slot, not a UI node (this graph owns no UI surface at all)");
+  assert.deepEqual(r.cueB1.targets, [0], "the other Cabinet's cue gain never moves (per-Cabinet confirmation; mutation: broadcast waitCue to every chain reds here)");
+  assert.deepEqual(r.chainB0.targets, [0], "the attract chain's gain is untouched by the cue — one envelope never writes the other's param");
+
+  r.sched.claimWait("cabinet-B0"); // sticky re-affirm (queue law pinned scheduler-side)
+  const reaffirmCues = r.sched.drainWaitCues();
+  assert.deepEqual(reaffirmCues, [{ volumeId: "cabinet-B0", kind: "reaffirm" }], "the repeat press re-affirms kernel-side and re-fires the confirmation");
+  for (const cue of reaffirmCues) r.manager.waitCue(cue.volumeId);
+  assert.deepEqual(r.cueB0.targets, [0, WAIT_CUE_GAIN, WAIT_CUE_GAIN], "join and reaffirm render the ONE identical cue — kind rides the record for 3.9, the sound never forks (Design Notes 5)");
+
+  for (let i = 0; i < WAIT_CUE_WINDOW_TICKS - 1; i++) r.manager.tick();
+  assert.equal(r.cueB0.targets.at(-1), WAIT_CUE_GAIN, "the envelope holds its window on the kernel tick");
+  r.manager.tick();
+  assert.deepEqual(r.cueB0.targets, [0, WAIT_CUE_GAIN, WAIT_CUE_GAIN, 0], "and decays to 0 after exactly the authored window — raise, re-raise, settle, nothing in between (gain-only forever-loop law; mutation: WAIT_CUE_WINDOW_TICKS -> huge leaves the slot stuck loud, red here)");
+  assert.deepEqual(r.cueB1.targets, [0], "and the other Cabinet stayed silent through the whole window");
+  // The documented no-op leg: a volume with no chain on this graph has no
+  // coin slot to sound — the guard returns before touching any param.
+  r.manager.waitCue("cabinet-BZ");
+  assert.deepEqual(r.cueB0.targets.at(-1), 0, "waitCue on an unchained volume is the documented no-op: no chain, no actuation (mutation: dropping the chain==null guard throws here, red)");
+});
+
+test("2.6 cue while the graph is suspended (autoplay-blocked boot): nothing is audible — no listener move, no attract-chain actuation beyond the build settle — yet the envelope still TICK-decays to a quiet settle (I/O matrix suspended row; AD-3: the counter rides the kernel tick, never the audio clock)", () => {
+  const r = cueRig("suspended");
+  r.sched.claimWait("cabinet-B0");
+  for (const cue of r.sched.drainWaitCues()) r.manager.waitCue(cue.volumeId);
+  assert.deepEqual(r.cueB0.targets, [0, WAIT_CUE_GAIN], "the raise is an unconditional actuation (setMasterGain's boot-actuation precedent): the value lands on the node, the frozen context never sounds it");
+  for (let i = 0; i < WAIT_CUE_WINDOW_TICKS; i++) r.manager.tick();
+  assert.deepEqual(r.cueB0.targets, [0, WAIT_CUE_GAIN, 0], "the envelope still tick-decays on a silent graph — by resume time the slot is settled quiet, so a late resume never double-blips");
+  assert.deepEqual(r.chainB0.targets, [0], "the mix law actuated nothing on the suspended ticks (2.1's autoplay posture byte-unchanged)");
+  assert.equal(r.rig.listenerMoves.length, 0, "nothing audible: no listener move either");
 });
 
 test("determinism twin over the two-chain walk: identical rigs with a scripted pose walk and a mid-walk seat record identical param sequences and identical debug records", () => {

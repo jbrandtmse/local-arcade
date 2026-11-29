@@ -2,14 +2,28 @@
 title: 'Story 2.6: A busy machine shows it is busy — and so does waiting'
 type: 'feature'
 created: '2026-11-28'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '1b9791c14b939514de45addb2c6b791567b4e4bc'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - '_bmad-output/planning-artifacts/architecture/architecture-local-arcade-2026-11-19/ARCHITECTURE-SPINE.md'
   - '_bmad-output/implementation-artifacts/epic-2-context.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      The forever-loop cue confirms at an arbitrary loop phase: the 0.75 s gain window over the
+      0.9 s one-pair buffer can clip or delay the blip pair by up to ~0.7 s for claims landing
+      past the pair.
+    evidence: |-
+      manager.ts starts the cue source once at build (AD-27 forever-loop law), so the gain opens
+      at whatever buffer phase the loop has reached. At most one pair can sound per claim
+      (window shorter than loop — now the comment/test law as stated), but its completeness and
+      lateness follow loop phase. Settles with Story 3.7's authored audio pass, where the numbers
+      are already marked provisional.
+    location: >- # core/audio/manager.ts — WAIT_CLAIM_CUE / WAIT_CUE_WINDOW_TICKS
+      core/audio/manager.ts
+    severity: medium
 ---
 
 <intent-contract>
@@ -77,6 +91,24 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-11-29 — Review pass
+- verdicts: 14 findings — high 0, medium 5, low 6, false 3, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Room-exit queue void named by the new scheduler comments does not exist — verified: every queue write lives in scheduler.ts (handover :263, fault :295, dwell release :306, promotion :322, stand :332); no code path voids on walking out. Fix applied in-code: both comments (WAIT_LEAVE_DWELL_TICKS doc, claimWait doc) now state the real release set (handover, 1.7 fault void, stand law, out-of-reach dwell; walk-out releases through the dwell). The I/O matrix row's "room-exit" half stays as written — correcting it is an edit to this build's spec (rejected on that ground); residual risk recorded under Auto Run Result.
+  - `[medium]` `[defer]` Forever-loop cue confirms at arbitrary loop phase — window/loop arithmetic allows a clipped or ~0.7 s-late pair. Same root as the edge-layer finding; fix is the authored cue pass (3.7), numbers already provisional. Action taken in-pass: the manager.ts comment and the 19845-literal test text now state the achieved law honestly (at most ONE pair per claim; phase decides completeness).
+  - `[false]` `[reject]` Cue subgraph bypasses the proximity-ladder/occlusion/budget/focus mix layers — verified unreachable as a harm: a claim exists only for a Visitor who pressed E inside TARGET_REACH, the dwell release needs 30 s of continuous absence, and the 0.75 s envelope never outlives that proximity; confirmation at full coin-slot gain to the claimant is the diegetic law (UX-DR25), and the mix layers own attract ambience.
+  - `[low]` `[patch]` WAIT_CUE_GAIN / WAIT_CUE_WINDOW_TICKS lack constant-IS-the-value literal pins — added (0.5, 45) beside the 19845 sample literal in the shared-buffer test.
+  - `[low]` `[patch]` seat.ts module header line 20 is a run-on splice of the 1.6 drainer sentence — re-wrapped.
+  - `[low]` `[patch]` waitCue's documented no-op (volume with no chain) has no leg — added an unchained-volume assertion to the 2.6 integration test; guard-drop mutation demonstrated red (see Verification 2026-11-29 block).
+  - `[low]` `[reject]` main.ts and manager.ts each build a whole scheduler.state() view per tick — not met in everyday use (one busy cabinet at M0; cost unmeasured) and the fix adds a shared-view mechanism, more than a direct correction.
+  - `[low]` `[patch]` scene.test.ts anchors boot screen texts with `split(" ")[0]` while scene-qa.test.ts uses `split(/\s+/)` — aligned to `/\s+/`.
+  - `[false]` `[reject]` (edge layer) Re-affirm past the pair's buffer position clips/delays the blip — same finding as the deferred cue-phase entry above; same route.
+  - `[medium]` `[patch]` Dwell-release counter-reset leg is unfalsifiable: the release-leg's presence-re-arm assert is green even without the reset (join-branch zero masks it) — added the UNBROKEN-absence leg (near-threshold absence, one present dispatch at the would-be release tick, a full second span); removing the else-reset reddens it (demonstrated, reverted, line written).
+  - `[medium]` `[patch]` Same root as the row above: the vacuous-green reading of the re-arm assert — closed by the same leg and its demonstrated mutation.
+  - `[low]` `[patch]` Rule 19: cue integration, boot no-NEXT, composite gate, and pose byte-identical pins carried no executed mutation lines — six mutations applied/observed red/reverted byte-identical 2026-11-29 (broadcast cue, guard drop, ungated boot compose, open composite gate, claim-branch pose nudge, reset-leg removal); lines written under ## Verification.
+  - `[false]` `[reject]` I/O matrix "faulted-released" contradicts the 1.7 faulted-E law — "faulted-released" reads as the post-release state (fault cleared → occupancy attract → sit branch opens; seat.ts:222 gates *faulted* presses to the coin door before the busy branch, exactly as the byte-preserved 1.7 law requires); row 10's Faulted-face no-NEXT pins are separate and green.
+  - (note) intent-alignment layer: descriptive audit, 0 findings — its named divergences are the spec's declared DW-44 glue-tier pins (announce/drain at source-text), the declared 3.7 cue-content deferral, and Design Notes in-stage decisions (identical join/reaffirm cue; provisional dwell number; reaffirm does not re-arm the dwell clock).
+
 ## Design Notes
 
 Governing decisions: AD-3 (fixed 60Hz tick — dwell and cue envelope are tick-derived), AD-6 (plain-data kernel events), AD-7 (one Manager owns the cue graph), AD-23 (phase order: interact routes after scheduler decisions; cues drained in the audio system slot), AD-24/AD-25 (diegetic integrity; fixture→event→Manager confirmation idiom), AD-27 (cue chain rides the per-cabinet awake chain laws, silent-graph law), AD-28 (floor governs when-painted geometry).
@@ -103,7 +135,41 @@ Declined: none — both ledger entries (DW-67, DW-68) addressed above.
 
 **Hermeticity:** new legs run the real scheduler with the fake `AudioGraph`; either-order run clean (no module state). **Mutation candidates:** claimWait reverts to toggle → sticky leg red; announce gate removed → gate-false leg shows NEXT; dwell release removed → release leg's queue stays non-empty; chair promotion removed → occupancy stranded `attract`, stand-dwell leg red; arbitration order swap → presence-beats-queue legs red.
 
+**Mutations executed 2026-11-28 (each applied, observed red, reverted byte-identical; targeted suite re-green after each):**
+- mutation: claimWait's reaffirm branch replaced by a queue drop (toggle) → scheduler.test.ts STICKY leg red (queue 0 on the third press, no reaffirm cue); revert green.
+- mutation: drawScreen's `zones.next !== ""` gate forced open → cabinets.test.ts gate-false leg red (an empty-string row lands in the texts list); revert green.
+- mutation: the out-of-reach dwell-release block removed → scheduler-breaks.test.ts "2.6 dwell release" leg red (queue stays non-empty past the dwell); revert green.
+- mutation: the chair-promotion guard forced false → scheduler.test.ts DW-67 sit/promotion leg red (occupancy stranded `attract`, stand-dwell never re-arms); revert green.
+- mutation: break arbitration drops `&& present(st)` (queue head beats presence) → scheduler-breaks.test.ts BOTH presence-gated legs red (absent re-offer consumed by a handover; the 1.7 faulted-void leg flips to a seated takeover); revert green.
+
+**Mutations executed 2026-11-29 (review pass; each applied, observed red, reverted byte-identical; targeted suite re-green after each):**
+- mutation: `waitCue()` broadcasts the envelope to every chain (per-Cabinet isolation removed) → manager.test.ts 2.6 integration leg red (the other Cabinet's cue gain actuates on window expiry); revert green.
+- mutation: `waitCue()`'s `chain == null` guard removed → manager.test.ts integration leg red (TypeError on the unchained-volume no-op assertion); revert green.
+- mutation: scene.ts boot paint restores the raw authored zones (`next: ""` compose removed) → scene.test.ts 2.0 shell-build pin red (the boot canvas letters a NEXT row again); revert green.
+- mutation: compositeScreen's `zones.next !== ""` gate forced open → cabinets.test.ts gate-false composite leg red (a NEXT row lands on the gated composite face); revert green.
+- mutation: the mid-play claim branch nudges the pose (a +0.1x teleport before `claimWait` in seat.ts) → scheduler.test.ts pose byte-identical assert red ("the wait press leaves the visitor standing"); revert green.
+- mutation: the dwell-release counter-reset else-leg removed (presence never re-arms) → scheduler-breaks.test.ts UNBROKEN-absence leg red (the carried count releases on the first absent dispatch after stepping back out); revert green.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Summary: Story 2.6 implemented end to end — the E busy branch is occupancy-aware (sit whenever no Patron plays, chair-promotion law acknowledges the seat), the toggle is retired for a sticky `claimWait` whose join/re-affirm queue plain-data cues the ONE Audio Manager renders at the coin slot (AD-6/AD-7/AD-25/AD-27), a held claim releases only on handover, the 1.7 fault void, the stand law, or 1800-tick out-of-reach dwell, and the NEXT row is content-gated (`next: ""` compose, empty-zone law, both paint paths, announce flips as paint steps; AD-28 geometry untouched). Test laws narrowed per the Code Map, never deleted; 11 executed mutations cover every named law.
+
+Files changed:
+- `core/patrons/scheduler.ts` — `claimWait` (sticky) + `playingFor` + `drainWaitCues` + `WAIT_LEAVE_DWELL_TICKS` + `absentTicks` dwell release + chair-promotion law; `state()` view shape frozen
+- `core/seat.ts` — `BusyGate` extended (`playingFor`/`claimWait`); busy branch sits when not mid-play, claims stickily when mid-play
+- `core/main.ts` — busyGate wiring; audio slot drains cues before the mix tick; per-frame announce map from `scheduler.state()`; `next: ""` compose on both paint paths; repaint widens on announce flips
+- `core/audio/manager.ts` — `WAIT_CLAIM_CUE` recipe + per-Cabinet cue subgraph (shared rendered buffer, forever-loop, coin-slot panner) + tick-decaying envelope above the silent gate + `waitCue()`
+- `core/room/cabinets.ts` — `coinDoorPoseFor` geometry-only export (byte-preserved pose math)
+- `core/room/surfaces.ts` — NEXT glyph gated on `zones.next !== ""` in `drawScreen` and `compositeScreen`; reserved geometry untouched
+- `core/room/scene.ts` — boot face composes `next: ""`
+- Tests reworked per the Code Map: `scheduler.test.ts`, `scheduler-breaks.test.ts` (dwell release + UNBROKEN-absence legs), `manager.test.ts` (census growth + cue integration + no-chain no-op + drift pins), `cabinets.test.ts` (gate-false legs both paths), `main-glue.test.ts` (moved pins + 2.6 glue pin), `seat.test.ts`/`seat-controls.test.ts`/`containment.test.ts`/`visit-arc.test.ts` (rig literals), `scene.test.ts`/`scene-qa.test.ts` (boot no-NEXT pins)
+- This spec: baseline, mutation lines, triage log, deferred item
+
+Review findings breakdown: 14 findings (5 medium, 6 low, 3 false). Patched in-pass (entries): the room-exit comment over-claim (medium — comments now state the real release set), the unfalsifiable dwell-reset half + its vacuous-green (medium — new UNBROKEN-absence leg, mutation demonstrated), the four missing mutation lines (low — six mutations executed), cue-constant drift pins, seat-header re-wrap, no-chain waitCue leg, scene.test tokenization alignment. Deferred to ledger via this frontmatter (1 entry, medium): cue phase-alignment quality, settling with Story 3.7's authored cue. Rejected with reason: cue-bypasses-mix-laws ×2 (unreachable — presence law bounds the claimant; diegetic confirmation law), scheduler double state()-view cost (unmeasured, one cabinet today, fix adds a mechanism), "faulted-released" matrix contradiction (reads as post-release; 1.7 law byte-preserved), and the matrix row's room-exit wording (its fix edits this build's spec). Follow-up review recommendation: TRUE — patched counts: 2 medium, 4 low. Named risk to re-check: no test pins walk-out behaviour (claim survives a room exit within the dwell and releases past it — that law rests on the corrected comments plus the UNBROKEN-absence seam leg); a follow-up pass may want a real-rig walk-out leg.
+
+Verification performed: `npm run typecheck` clean; `npm test` 544/544 (before and after the mutation cycle); `node ci/depcheck.mjs`, `node ci/lint-bans.mjs` silent; `node tools/gen-registry.mjs && git diff --exit-code -- generated/` no drift; `npm run build` succeeded (pre-existing chunk-size warning). Eleven mutations applied/observed-red/reverted byte-identical, all recorded under `## Verification`. Matrix Test Audit: every I/O row covered by an executed leg in the green suite.
+
+Residual risks: the I/O matrix's "Fault / room-exit" row names a room-exit void that does not exist in the codebase (never did) — implemented release set is handover/fault-void/stand/dwell, matching the Approach's release enumeration; the row wording awaits a lead amendment. Cue confirmation can arrive late or half-clipped at the placeholder numbers (deferred, 3.7). `WAIT_LEAVE_DWELL_TICKS = 1800` remains provisional pending playtesting.
+
+Status: done
 Blocking condition: none

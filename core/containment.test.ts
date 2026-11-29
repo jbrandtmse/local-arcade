@@ -532,7 +532,8 @@ test("healthy regression on the guarded boot wiring: attach + seat + scheduler o
     cabinets,
     busy: {
       busyFor: (volumeId) => scheduler.busyFor(volumeId),
-      toggleWait: (volumeId) => scheduler.toggleWait(volumeId),
+      playingFor: (volumeId) => scheduler.playingFor(volumeId),
+      claimWait: (volumeId) => scheduler.claimWait(volumeId),
     },
     faultedFor: (gameId) => attached.containment.faultedFor(gameId),
   });

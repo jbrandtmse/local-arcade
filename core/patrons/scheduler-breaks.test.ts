@@ -28,6 +28,7 @@ import { gameRegistry } from "../../generated/game-registry.ts";
 import { createFigurePresenter, type FigurePresenter } from "./presenter.ts";
 import {
   ATTRACT_DWELL_TICKS,
+  WAIT_LEAVE_DWELL_TICKS,
   createPatronScheduler,
   derivedSeed,
   type PatronScheduler,
@@ -85,8 +86,9 @@ test("roundBreak handover: a PRESENT waiting Visitor takes over at a level-clear
   assert.equal(r.b0().occupancy, "patron-autoplay", "the Patron owns the machine before the break");
   assert.equal(r.b0().runCount, 1);
 
-  r.sched.toggleWait("cabinet-B0");
+  r.sched.claimWait("cabinet-B0");
   assert.equal(r.b0().queue.length, 1, "the Visitor's claim is in the queue");
+  assert.deepEqual(r.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "join" }], "the join queued its plain-data cue (2.6)");
 
   const g = placementGeometry("B0");
   r.player.teleport({ x: g.front.x + g.facing.x * 0.5, z: g.front.z + g.facing.z * 0.5, yaw: 0, pitch: 0 });
@@ -109,7 +111,7 @@ test("roundBreak re-offer: with the claimant absent the machine restarts autopla
   const seed0 = r.b0().lastSeed;
   assert.equal(seed0, derivedSeed(ENTRY.seed!, 0));
 
-  r.sched.toggleWait("cabinet-B0");
+  r.sched.claimWait("cabinet-B0");
   assert.ok(distToFront(r.player) > TARGET_REACH, "the claimant is outside the presence radius");
 
   r.sched.dispatch([breakRec(ATTRACT_DWELL_TICKS + 1, "roundBreak")], ATTRACT_DWELL_TICKS + 1);
@@ -118,8 +120,78 @@ test("roundBreak re-offer: with the claimant absent the machine restarts autopla
   assert.equal(r.b0().runCount, 2, "the same-break restart ran");
   assert.equal(r.b0().lastSeed, derivedSeed(ENTRY.seed!, 1), "run N+1 takes the next derived seed");
   assert.notEqual(r.b0().lastSeed, seed0, "and it differs from run N");
-  assert.equal(r.b0().queue.length, 1, "the absent claim persists (until un-waited or honored)");
+  assert.equal(r.b0().queue.length, 1, "the absent claim persists (sticky until the out-of-reach dwell releases it, or it is honoured)");
   assert.equal(r.sched.figureActive("cabinet-B0"), true, "the Patron (run 2) stands again");
+});
+
+// --- Story 2.6 (DW-67): the out-of-reach dwell release ------------------------
+
+test("2.6 dwell release: a claim held with the claimant out of reach survives every dispatch up to WAIT_LEAVE_DWELL_TICKS and releases on the dwell-fulfilling one (queue cleared, counter reset, no autoplay run spent), and a re-press re-joins with a FRESH join cue (not a reaffirm)", () => {
+  const r = arbRig(); // the player stays at ENTRY_SPAWN (absent)
+  r.sched.dispatch([], ATTRACT_DWELL_TICKS); // run 1 launched; occupancy patron-autoplay
+  r.sched.claimWait("cabinet-B0");
+  assert.equal(r.b0().queue.length, 1, "the claim is held");
+  assert.deepEqual(r.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "join" }], "the join queued its cue");
+
+  // Absent dispatches up to the dwell minus one: the counter builds, the
+  // claim stands. (dispatch() calls, not wall clock — AD-3: the dwell is
+  // counted in kernel ticks seen by the dispatch law.)
+  for (let t = ATTRACT_DWELL_TICKS + 1; t < ATTRACT_DWELL_TICKS + WAIT_LEAVE_DWELL_TICKS; t++) {
+    r.sched.dispatch([], t);
+  }
+  assert.equal(r.b0().queue.length, 1, "one dispatch short of the authored dwell: the claim still stands (mutation: off-by-one release reddens here)");
+
+  r.sched.dispatch([], ATTRACT_DWELL_TICKS + WAIT_LEAVE_DWELL_TICKS);
+  assert.deepEqual(r.b0().queue, [], "the out-of-reach dwell released the claim — the NEXT announce gate drops with the queue");
+  assert.equal(r.b0().runCount, 1, "release is queue-only: no autoplay run was consumed by the release");
+  assert.equal(r.b0().occupancy, "patron-autoplay", "the Patron still holds the machine — release is not a handover");
+
+  // Re-press after release: a FRESH join (the queue was empty, so the
+  // press is a join — the kind law follows the queue, not history).
+  r.sched.claimWait("cabinet-B0");
+  assert.equal(r.b0().queue.length, 1, "a re-press re-joins after the release");
+  assert.deepEqual(r.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "join" }], "the re-join is a fresh join cue (mutation: sticky-reaffirm ignoring the empty queue reddens here)");
+
+  // And presence re-arms the counter: a present dispatch resets it, so a
+  // claimant who walks back before the dwell keeps the claim (the
+  // real-rig walk-back leg in scheduler.test.ts carries that path; here
+  // the counter reset is pinned at the seam).
+  const g = placementGeometry("B0");
+  r.player.teleport({ x: g.front.x + g.facing.x * 0.5, z: g.front.z + g.facing.z * 0.5, yaw: 0, pitch: 0 });
+  r.sched.dispatch([], ATTRACT_DWELL_TICKS + WAIT_LEAVE_DWELL_TICKS + 1);
+  assert.equal(r.b0().queue.length, 1, "the claim survives again after the counter reset");
+});
+
+test("2.6 dwell release counts UNBROKEN absence: one present dispatch resets the counter, so absence accumulated across presence gaps never releases a held claim, and a later unbroken span does (the matrix row's 'presence false every dispatch since' half)", () => {
+  const r = arbRig(); // the player starts at ENTRY_SPAWN (absent)
+  const home = { x: r.player.state.x, z: r.player.state.z, yaw: r.player.state.yaw, pitch: r.player.state.pitch };
+  r.sched.dispatch([], ATTRACT_DWELL_TICKS); // run 1 launched; occupancy patron-autoplay
+  r.sched.claimWait("cabinet-B0");
+  assert.equal(r.b0().queue.length, 1, "the claim is held");
+
+  // Build absence to one dispatch short of the dwell (records stay [] —
+  // no break arbitration, only the occupancy tick law runs).
+  for (let t = ATTRACT_DWELL_TICKS + 1; t < ATTRACT_DWELL_TICKS + WAIT_LEAVE_DWELL_TICKS; t++) {
+    r.sched.dispatch([], t);
+  }
+  assert.equal(r.b0().queue.length, 1, "one dispatch short of the dwell: still held");
+
+  // Step IN exactly at the would-be release tick: the present dispatch
+  // resets the counter instead of releasing.
+  const g = placementGeometry("B0");
+  r.player.teleport({ x: g.front.x + g.facing.x * 0.5, z: g.front.z + g.facing.z * 0.5, yaw: 0, pitch: 0 });
+  r.sched.dispatch([], ATTRACT_DWELL_TICKS + WAIT_LEAVE_DWELL_TICKS);
+  assert.equal(r.b0().queue.length, 1, "the present dispatch broke the streak — release requires UNBROKEN absence (mutation: delete the reset else-leg and the carried count releases on the next absent dispatch, red below)");
+
+  // Step back OUT: a fresh unbroken span releases only after a full dwell.
+  r.player.teleport(home);
+  assert.ok(distToFront(r.player) > TARGET_REACH, "back outside the presence radius");
+  for (let t = ATTRACT_DWELL_TICKS + WAIT_LEAVE_DWELL_TICKS + 1; t < ATTRACT_DWELL_TICKS + 2 * WAIT_LEAVE_DWELL_TICKS; t++) {
+    r.sched.dispatch([], t);
+  }
+  assert.equal(r.b0().queue.length, 1, "the second span one dispatch short: absence across the presence gap did not count");
+  r.sched.dispatch([], ATTRACT_DWELL_TICKS + 2 * WAIT_LEAVE_DWELL_TICKS);
+  assert.deepEqual(r.b0().queue, [], "the second UNBROKEN span released the claim");
 });
 
 // --- Story 1.7 (AC5): the launch gate while faulted, at the seam -------------------------
@@ -140,7 +212,7 @@ test("1.7 the launch gate while faulted: a faulted Cabinet never fires the dwell
   const r2 = arbRig((gameId) => broken && gameId === "moon-patrol");
   r2.sched.dispatch([], ATTRACT_DWELL_TICKS);
   assert.equal(r2.b0().occupancy, "patron-autoplay", "healthy launch first: the Patron holds the machine");
-  r2.sched.toggleWait("cabinet-B0"); // claim; the player stays at ENTRY_SPAWN (absent at the break)
+  r2.sched.claimWait("cabinet-B0"); // claim; the player stays at ENTRY_SPAWN (absent at the break)
   broken = true;
   r2.sched.dispatch([breakRec(ATTRACT_DWELL_TICKS + 1, "roundBreak")], ATTRACT_DWELL_TICKS + 1);
   assert.deepEqual(r2.taken, [], "no handover (the claimant is absent) — and no relaunch either");

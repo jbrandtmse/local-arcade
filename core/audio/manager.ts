@@ -27,8 +27,8 @@ import { EYE_HEIGHT, type PlayerController } from "../player.ts";
 import type { EntrySequence } from "../entry.ts";
 import type { Occupancy, PatronScheduler } from "../patrons/scheduler.ts";
 import { collisionVolumes, type CollisionVolume } from "../room/collision-volumes.ts";
-import { cabinetPlacements, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
-import type { GameRegistryEntry } from "../contract/wrapper.ts";
+import { cabinetPlacements, coinDoorPoseFor, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
+import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
 import { occlusionIds, type RayPoint } from "./occlusion.ts";
 import { computeBudget } from "./budget.ts";
 import {
@@ -114,6 +114,43 @@ export const PANNER_SETUP: PannerSetup = {
 /** setTargetAtTime time-constant, seconds (placeholder): param moves are
  * smoothed so occupancy re-arms and occlusion flips never step-click. */
 export const SMOOTHING_S = 0.15;
+
+// --- Story 2.6 (DW-67): the wait-claim confirmation, diegetic only --------
+// The E-press claim is confirmed by this cue AT THE COIN SLOT (UX-DR25:
+// never a UI beep, floating text, or pose). It is authored RECIPE data —
+// the same plain-data footing as every attract loop — rendered through
+// the SAME renderAttractLoop synth, and it rides the SAME forever-loop
+// law as every attract chain (AD-27): one looping source per Cabinet,
+// always started at build, GAIN carrying the whole cue (AD-6/AD-25
+// fixture→event→Manager confirmation idiom, AD-7 one graph).
+
+/** The authored era coin-slot cue: two short square blips — the cabinet
+ * accepting a wait claim. Numbers are placeholders pending 3.7's
+ * authored audio pass; the SHAPE (recipe-rendered, one shared buffer) is
+ * the law. Window shorter than the loop (0.75 s < 0.9 s) means at most
+ * ONE blip pair can sound per claim; which part of the pair lands inside
+ * the window follows the loop's phase at claim time — phase alignment is
+ * part of 3.7's authored pass, together with the final numbers. */
+export const WAIT_CLAIM_CUE: AttractSound = {
+  sampleRate: 22050,
+  loopSeconds: 0.9,
+  wave: "square",
+  gain: 1,
+  notes: [
+    { start: 0.03, end: 0.1, freq: 1560, amp: 0.9 },
+    { start: 0.16, end: 0.23, freq: 1180, amp: 0.8 },
+  ],
+};
+
+/** The cue envelope's gain-node level (join and reaffirm render ONE
+ * identical cue — kind rides the kernel record for 3.9 consumers). */
+export const WAIT_CUE_GAIN = 0.5;
+
+/** Cue envelope window, kernel ticks (AD-3: tick-derived, never wall
+ * clock): 45 ticks = 0.75 s at 60 Hz. The envelope DECAYS on the tick
+ * even while the graph is suspended (the silent-graph law's twin:
+ * nothing is audible, the param still settles to 0). */
+export const WAIT_CUE_WINDOW_TICKS = 45;
 
 // --- The browser adapter: the ONLY repo code touching node factories ------
 // Raw structural shape (no host interface named); a real AudioContext
@@ -316,6 +353,14 @@ interface Chain {
   speaker: RayPoint;
   gainNode: AudioGainHandle;
   lowpassNode: AudioLowpassHandle;
+  /** Story 2.6 (DW-67): the cue subgraph's gain node — 0 at rest; the
+   * waitCue() envelope raises it, the tick law returns it to 0 at window
+   * expiry. The cue's panner/source are build-fixed (forever-loop law:
+   * gain, not start/stop, carries the state change), so only the gain
+   * needs to ride the chain record. */
+  cueGainNode: AudioGainHandle;
+  /** Kernel ticks left in this claim's cue envelope (0 = quiet). */
+  cueTicksLeft: number;
   dwell: DwellState;
   /** The proximity-ladder hysteresis memory (Story 2.2): the same
    * advanceDwell machine keyed on "clear"/"low". */
@@ -375,6 +420,13 @@ export const MASTER_GAIN_MAX = 1;
 export interface AudioManager {
   /** The loop system body (registered after patrons/seat, AD-15). */
   tick(): void;
+  /** Story 2.6 (DW-67): a wait-claim cue arrived (main.ts drains the
+   * scheduler's plain-data queue in the audio system slot). Arms this
+   * Cabinet's cue envelope: the gain jumps to WAIT_CUE_GAIN now and the
+   * tick law returns it to 0 after WAIT_CUE_WINDOW_TICKS — the counter
+   * decays on the kernel tick regardless of graph state (an envelope
+   * still tick-decays while the graph is silent). */
+  waitCue(volumeId: string): void;
   /** One resume attempt per wired gesture while suspended. */
   requestResume(): void;
   /** Story 2.4: set the ONE master gain (the settings master-volume row's
@@ -392,6 +444,10 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
   const volumes = opts.volumes ?? collisionVolumes;
   const chains: Chain[] = [];
   const chainPanners: AudioPannerHandle[] = [];
+  /** Story 2.6: the ONE rendered cue buffer for this Manager — every
+   * Cabinet's cue source reads the same buffer (no per-cabinet re-render;
+   * the fake rig pins the buffer count). */
+  let cueBuffer: AudioBufferHandle | null = null;
 
   for (const placement of placements) {
     const game = placement.gameId === undefined ? undefined : opts.registry.find((e) => e.id === placement.gameId);
@@ -429,8 +485,33 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     // fake-graph settle pin).
     chainPanners.push(panner);
 
+    // Story 2.6 (DW-67): the wait-claim cue subgraph — the SAME forever-
+    // loop law on the SAME graph (AD-7/AD-27): looping source -> cue gain
+    // (0 at rest) -> panner at the CLOSED coin-slot pose -> master. The
+    // cue's PCM is the authored WAIT_CLAIM_CUE recipe through the shared
+    // renderAttractLoop synth, rendered ONCE per Manager; every Cabinet's
+    // cue source reads that one buffer (no per-cabinet re-render). start()
+    // at build like the attract source (suspended-legal); waitCue() moves
+    // only the gain. The cue exists even for a recipe-less Cabinet — the
+    // confirmation is Core-owned room fact, not game content.
+    const cueGainNode = graph.createGain();
+    const cuePanner = graph.createPanner(PANNER_SETUP);
+    const slotPose = coinDoorPoseFor(geom, false).slot;
+    cuePanner.setPosition(slotPose.x, slotPose.y, slotPose.z);
+    if (cueBuffer == null) {
+      const cueSamples = renderAttractLoop(WAIT_CLAIM_CUE);
+      cueBuffer = graph.createBuffer(cueSamples.length, WAIT_CLAIM_CUE.sampleRate);
+      cueBuffer.write(cueSamples);
+    }
+    const cueSource = graph.createLoopSource(cueBuffer);
+    cueSource.start();
+    cueSource.connect(cueGainNode);
+    cueGainNode.connect(cuePanner);
+    chainPanners.push(cuePanner);
+
     gainNode.gain.setTarget(0);
     lowpassNode.frequency.setTarget(OPEN_PROFILE.lowpassHz);
+    cueGainNode.gain.setTarget(0);
 
     chains.push({
       volumeId: placement.volumeId,
@@ -439,6 +520,8 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
       speaker,
       gainNode,
       lowpassNode,
+      cueGainNode,
+      cueTicksLeft: 0,
       dwell: INITIAL_DWELL,
       ladderDwell: INITIAL_LADDER_DWELL,
       target: { gain: 0, lowpassHz: OPEN_PROFILE.lowpassHz },
@@ -516,6 +599,15 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     const silent = graph.state() !== "running";
     if (!silent) graph.setListenerPosition(listener.x, listener.y, listener.z);
     for (const chain of chains) {
+      // Story 2.6 (DW-67): the cue envelope rides the kernel tick ABOVE
+      // the silent-graph gate — the matrix's suspended row: an envelope
+      // still tick-decays (nothing is audible on a frozen context, and
+      // the expiry write lands the settle; the waitCue() raise follows
+      // the same boot-actuation precedent setMasterGain documents).
+      if (chain.cueTicksLeft > 0) {
+        chain.cueTicksLeft -= 1;
+        if (chain.cueTicksLeft === 0) chain.cueGainNode.gain.setTarget(0);
+      }
       const ids = occlusionIds(listener, chain.speaker, volumes);
       const occupancy = occupancies.get(chain.volumeId) ?? "attract";
       const distanceM = distanceOf.get(chain.volumeId)!;
@@ -567,6 +659,16 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     masterNode.gain.setTarget(masterValue);
   }
 
+  function waitCue(volumeId: string): void {
+    const chain = chains.find((c) => c.volumeId === volumeId);
+    if (chain == null) return; // a Cabinet with no chain on this graph has no coin slot to sound
+    chain.cueTicksLeft = WAIT_CUE_WINDOW_TICKS;
+    // Raised unconditionally (boot-actuation precedent): on a suspended
+    // context the value lands but nothing is audible, and the tick law
+    // above still decays the window to a settle-at-0.
+    chain.cueGainNode.gain.setTarget(WAIT_CUE_GAIN);
+  }
+
   function requestResume(): void {
     if (graph.state() === "running" || graph.state() === "closed") return;
     // One attempt per gesture; a still-blocked resume rejects (or stays
@@ -597,5 +699,5 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     };
   }
 
-  return { tick, requestResume, setMasterGain, state };
+  return { tick, waitCue, requestResume, setMasterGain, state };
 }

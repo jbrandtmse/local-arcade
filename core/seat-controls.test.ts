@@ -68,7 +68,8 @@ function rig(seedFn: () => number, faultedFor?: (gameId: string) => boolean): Vi
   const presenter = createFigurePresenter();
   const busyGate: BusyGate = {
     busyFor: (volumeId) => scheduler.busyFor(volumeId),
-    toggleWait: (volumeId) => scheduler.toggleWait(volumeId),
+    playingFor: (volumeId) => scheduler.playingFor(volumeId),
+    claimWait: (volumeId) => scheduler.claimWait(volumeId),
   };
   const seat = createSeatService({ player, cabinets, busy: busyGate, faultedFor, seedFn });
   seat.track({

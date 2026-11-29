@@ -466,6 +466,14 @@ test("screen painter: attract block, scan band, NEXT at the 0.18m minimum; the b
   for (const t of f.texts.filter((t2) => t2.text !== "NEXT")) {
     assert.equal(t.fontPx, attractPx, "attract words paint AT the authored attract cap");
   }
+  // Story 2.6 (DW-68): NEXT is content-gated, data-shaped — an empty NEXT zone
+  // (the announce law false: no Patron mid-play, nobody queueing; the boot
+  // frame is the standing case) paints NO NEXT glyph, while every reserved
+  // geometry (edge inset, band rows, attract rows) stays byte-identical.
+  const gated = fakePainter();
+  paintScreen(gated.factory, { ...p.screenZones, next: "" }, 0, "#15110e", "#5bc8ff", "#ffc46b", SCREEN_ATTRACT_CAP_M, SCREEN_NEXT_CAP_M, SHELL.screen.width, SHELL.screen.height);
+  assert.deepEqual(gated.texts.map((t) => t.text), ["MOON", "PATROL"], 'next: "" letters the attract words only — no NEXT glyph (gate-false leg; mutation: drop the painter\'s zones.next !== "" gate and a stray NEXT row appears here)');
+  assert.equal(gated.rects.filter((r) => r.style === "#5bc8ff").length, SCREEN_SCAN_ROWS, "the scan band keeps breathing with NEXT gated off (only the glyph is withheld)");
   // The constant-IS-the-value drift pins (the marquee-cap/CARPET_PATTERN
   // idiom): a derived pin alone cannot see its own constant move.
   assert.equal(SCREEN_EDGE_RATIO, 0.02, "the screen edge inset IS the 2% of face height the painter and pins share");
@@ -624,6 +632,17 @@ test("compositeScreen: game frame letterboxed (min-fit, centered, equal bars, as
   assert.equal(next[0]!.y, nextBaseline, "NEXT sits on the same bottom-band baseline drawScreen uses");
   assert.equal(next[0]!.fontPx, nextCap, "NEXT paints at the 0.18m cap on the composite path too");
   assert.ok(next[0]!.style === "#ffc46b", "NEXT carries the injected marquee hue");
+  // Story 2.6 (DW-68) composite path, the same gate: with the NEXT zone empty
+  // the frame letterboxes exactly as above, but the bottom band letters
+  // nothing (the letterbox law is untouched; only the glyph is withheld).
+  const g2 = fakePainter();
+  const surf2 = g2.factory(
+    Math.round(SHELL.screen.width * SURFACE_PX_PER_M),
+    Math.round(SHELL.screen.height * SURFACE_PX_PER_M),
+  );
+  compositeScreen(surf2, { ...p.screenZones, next: "" }, game, "#15110e", "#ffc46b", SCREEN_NEXT_CAP_M, SHELL.screen.height);
+  assert.equal(g2.draws.length, 1, "the game frame still blits with NEXT gated off (the gate withholds the glyph, never the view)");
+  assert.equal(g2.texts.length, 0, "no row at all on the gated composite face (mutation: drop the compositeScreen zones.next gate and the NEXT row reddens here)");
 });
 
 test("compositeScreen dies loudly when the injected context has no drawImage (the cheap recorder fakes stay valid for the fallback painters only)", () => {
