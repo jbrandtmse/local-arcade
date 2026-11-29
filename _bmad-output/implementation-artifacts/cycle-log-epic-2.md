@@ -129,3 +129,5 @@
 2026-11-29T01:46:07Z | Epic 2 | ledger_routed_planned | story=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make entries=2 excess=0 by=adjudication
 2026-11-29T01:51:21Z | Story 2.5 | smoke_complete | method=browser result=pass iterations=1 defects_caught=0 evidence=_bmad-output/unattended/evidence/epic-2/smoke-2-5-room-after-dismiss.jpeg;real_Chrome_:4199_self-started:pre-entry_1canvas_1h1_ISSUES_URL_24px-Enter;dismiss_Clears_page_canvas_role=img_site-line_aria-label_focus->body(DW-65_posture_as_filed);reload_remounts;console_0_errors_autoplay-warn_preexisting
 2026-11-29T01:53:27Z | Story 2.5 | fresh_check | env=recipe-fresh-28 tests=4 result=pass order=forward,reverse note=fresh-28@88a768f+6_uncommitted_core_files;node--test_forward_49/49_reverse_49/49;worktree_removed
+2026-11-29T01:54:21Z | Story 2.5 | committed | sha=e1f6e6c submodules= ci=none runs=none
+2026-11-29T01:54:21Z | Story 2.5 | story_cycle | plan_to_commit_min=473 implement_passes=1 reviews=1 rework=0 first_ci=none
