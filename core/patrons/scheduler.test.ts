@@ -10,6 +10,8 @@
 // persists while the claimant is briefly out of reach and is honoured when
 // they walk back — the absent-at-break re-offer on the next derived seed
 // and the >= WAIT_LEAVE_DWELL release ride scheduler-breaks.test.ts), the
+// 2.6 QA walk-out release leg (a real walk out across the street door:
+// room exit is no void, the dwell is the only release), the
 // DW-67 sit-at-attract + chair-promotion law, the chair law (game over
 // under a seated
 // Visitor -> attract in place, Enter restarts seat-local, figure never
@@ -22,7 +24,7 @@ import { createKernelLoop, MS_PER_TICK, type EventRecord } from "../loop.ts";
 import { createInputService, type InputService } from "../input/index.ts";
 import { createPlayerController, MOUSE_SENSITIVITY, TARGET_REACH, type PlayerController } from "../player.ts";
 import { createSeatService, playPoseFor, type BusyGate, type SeatKeyMap } from "../seat.ts";
-import { ATTRACT_DWELL_TICKS, createPatronScheduler, derivedSeed, type PatronScheduler } from "./scheduler.ts";
+import { ATTRACT_DWELL_TICKS, WAIT_LEAVE_DWELL_TICKS, createPatronScheduler, derivedSeed, type PatronScheduler } from "./scheduler.ts";
 import { REACTIONS, createFigurePresenter, type FigurePresenter, type ReactionKind } from "./presenter.ts";
 import { createGameInstance, math, type GameInstance, type TickInput } from "../contract/index.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "../room/collision-volumes.ts";
@@ -445,6 +447,148 @@ test("walk away and back inside the dwell: presence fails while the claimant is 
   assert.equal(v.b0().runCount, 1, "the handover consumed no extra autoplay run");
   assert.deepEqual(v.b0().queue, [], "queue cleaned on handover");
   assert.equal(visitorSeeds, 1, "exactly one fresh seed across the whole wait-then-honor path");
+});
+
+// --- Story 2.6 QA (DW-67): the walk-out end-to-end leg ------------------------
+// The matrix's "Fault / room-exit" half has no void in the codebase to test
+// FOR — the law is that walking out of the room changes nothing except the
+// presence clock. This leg walks the Visitor out for real: back off the
+// machine, east along the cabinet row to the door axis, north through the
+// door plane (2.4 made door-front the non-blocking crossing volume) and
+// into the street strip — then pins that the claim stands outside, releases
+// EXACTLY on the dwell-fulfilling unbroken out-of-reach dispatch (counted
+// here independently, mirroring scheduler.ts's per-dispatch law off the
+// same body box), stays released, and a re-press at the machine re-joins
+// with a fresh join cue. (Mutation: WAIT_LEAVE_DWELL_TICKS = 1 reddens the
+// exact-count/holding asserts mid-walk; deleting the release block reddens
+// the release assert — recorded in the spec's ## Verification.)
+
+test("2.6 QA walk-out end to end: a held claim survives a real walk out across the street door (room exit is no void — the dwell is the only release), releases on exactly the WAIT_LEAVE_DWELL_TICKS-th unbroken out-of-reach dispatch, and the next press at the machine re-joins with a FRESH join cue", () => {
+  const presentAtB0 = (): boolean => {
+    // Independent mirror of scheduler.ts's presence law: same body box,
+    // same TARGET_REACH — if the kernel's counting and this read diverge,
+    // the exact-count assert reddens.
+    const box = collisionVolumes.find((c) => c.id === "cabinet-B0")!;
+    const p = v.player.state;
+    const nx = Math.min(Math.max(p.x, box.min.x), box.max.x);
+    const nz = Math.min(Math.max(p.z, box.min.z), box.max.z);
+    return Math.sqrt((p.x - nx) ** 2 + (p.z - nz) ** 2) <= TARGET_REACH;
+  };
+  let visitorSeeds = 0;
+  const v = walkToB0(() => {
+    visitorSeeds += 1;
+    return 77;
+  });
+  let absent = 0;
+  const step = (): void => {
+    v.tick();
+    if (v.b0().queue.length > 0 && !presentAtB0()) absent += 1;
+    else absent = 0;
+  };
+  waitPatron(v);
+  pressE(v); // coin door opens (1.4 law intact)
+  pressE(v); // claim the wait (Patron mid-play)
+  assert.equal(v.b0().queue.length, 1, "the claim is held at the machine");
+  const join = v.sched.drainWaitCues();
+  assert.deepEqual(join, [{ volumeId: "cabinet-B0", kind: "join" }], "the join queued its cue");
+  for (const cue of join) assert.deepEqual(JSON.parse(JSON.stringify(cue)), cue, "cue records are plain data at the real rig (AD-6 footing)");
+  assert.equal(absent, 0, "present through the claim: the dwell clock stands at zero");
+
+  // Walk out with real movement: KeyS backs off the machine until presence
+  // fails, KeyW east along the row to the door axis, KeyW north through the
+  // gap into the street strip.
+  v.key("KeyS", true);
+  let guard = 0;
+  while (presentAtB0() && guard < 400) {
+    step();
+    guard += 1;
+  }
+  v.key("KeyS", false);
+  assert.ok(!presentAtB0(), "the visitor left TARGET_REACH of the body box while backing out");
+  assert.equal(v.b0().queue.length, 1, "stepping out of reach never drops a held claim");
+
+  const turn = (tx: number, tz: number): void => {
+    const s = v.player.state;
+    const want = Math.atan2(-(tx - s.x), -(tz - s.z));
+    v.input.mouseMove((s.yaw - want) / MOUSE_SENSITIVITY, 0);
+    step();
+    const p = v.player.state;
+    const dx = tx - p.x;
+    const dz = tz - p.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    const dot = -Math.sin(p.yaw) * (dx / len) - Math.cos(p.yaw) * (dz / len);
+    assert.ok(dot > 0.999, `the turn squared up to the waypoint (dot=${dot.toFixed(3)})`);
+  };
+  turn(0, v.player.state.z); // face +X along the cabinet row
+  v.key("KeyW", true);
+  guard = 0;
+  while (v.player.state.x < -0.2 && guard < 4000) {
+    step();
+    guard += 1;
+  }
+  v.key("KeyW", false);
+  assert.ok(v.player.state.x >= -0.2, `the east leg reached the door axis (x=${v.player.state.x.toFixed(2)})`);
+  turn(v.player.state.x, 7.9); // face +Z: the door gap dead ahead
+  v.key("KeyW", true);
+  guard = 0;
+  while (v.player.state.z < 7 && guard < 4000) {
+    step();
+    guard += 1;
+  }
+  v.key("KeyW", false);
+
+  // Outside, by the shipped 2.4 exit detector's own pose predicate.
+  const p = v.player.state;
+  const door = collisionVolumes.find((c) => c.id === "door-front")!;
+  const streetEdgeZ = collisionVolumes.find((c) => c.id === "street-floor")!.min.z;
+  assert.ok(p.z >= streetEdgeZ && Math.abs(p.x) <= door.max.x, `the visitor stands OUTSIDE by the exit detector's predicate (x=${p.x.toFixed(2)}, z=${p.z.toFixed(2)})`);
+  assert.equal(v.b0().queue.length, 1, "room exit is no void: the claim stands in the street — the dwell clock is the only release");
+  assert.equal(v.b0().occupancy, "patron-autoplay", "the Patron keeps the machine while the claimant stands outside");
+  assert.ok(v.sched.figureActive("cabinet-B0"), "the figure stays at the machine");
+  assert.equal(v.seat.state().seated, false, "the walk-out sat nobody");
+  assert.equal(visitorSeeds, 0, "no kernel seed spent — no sit happened across the whole walk-out");
+  assert.ok(absent > 0 && absent < WAIT_LEAVE_DWELL_TICKS, `the out-of-reach clock is running (${absent} dispatches) but short of the dwell`);
+
+  // Idle in the street until the dwell fulfills: the release lands on the
+  // dispatch where THIS read counts the WAIT_LEAVE_DWELL_TICKS-th
+  // unbroken absent dispatch (queue held on entry to that dispatch,
+  // presence false through it — the same condition the kernel counts).
+  let runCountBefore = v.b0().runCount;
+  guard = 0;
+  while (v.b0().queue.length > 0 && guard < WAIT_LEAVE_DWELL_TICKS + 200) {
+    runCountBefore = v.b0().runCount;
+    v.tick();
+    assert.ok(!presentAtB0(), "the claimant stayed outside through the whole dwell span");
+    absent += 1;
+    guard += 1;
+  }
+  assert.equal(absent, WAIT_LEAVE_DWELL_TICKS, "the kernel and this independent read agree on the releasing dispatch — absence is counted per dispatch and ONLY at the dwell (mutation: WAIT_LEAVE_DWELL_TICKS = 1 reddens the holding asserts above; off-by-one release reddens this exact count)");
+  assert.deepEqual(v.b0().queue, [], "the dwell released the claim — nothing else ever did (mutation: delete the release block and the queue never empties here, the guard trips and reddens)");
+  assert.equal(v.b0().runCount, runCountBefore, "the release dispatch spent no autoplay run");
+  assert.equal(v.b0().occupancy, "patron-autoplay", "release is queue-only: no handover, no stand — the Patron still holds the machine");
+
+  for (let i = 0; i < 120; i++) step();
+  assert.deepEqual(v.b0().queue, [], "released stays released (nothing silently re-queues behind the absent Visitor)");
+
+  // Re-entry: the off-axis stance inside TARGET_REACH of the body box (the
+  // same stance geometry the targeting/presence law pins); the door is
+  // still open from the machine-side claim, so the press hits the busy
+  // branch straight away.
+  const g = placementGeometry("B0");
+  const box = collisionVolumes.find((c) => c.id === "cabinet-B0")!;
+  const px = g.front.x + g.facing.x * 1.5 + g.right.x * 1.5;
+  const pz = g.front.z + g.facing.z * 1.5 + g.right.z * 1.5;
+  const bx = (box.min.x + box.max.x) / 2 - px;
+  const bz = (box.min.z + box.max.z) / 2 - pz;
+  v.player.teleport({ x: px, z: pz, yaw: math.atan2(-bx, -bz), pitch: 0 });
+  for (let i = 0; i < 30; i++) step();
+  assert.equal(v.player.state.targetId, "cabinet-B0", "E reaches the machine from the re-entry stance");
+  assert.ok(presentAtB0(), "the claimant is present again");
+  pressE(v);
+  assert.equal(v.b0().queue.length, 1, "the re-press re-joins after the release");
+  assert.deepEqual(v.sched.drainWaitCues(), [{ volumeId: "cabinet-B0", kind: "join" }], "a FRESH join cue, not a reaffirm (the kind law follows the queue, not history)");
+  assert.equal(v.seat.state().seated, false, "still mid-play: the re-press claims, never sits");
+  assert.equal(visitorSeeds, 0, "and the re-join spent no kernel seed");
 });
 
 test("presence reaches the targeting law: a Visitor claiming from an off-axis stance inside TARGET_REACH of the body box but outside the front-point radius is honored at the break (no creep)", () => {

@@ -1,3 +1,42 @@
+# Test Automation Summary — Story 2.6 (QA stage, 2026-11-29)
+
+## Gap-hunt result
+The implement suite executes every I/O-matrix row and all AC pins with recorded mutations (11
+executed, incl. the review pass's six) — no re-demonstration needed. The one named residual from the
+implement stage (followup_review_recommended: "no test pins walk-out behaviour end-to-end — the
+claim survives a room exit within WAIT_LEAVE_DWELL_TICKS and releases past it; the law rests on
+corrected comments plus the UNBROKEN-absence seam leg") is now closed: the matrix's
+"Fault / room-exit" row's room-exit half runs at the real-rig tier. The announce→paint runtime leg
+stays DW-44 glue-tier (source-text pins in main-glue.test.ts) — main.ts is browser glue, not
+executable in the node suite; the lead's per-story smoke carries that half. DW-69 (cue loop-phase
+confirmation quality) is ledger-owned (owner Story 3.7), untouched.
+
+## Generated Tests
+- [x] core/patrons/scheduler.test.ts (QA leg) — "2.6 QA walk-out end to end": real rig (loop +
+  player + seat + scheduler, busy B0 off placements); claim held at mid-play, REAL walk-out (KeyS
+  off the machine, east to the door axis, north through the 2.4 non-blocking door plane into the
+  street strip — stands outside by the shipped exit detector's own predicate), claim survives the
+  crossing (no void exists), releases on exactly the WAIT_LEAVE_DWELL_TICKS-th unbroken
+  out-of-reach dispatch counted independently, stays released, re-entry press re-joins with a
+  fresh join cue (plain-data cue JSON round-trip pinned).
+
+## Verification run (post-QA)
+- `npm test`: 545/545 pass (544 at dev finalize + 1 QA leg).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: clean. `npm run build`: ok
+  (pre-existing chunk-size warning).
+- Hermeticity: scheduler.test.ts green standalone; scheduler.test.ts + scheduler-breaks.test.ts
+  green in both orders.
+- Rule 19: 2 QA mutations demonstrated on the new leg — (a) dwell-RELEASE block removed from
+  scheduler.ts -> walk-out leg red (queue never releases); (b) WAIT_LEAVE_DWELL_TICKS = 1 ->
+  walk-out leg red (releases before the crossing). Both reverted byte-identical (blob 6b6237cf);
+  lines recorded in the spec's `## Verification`.
+
+## Next Steps
+- Lead commits the test edit + spec Verification block + this summary (stage forbids committing).
+- The 30 s provisional dwell number (1800) and the cue phase-alignment (DW-69) settle with 3.7 —
+  this leg's exact-count assert is constant-driven, so 3.7's renumber rides it for free.
+
 # Test Automation Summary — Story 2.5 (QA stage, 2026-11-28)
 
 Target: the implemented deliverable of Story 2.5 (`git diff --name-only 7b211e5..HEAD` — the site page module `core/site-page.ts`, its boot re-order/probe-gate/catch-handoff/label wiring in `core/main.ts`, and the story's own pins: `core/site-page.test.ts`, `core/main-glue.test.ts`, `core/main-boot-qa.test.ts`, `core/main-boot-three-shim.mjs`, `core/no-ui-dom.test.ts`). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser harness (frontmatter deferred items 1/3 — the executed AT/browser tier stays the Epic-3 harness + the M1 walk; the real-runtime tiers this story already carries: the six-boot executable boot tier and the no-ui-dom real-HTTP dev-serve leg resolving `/core/site-page.ts`).
