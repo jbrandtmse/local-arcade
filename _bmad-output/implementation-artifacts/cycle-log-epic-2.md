@@ -149,3 +149,4 @@
 2026-11-29T13:07:31Z | Story 2.6 | committed | sha=931ccb6 submodules=none ci=none runs=none amendments=none note=pushed-ARC-1-epic2
 2026-11-29T13:07:31Z | Story 2.6 | story_cycle | plan_to_commit_min=526028 implement_passes=1 reviews=1 rework=0 first_ci=none
 2026-11-29T13:19:53Z | Epic 2 | epic_context_compiled | attempt=8 agent=epic-2-context-compile-1 reason=planning_artifact_newer note=recompile_after_DW-70_epics.md_amendment;header_verified;release-law_verified_in-cache (handover/fault-void/stand-law/out-of-reach-dwell, no room-exit anywhere);closes_DW-70_with_trailer
+2026-11-29T13:22:01Z | Story 2.7 | unattended_stop | unit=story-2-7-the-m1-walk-sm-1-in-both-variants-honestly-measured reason=human_participants_unmeetable_in_loop id=U-11 note=stopped_before_plan_no_code_no_set-aside_tracker_backlog_unchanged;same_question_as_U-7;consequence_epic-2_merge_will_hold_per_U9
