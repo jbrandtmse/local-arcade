@@ -170,3 +170,4 @@
 2026-11-30T02:40:09Z	Story 2.8	committed	sha=63d8f15 submodules=none ci=none amendments=none
 2026-11-30T02:40:09Z	Story 2.8	story_cycle	plan_to_commit_min=767 implement_passes=2 reviews=1 rework=0 first_ci=none note=implement_passes_counts_dead_implement-1_attempt_honestly
 2026-11-30T02:44:23Z	Run	unattended_report	U=U-12 kind=report unit=epic-2-remainder blocks=epic-2-completion,merge,epics-3-7 note=run_end_stopped_remaining_work_blocked;U-11_unanswered;snapshot=_bmad-output/implementation-artifacts/unattended-inbox-snapshot.md
+2026-11-30T04:49:38Z	Story 2.7	owner_ruling	U=U-11 by=owner answer_ref=2026-11-30T04:49:21Z#26 decision=owner_quick_walkthrough_accepts_walk note=no_participant_recruitment;accessibility_ACs_not_earned-claims_stay_disclaimed;tracker_still_backlog_pending_owner_walk
