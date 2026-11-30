@@ -460,6 +460,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: owner verbatim: 'The mouse still is super sensitive, whip the mouse and you are facing the ceiling in circles.' Investigate lower default, smoothing, and a sensitivity setting on the settings surface.
 - 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=sits alongside DW-73 in the burndown slice
 - 2026-11-30T05:12:57Z status=decision-pending owner=burndown by=burndown note=to_x0:lower mouse-look default and/or smoothing and/or a sensitivity setting - owner walk request; no Epic 3 story owns room input feel, X.0 must own-or-close
+- 2026-11-30T13:39:04Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=x0 note=decided_at_x0(decide):sensitivity_finals_already_have_a_home_3.7_one_config_threshold_pass(DW-60_names_provisional_sensitivity_there);land_lower_default+smoothing+sensitivity_setting_with_that_config_per_owner_walk_evidence
 
 ### DW-76: Queue join has no visible confirmation: nothing tells the waiting player they are in the queue (no queued subtext over the cabinet or similar)
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: core/patrons+presentation
