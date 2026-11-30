@@ -1,0 +1,150 @@
+---
+title: 'The gate goes deterministic — L0/L1 scripts, contract-test skill, CI cadence'
+type: 'feature'
+created: '2026-11-30'
+status: 'ready-for-dev'
+review_loop_iteration: 0
+followup_review_recommended: false
+context:
+  - 'docs/game-authoring.md'
+warnings: ['oversized']
+deferred: []
+---
+
+<intent-contract>
+
+## Intent
+
+**Problem:** Story 3.1 landed the contract pieces (manifest schema + validator, completed L0 ban set, reusable `runConformance`) but no deterministic gate exists around them: there is no L1 runner over registered games, no sealed-build check, no cost discipline as games multiply (the real-sim leg already costs ~34 s), the shared scanner silently swallows tokens on desync, and there is no CI — the pipeline still relies on hand-run scripts.
+
+**Approach:** Make the gate machinery: harden the existing `ci/` scripts (widened sim ban set, loud scanner desync, depcheck guards), add thin per-game L1 + sealed-build gate scripts with measured tick budgets, a `contract-test` skill that orchestrates them with zero gate logic, and a SHA-pinned GitHub Actions per-push cadence for the touched game.
+
+## Boundaries & Constraints
+
+**Always:** L1 runs headless in Node, no browser (AD-8); the sim's tick input stays the single `controls` field; L1 reads the seed from the game's `manifest.json` (AD-9 sole-seed-source) and the sim factory via `generated/game-registry.ts`; per-game L1 cost bounded by a measured tick budget so CI stays seconds-cheap per game (DW-80, epic-context gate law); sealed-check allows exactly the AD-18/AD-26 same-origin `/api/report` POST as standing exception, machine-enumerated at build time, nothing else outbound; CI actions pinned to commit SHAs, zero LLM tokens (AD-20); gate mechanics live in `ci/` scripts — skills and workflow YAML contain none; new `ci/` scripts follow the existing `--root`/usage-exit-2/anti-vacuous-green/citation conventions; every pinning test gets a `mutation:` line in the same pass (Rule 19).
+
+**Never:** no browser/Playwright runner, no new third-party dependency (npm or Actions beyond checkout/setup-node); no new `core/` production edit outside `core/player.ts` (DW-55 seam guard); no edits to `generated/` by hand, no registry-generator changes (byte-unchanged law); no wall-clock/transcendental widening into the PRESENTATION half for transcendentals (shipped `adapter.js` uses `Math.sin/cos` — red); no `arcade-ledger.json`, no Registration skill (3.3); no L2 room audit, no browser harness for `core/main.ts` (3.7/3.15); no CI workflow pushing/deploying — pushing is lead-owned.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| L1 green fixture | fixture game tree + manifest + budget entry | `node ci/l1-gate.mjs --root <fixt> --game <id>` exit 0; report names attract-liveness, end-event tick, twin determinism, sandbox-clean | no error expected |
+| L1 never-ending sim | fixture autoplay hits its tick budget with no `gameEnded`/`roundBreak` | red citing the budget overrun (game id, tick, budget) | exit non-zero |
+| L1 seed source | manifest `seed` differs from `tools/registry-list.json` | L1 runs the MANIFEST seed (drift already reds the 3.1 parity leg — pin which seed L1 consumed) | — |
+| presentationOnly game | manifest `presentationOnly: true` | autoplay leg skipped (AD-8); liveness + determinism + sandbox still run | — |
+| widened sim bans | fixture sim uses `Math.atan`/`Math.hypot`/`x ** y` | lint-bans red per use, `file:line:col` | exit non-zero |
+| widened wall-clock | fixture uses `Date.parse`/`Date.UTC`/`performance.timeOrigin` in EITHER half | lint-bans red both halves (AD-3 both-halves law) | exit non-zero |
+| scanner desync | `${/x{2/.test(s)}` regex-in-substitution followed by an import | scan-support fails LOUD (citation), token after the point is never silently dropped; regex-literal sources walk green | exit non-zero |
+| sealed scan | dist built from app source planted with a `fetch(` call | sealed-check red citing the chunk + site | exit non-zero |
+| sealed polyfill | stock vite modulepreload `fetch(` shim in the built chunk | GREEN — exception machine-enumerated at build time; `/api/report` POST slot pre-enumerated as standing exception (AD-18/26) | — |
+| touched-game mapping | changed-path list with `games/moon-patrol/sim/…` + `core/loop.ts` | yields the touched game id(s); non-game changes → run-all signal | — |
+| teleport seam misuse | `player.teleport({x, z, yaw})` (missing/non-finite `pitch`) | TypeError, pose left whole; camera never rendered null/NaN-pitch | throws |
+| CI pin posture | `.github/workflows/ci.yml` | every `uses:` carries a 40-hex commit SHA; Node version matches `engines`; only repo scripts invoked | ci-config leg red on drift |
+
+</intent-contract>
+
+## Code Map
+
+- `ci/scan-support.mjs` — shared walk: `forEachToken` (39, returns final frame depth), `moduleSpecifiers` (76), `stripComments` (111). Frame-stack law 39–65; NO regex-literal recognition → the DW-73 desync; depth discarded at 81 and 114. Consumers: `ci/depcheck.mjs:57` (via `moduleSpecifiers`), `core/no-ui-dom.test.ts:39`, `core/site-page.test.ts:327-384` (via `stripComments`); only `ci/depcheck.test.ts:188` reads the depth.
+- `ci/lint-bans.mjs` (802 lines) — own `scanTokens` (191) with `regexEnd` (154)/`DIVISION_PRECEDING` (143) — the regex-lexing posture to port into scan-support. `BAN_LOOKUP` (79) keyed `receiver.prop`; wall-clock rules 71–72/122–133 (sim-only today; bare + `GLOBAL_CLOCK` forms); transcendental rule 68/73–77 (exactly the 9 AD-4 fns, sim-only); no `AsteriskAsterisk` scan today. `halfFiles` (99–106) includes `*.test.js`; exit 2 usage (47–50), 1 violations (801), citation `lint-bans: <path>:<line>:<col>: <rule>` (791). Games-present/empty guards 58–65.
+- `ci/lint-bans.test.ts` (661) — mkdtemp fixture maps (`fixtureGames` 23–31), rule-name + location legs, count-summary legs, real-repo green witness (659–661). Reuse this shape.
+- `ci/depcheck.mjs` — AD-1/AD-2 import legs (72–144); NO vacuous-green guard, NO usage exit 2; test files exempt (41). `ci/depcheck.test.ts` byte-stability leg (249–261) — update in-pass when exit posture changes.
+- `ci/manifest-lint.mjs` (228) + `ci/manifest-schema.json` — conventions a new gate script copies: usage exit 2 (21–24), anti-vacuous-green (186–190, 218–222), field-path citations. Schema fields incl. `seed`, `controls`, `presentationOnly`.
+- `core/contract/conformance.ts` (312) — `runConformance(createSim, controls, seed, opts)` (202); opts (48–60): `attractCycles` 3, `attractCycleTicks` 60, `autoplayCap` 40000, `presentationOnly`, `controlsScript`; report (71–81); twin leg hashes EVERY tick (273) → measured cost: conformance.test.ts 34.4 s isolated (real MP endTick 5843 at seed 1982, `conformance.test.ts:215-231`), loop combo 37.5 s — all measured on Node v24.16.0 (inference: CI Node 26 similar). Re-export via `core/contract/index.ts` (9–16). Node type-strips TS imports from plain `.mjs` out of the box (probe-verified).
+- `generated/game-registry.ts` — imports sim halves + presentation modules; importable from Node without WebGL (conformance.test.ts:13 precedent) — the L1 runner's sim-factory source. `tools/registry-list.json` carries `simPath`/`seed` (3.3 replaces it; parity leg pins manifest agreement).
+- `core/player.ts` — `teleport(pose)` (258–264) assigns four members unguarded; interface (83) requires `pitch`, but the console debug seam (`core/main.ts:1110` debug handle) is JS — a non-finite member NaNs the camera (DW-55: black render, observed 2026-11-27 smoke). `core/player.test.ts` = executed Node tier for the pin.
+- `core/main-glue.test.ts` (684) — source-text pins only; NOT extended by this story (DW-12/DW-15/DW-44 declined — see Design Notes).
+- `package.json` — scripts dev/build/typecheck/test/registry/depcheck/lint/manifest-lint; `vite.config.ts` outDir `dist` (hashed single chunk; `dist/` gitignored), no plugins; `engines` Node 26.
+- dist posture (measured): one `fetch(` in the chunk = Vite modulepreload polyfill; zero other outbound primitives; no `/api/report` string yet (AD-26 unimplemented); `services/report-ingest/` empty.
+- `.github/` — does not exist (lands here, per AGENTS.md). Remote exists; push stays lead-owned. No project-local skill exists in `.claude/skills/` yet (29 bmad-* dirs; SKILL.md frontmatter = name+description; `.claude/commands/epic-cycle.md` is the only project slash-command precedent).
+- `docs/game-authoring.md` §8 (163–178) — L0 pre-flight checklist mirroring the lint-bans vocabulary; keep it consistent with the widened set.
+
+## Tasks & Acceptance
+
+**Execution:**
+- `ci/lint-bans.mjs` — extend (DW-8): add the ECMA implementation-approximated fns `Math.{atan,log2,log10,hypot,cbrt,expm1,log1p,sinh,cosh,tanh,asinh,acosh,atanh}` to the transcendental `BAN_LOOKUP` set (SIM half only — presentation widening reds shipped `adapter.js`); add an `**` operator leg (BinaryExpression on the scanner's token walk, sim-only); extend (DW-39): every member of a `Date`/`performance` receiver (and `GLOBAL_CLOCK`/bracket forms) goes red — `Date.parse`, `Date.UTC`, `performance.timeOrigin` close the family — bound to BOTH halves per AD-3 (presentation is clean: measured zero hits in `games/*/presentation/`).
+- `ci/lint-bans.test.ts` — planted-red + count legs per new rule (per half where both-halves), green legs for `**`-free/exponent-free arithmetic, real-repo witness stays green.
+- `ci/scan-support.mjs` — DW-73: recognize regex literals (port the `regexEnd`/`DIVISION_PRECEDING` posture from lint-bans:143–213 — same law idea, each scanner keeps its own loop; see Design Notes), and make the final frame depth load-bearing: non-zero depth at EOF throws a desync error that `moduleSpecifiers`/`stripComments` propagate (never a silent token drop).
+- `ci/depcheck.mjs` — turn propagated desyncs into per-file red citations + exit 1; add the missing guards its siblings already carry: `--root` without value → usage exit 2, and a root without `core/`/`games/` → red (no vacuous green). Update `ci/depcheck.test.ts` in-pass: the :188 depth-equality pin becomes the loud-desync pin; add regex-desync red leg + guard legs; keep the byte-stability leg honest with the new posture.
+- `core/no-ui-dom.test.ts` / `core/site-page.test.ts` — keep green through the `stripComments` change (repo sources carry regex literals — the regex-aware walk must preserve their strip legs); fix only what the widened contract actually breaks.
+- `ci/l1-gate.mjs` + `ci/l1-budgets.json` — NEW per-game L1: resolve the game by id, read `manifest.json` (seed — AD-9 — `controls`, `presentationOnly`), pull `createSim` from `generated/game-registry.ts`, run `runConformance` with `autoplayCap` = the game's recorded budget (default cap = the current 40000), under a network-poisoned sandbox (global `fetch`/`XMLHttpRequest`/`WebSocket`/`EventSource`/`sendBeacon` replaced with throwers — any contact = red); budget overrun without a canonical end event is red, cited. `--root`/`--game` conventions like lint-bans.
+- `ci/l1-budgets.json` — measured per-game tick budgets; moon-patrol entry recorded from the measured endTick 5843 (budget with headroom, mirroring the existing `endTick*2 ≤ 30000` discipline); numbers labelled with the interpreter they were measured on.
+- `ci/l1-gate.test.ts` — fixture green/red per defect class (dead attract, never-ending/cap overrun, twin divergence, missing autoplay for a non-`presentationOnly` game, poisoned-network sim), the manifest-seed-witness leg, and the real-repo leg (moon-patrol green under its budget).
+- `ci/sealed-check.mjs` — NEW (package.json `build` becomes `vite build && node ci/sealed-check.mjs`): static scan of the built bundle for outbound primitives (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `WebTransport`, `RTCPeerConnection`, `importScripts`, `new Worker`, dynamic `import(`); exceptions are machine-enumerated AT BUILD TIME: the scan recognizes the vite modulepreload shim structurally and pre-enumerates the standing `/api/report` same-origin POST slot (AD-18/AD-26) — anything else is red with chunk+site citations; write a small machine-readable build-time report beside the bundle (NOT under `generated/`).
+- `ci/sealed-check.test.ts` — fixture dist trees: planted app `fetch` red; polyfill-only green; standing-exception slot green; empty/missing dist → usage/red, never vacuous green.
+- `ci/touched-games.mjs` + `ci/touched-games.test.ts` — NEW thin helper: changed-path list → touched game ids (and a run-all signal for core/CI changes); tested via explicit `--files` input, no git dependency in the test.
+- `.github/workflows/ci.yml` — NEW per AD-20 cadence: push + PR; `actions/checkout` and `actions/setup-node` pinned to commit SHAs resolved at authoring (Stack row law); Node per `engines` (26); steps: `npm ci`, typecheck, `npm test`, L0 (`manifest-lint` + `lint-bans` + `depcheck`), L1 for the touched game via `touched-games` + `l1-gate`, `npm run build` (sealed-check rides the chain); zero LLM/model steps; no deploy (3.15).
+- `ci/ci-config.test.ts` — structural pin leg: every `uses:` in the workflow is `@<40-hex>`, the Node version matches `package.json` `engines`, invoked commands are existing package scripts — so AD-20's pin law is machine-checked, not aspirational.
+- `.claude/skills/contract-test/SKILL.md` — NEW thin orchestrator (frontmatter `name`+`description` per skill convention): given a game id, invoke L0 scripts, then `l1-gate`, then (if dist exists) `sealed-check`; report each script's exit code verbatim; run from the repo root; the body contains NO gate logic — no patterns, thresholds, or re-validation of its own.
+- `core/player.ts` — DW-55: guard `teleport(pose)` — any non-finite/missing member throws TypeError (loud seam law; pose left untouched). Pin in `core/player.test.ts` (mutation line in the same pass).
+- `docs/game-authoring.md` — §8 checklist vocabulary + gate commands brought to the widened L0/L1 posture (builder-doc consistency; AGENTS.md's loop-command row is the lead's, already deferred from 3.1).
+- Unit-test every matrix edge case above (covered by the named test files; add legs to siblings, not new suites).
+
+**Acceptance Criteria:**
+- Given a fixture game tree, when `node ci/l1-gate.mjs --root <fixt> --game <id>` runs, then each L1 defect class exits non-zero with its citation and the green fixture exits 0; given the real repo, the moon-patrol L1 leg passes inside its recorded budget using the MANIFEST seed (DW-80; AC "L1 in seconds" — per-game cost bounded by budget, measured number recorded).
+- Given planted fixtures, when `node ci/lint-bans.mjs --root <fixt>` runs, then the widened transcendental set (13 added fns) and `x ** y` are red in the sim half, and every `Date.*`/`performance.*` member is red in both halves; given the real repo, `lint-bans`, `depcheck`, `manifest-lint` all exit 0 (DW-8, DW-39 — owner decision merge_gate 2026-11-30, U-3/U-4 resolved).
+- Given the regex-in-substitution desync fixture, when either scan-support consumer walks it, then the scan goes loud (cited, non-zero) instead of dropping every token after the desync; regex-literal repo sources keep walking green (DW-73).
+- Given the built bundle, when `ci/sealed-check.mjs` runs, then the vite polyfill and the pre-enumerated `/api/report` standing exception pass and any other outbound primitive is red with citation; a poisoned-network sim reds the L1 sandbox leg (AD-8, AD-18, AD-26).
+- Given the workflow file, when `ci/ci-config.test.ts` runs, then every action is SHA-pinned, the Node version matches `engines`, and only existing scripts are invoked; the per-push L0/L1-for-touched-game + build cadence is expressed in the workflow (AD-20; the Core→games check runs in CI — AD-1).
+- Given the `contract-test` skill invoked for a game, then it orchestrates the scripts and relays exit codes; a fixture game with one red L1 leg produces a non-zero verdict ("red gate = cannot be placed") that consumer Story 3.3's Registration will read (the first ledger-checking consumer; CI itself is the consumer in this story) and no gate logic exists in the skill body.
+- Given `player.teleport` called with a non-finite/missing `pitch`, then TypeError and unchanged pose; a browser-style `{x,z,yaw}` call can no longer null the camera (DW-55).
+- Every pinning test gets a `mutation:` line in the same pass (Rule 19).
+
+## Spec Change Log
+
+## Review Triage Log
+
+## Design Notes
+
+Governing ADs: AD-1, AD-2, AD-3, AD-4, AD-5, AD-6, AD-7, AD-8, AD-9, AD-11, AD-12, AD-13, AD-14, AD-15, AD-16, AD-18, AD-20, AD-26.
+
+**Ledger inbox disposition (rule 17):**
+- Addressed: DW-8 (widened transcendental + `**` set), DW-39 (wall-clock family closed, both halves), DW-73 (loud scanner desync + regex lexing), DW-80 (per-game tick budgets + sandboxed L1 runner), DW-55 (teleport seam guard + executed pin).
+- Declined DW-12: `core/main.ts` executed-host tier is a browser-runtime gap (the verification-gap demo is "page cannot walk"); this story's gate tier is headless-Node by AC — the room's browser tier belongs to 3.7's L2 audits (3.15 re-verify), and a headless-browser runner would be a new third-party CI dependency (escalation class, not this story).
+- Declined DW-15: same browser tier as DW-12 — belongs to 3.7/3.15.
+- Declined DW-44: renderer-posture pins need the executed browser tier (its own evidence names "same browser-harness tier as DW-15"); belongs to 3.7/3.15.
+- DW-8/DW-39 spine sync (flag for the lead, rule 20): the owner chose "widen-in-3.2" at the epic-2 decision sheet (merge_gate trailers 2026-11-30); AD-4's fn list and AD-3's wall-clock member law need the matching spine rows in the lead's bookkeeping commit — the plan stage does not edit the spine.
+
+Integration ACs: this story introduces `ci/l1-gate.mjs`, `ci/sealed-check.mjs`, `ci/touched-games.mjs`, and the `contract-test` skill. Consumers in-story: the CI workflow reads the scripts' exit codes and fails the push (observable effect: red game → red CI); the skill orchestrates them verbatim. No ledger consumer yet — the first is Story 3.3's Registration (refuses a red gate).
+Consumes: `ci/manifest-lint.mjs` + `ci/lint-bans.mjs` + `ci/manifest-schema.json` (3.1, verbatim), `core/contract/conformance.ts` (3.1 runner — extended, not re-implemented), `generated/game-registry.ts`, `ci/scan-support.mjs` (hardened in-story).
+Consumed-by: 3.3 (Registration gate refusal), 3.7 (scheduled full-room L1–L2 regression reuses the L1 scripts), 3.9/3.10 (pipeline proof games run through the skill/CI), 3.15 (sealed-build re-verify against the final bundle).
+
+Extend, don't copy: `l1-gate` composes `runConformance` (3.1) rather than re-implementing protocol checks; new lint rules extend `lint-bans`'s `BAN_LOOKUP`/family-leg shape; `sealed-check`/`l1-gate` copy the `manifest-lint`/`lint-bans` `--root`+usage+anti-vacuous-green+exit-code conventions; new test files reuse the mkdtemp fixture convention. Deliberate COPY with reason: scan-support's regex-lexing fix re-expresses lint-bans' `regexEnd`/`DIVISION_PRECEDING` law but each scanner keeps its own loop — the 2.8 review refuted a "one scanner law repo-wide" claim (field precedent); unifying the walks now would re-open lint-bans' `setText`-re-anchored template posture mid-gate.
+
+Decided in-stage:
+- L0 scoping: `manifest-lint`/`lint-bans` take an optional `--game` filter (touched-game CI runs); `depcheck` stays repo-wide (AD-1's law is repo-wide) but gains the sibling guards.
+- L1 sim-factory source = `generated/game-registry.ts` (importing three in Node is module-load-safe — conformance.test.ts precedent); the seed comes from `manifest.json`, so AD-9's sole-seed-source holds even while `tools/registry-list.json` still exists (drift reds the 3.1 parity leg).
+- DW-80 shape: per-game measured tick budgets in `ci/l1-budgets.json` (cap overrun without a canonical end event = red — the end-state law and the cost law are one leg); fixture tier in unit tests, real-game legs run by `l1-gate` itself. "Near-constant per game as the arcade grows" is inference until the second game exists; budgets make per-game cost bounded by recorded numbers, and every number names its interpreter (measurements here: Node v24.16.0).
+- Sealed exceptions: the `/api/report` POST slot is pre-enumerated as the standing exception (nothing in the bundle calls out yet — measured); build-time machine-enumeration means the check itself recognizes the build tool's own injected shim structurally and writes a report; the report lives beside the bundle, never under `generated/`.
+- `contract-test` skill lands under `.claude/skills/` — AC-mandated (epics.md + spine Structural Seed names the five Game Factory skills there); creating it is this story's deliverable, not an instruction-file edit.
+- DW-55 fix posture: throw on non-finite seam input (loud) rather than defaulting pitch silently — a debug seam that refuses beats one that invents a pose.
+- The widened transcendental ban stays sim-only: AD-4's determinism surface is the sim; the shipped presentation adapter legitimately uses engine `Math` (widening both-halves would red `games/moon-patrol/presentation/adapter.js:29,39-40,56,305` — measured).
+- CI: `npm test` runs in CI per-push (the local suite is the gate per AGENTS.md); no deploy step here (3.15 lands the merge-to-main bundle posture).
+
+## Verification
+
+**Commands:**
+- `npm run typecheck` -- (loop) exit 0
+- `node ci/lint-bans.mjs` -- (loop) exit 0, real repo green under the widened set
+- `node ci/depcheck.mjs` -- (loop) exit 0 with the new guards
+- `node ci/manifest-lint.mjs` -- (loop) exit 0
+- `node ci/l1-gate.mjs` -- (loop) exit 0; moon-patrol L1 green inside its recorded budget (~35 s measured — keep each gate script in its own call)
+- `node --test "ci/**/*.test.ts" "core/contract/**/*.test.ts" "core/player.test.ts"` -- (loop) all pass
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/` -- (loop) registry byte-unchanged
+- `npm test` -- (once) full suite green (single call fits the cap; ~2 min measured)
+- `npm run build` -- (once) build clean + sealed-check green in the chain
+- `node ci/sealed-check.mjs` -- (once, after build) exit 0 over the real `dist/`
+
+Shared surfaces: `ci/lint-bans.mjs` rule set (its real-repo-green leg + `ci/l0-gates-qa.test.ts` pair legs + the manifest parity leg all read it); `ci/scan-support.mjs` walk contract (consumers: `ci/depcheck.mjs`, `core/no-ui-dom.test.ts`, `core/site-page.test.ts`); `ci/depcheck.mjs` exit-code posture (`ci/depcheck.test.ts` byte-stability leg); `package.json` script list (`ci/ci-config.test.ts` reads it); `core/player.ts` teleport contract. Every test added or changed passes on a fresh environment, in either order.
+
+## Auto Run Result
+
+Status: ready-for-dev
+Blocking condition: none
+
+Plan-stage pass (2026-11-30): spec planned on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, halted after planning per the stage directive. Not implemented; spec left uncommitted for the lead's validation gate (no commit/push by this stage).
+
+Ledger inbox (8 entries): addressed DW-8, DW-39 (owner-decided widen at the epic-2 decision sheet — the lead's bookkeeping commit needs the AD-4/AD-3 spine sync per Rule 20, flagged in Design Notes), DW-73, DW-80, DW-55; declined DW-12, DW-15, DW-44 (browser-harness tier belongs to 3.7's L2 audits / 3.15 — a headless-browser runner would be a new third-party CI dependency, an escalation class).
+
+Governing ADs recorded; Consumes/Consumed-by lists present; integration AC: CI consumes the gate scripts' exit codes this story, Registration (3.3) is the first ledger-gate consumer. Key measured numbers (Node v24.16.0): conformance.test.ts 34.4 s isolated / loop combo 37.5 s, moon-patrol endTick 5843, dist = single hashed chunk with exactly one outbound primitive (the vite modulepreload polyfill `fetch`); TS type-stripped imports from plain `.mjs` work out of the box. `oversized` warning set (spec exceeds the 1,600-token template target).
