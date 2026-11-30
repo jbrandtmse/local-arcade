@@ -478,3 +478,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: games+presentation
 - evidence: owner verbatim: 'Another problem, it's not real clear what the game controls are.'
 - 2026-11-30T05:06:30Z status=routed owner=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=lead note=lands on the story already chartered for exactly this (3.5 instruction cards); keep it as a cited requirement on that story's intake
+
+### DW-79: AGENTS.md Running-and-verifying loop-command row lacks the new ci/manifest-lint.mjs gate
+- source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: low | footprint: agent-instructions
+- evidence: Story 3.1 added ci/manifest-lint.mjs (package.json script manifest-lint) to the local suite; AGENTS.md loop-command row predates it. Agent instruction files are an explicit owner_only policy category - the lead must not edit; the one-line addition is an owner action.
+- 2026-11-30T18:24:22Z status=routed owner=burndown by=harvest note=human:owner_only(AGENTS.md);add node ci/manifest-lint.mjs to the loop-command row at the decision sheet
+
+### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
+- source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
+- evidence: Measured during Story 3.1 verification: loop suite 36.9s dominated by the real-Moon-Patrol conformance leg. Defect-free - it is the mandated headless end-state proof - but at 3.2 scale (every registered game through the runner in the L1 gate and in CI) the cost multiplies; cap tuning and fixture-vs-real tiering belong to 3.2 gate design.
+- 2026-11-30T18:24:31Z status=routed owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=harvest note=3.2_gate_design:tier_or_cap_the_real-sim_leg_before_ci_scale-up

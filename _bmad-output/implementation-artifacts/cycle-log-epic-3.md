@@ -18,3 +18,5 @@
 2026-11-30T14:20:33Z	Story 3.1	spec_validated	service_introducing=true	integration_ac=present	adr_constrained_acs=AD-2,AD-7,AD-8,AD-11,AD-12,AD-16,AD-18	decision_dependency=none	sections_created=none	owned_ledger=none	addressed=0	declined=0	mutates_shared_runtime=true
 2026-11-30T14:20:33Z	Epic 3	spine_updated	ad=12	reason=clarification	by=lead	story=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0	lint=ok	inbox=U-15
 2026-11-30T14:21:08Z	Story 3.1	stage_spawned	stage=implement spawn_at=2026-11-30T14:21:08Z agent_name=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0-implement-1 cycle_iteration=1 story_base=770d37a
+2026-11-30T18:25:14Z	Story 3.1	dev_complete	spawn_at=2026-11-30T14:21:08Z build_sha=04acc38 baseline_revision=8d9ccdd story_base=770d37a review_loop_iteration=0 followup_review_recommended=true deferred=2 files=14 loc_added=1975 loc_removed=36 cycle_iteration=1
+2026-11-30T18:25:14Z	Epic 3	ledger_routed_planned	story=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil entries=1 excess=0 by=harvest

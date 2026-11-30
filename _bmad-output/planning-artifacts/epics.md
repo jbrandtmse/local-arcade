@@ -593,6 +593,7 @@ So that "local LLMs build, CI verifies, the human judges feel" is machinery — 
 - DW-73: ci/scan-support.mjs shared token walk tolerates desync — regex-literal brace inside `${}`, unbalanced templates; consumers discard non-zero final frame depth so a desynced scan passes green (ledger; routed by burndown 2026-11-30)
 - DW-8: the sim-path ban set covers only the 9 spine-named transcendentals — ECMA implementation-approximated Math fns (atan, log2, log10, hypot, cbrt, expm1, log1p, sinh/cosh/tanh) and `**` pass green; widen the set (ledger; routed by merge_gate 2026-11-30; owner decision)
 - DW-39: wall-clock bans bind the `.now` member only — Date.parse, Date.UTC, performance.timeOrigin walk the sim gate green; widen to close (ledger; routed by merge_gate 2026-11-30; owner decision)
+- DW-80: real-sim conformance leg costs ~34s suite wall time — at L1/CI scale (every registered game through the runner) the cost multiplies; tier fixture-vs-real or cap the leg in this story's gate design (ledger; routed by harvest 2026-11-30)
 
 ### Story 3.3: The ledger and Registration — a Game joins by Manifest alone
 
