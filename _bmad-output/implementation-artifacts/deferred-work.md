@@ -488,3 +488,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
 - evidence: Measured during Story 3.1 verification: loop suite 36.9s dominated by the real-Moon-Patrol conformance leg. Defect-free - it is the mandated headless end-state proof - but at 3.2 scale (every registered game through the runner in the L1 gate and in CI) the cost multiplies; cap tuning and fixture-vs-real tiering belong to 3.2 gate design.
 - 2026-11-30T18:24:31Z status=routed owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=harvest note=3.2_gate_design:tier_or_cap_the_real-sim_leg_before_ci_scale-up
+
+### DW-81: Story 3.1 review notes cr-9/cr-10: epics.md AC-body 3-slot wording delta and E4-rejection misquote in the spec triage log - only fix is editing frozen spec/AC text
+- source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (### Review Findings) | severity: low | fix-risk: low | footprint: spec-text
+- evidence: Code-review pass (cr-1) closed these two lows at emission as rejected: the sole fix is an edit to the spec's own frozen text / AC wording; with milestones empty AC-wording moves are owner_only - route to decision sheet for the owner Rule-5 path.
+- 2026-11-30T20:48:31Z status=routed owner=burndown by=cr note=human:owner_only(AC-wording);decision_sheet:reconcile_ac_3-slot_wording_and_E4_misquote

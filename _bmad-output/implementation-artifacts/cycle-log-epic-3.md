@@ -26,3 +26,7 @@
 2026-11-30T19:03:42Z	Story 3.1	stage_spawned	stage=code-review spawn_at=2026-11-30T19:03:42Z agent_name=3-1-the-game-build-contract-cr-1 cycle_iteration=1
 2026-11-30T20:49:01Z	Story 3.1	cr_complete	spawn_at=2026-11-30T19:03:42Z resolved=3 fixed_at_source=3 by_design=1 dismissed=2 routed=2 escalated=0 decision_pending=0 deferred=0 high=0 med=3 low=5 rows=24 unresolved_high_med=0 clarifications=0 closing_sections_present=true cycle_iteration=1 ledger_stray_bullets=0 dw=DW-81
 2026-11-30T20:49:01Z	Story 3.1	ledger_adjudicated	owned=0 resolved=0 reowned=0 terminal=0
+2026-11-30T20:51:47Z	Story 3.1	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=real-repo-gates-exit0+registry-byte-unchanged;scratch-root-pair-red-busy2.5+localStorage-attributed;conformance-standalone-10/10-incl-real-sim-33.5s
+2026-11-30T20:54:19Z	Story 3.1	fresh_check	env=clean-checkout tests=5 result=pass order=forward,reverse worktree=ae9638b 58/58+58/58
+2026-11-30T20:54:43Z	Story 3.1	committed	sha=ae9638b submodules= ci=none runs=none
+2026-11-30T20:54:43Z	Story 3.1	story_cycle	plan_to_commit_min=425 implement_passes=1 reviews=1 rework=0 first_ci=none
