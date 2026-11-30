@@ -36,3 +36,4 @@
 2026-11-30T21:58:21Z	Story 3.2	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-1,AD-2,AD-3,AD-4,AD-5,AD-6,AD-7,AD-8,AD-9,AD-11,AD-12,AD-13,AD-14,AD-15,AD-16,AD-18,AD-20,AD-26 decision_dependency=none sections_created=none owned_ledger=DW-8,DW-12,DW-15,DW-39,DW-44,DW-55,DW-73,DW-80 addressed=5 declined=3 mutates_shared_runtime=false
 2026-11-30T21:58:21Z	Epic 3	spine_updated	ad=AD-3 reason=decision_sheet by=lead story=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil lint=ok
 2026-11-30T21:58:21Z	Epic 3	spine_updated	ad=AD-4 reason=decision_sheet by=lead story=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil lint=ok
+2026-11-30T21:58:47Z	Story 3.2	stage_spawned	stage=implement spawn_at=2026-11-30T21:58:47Z agent_name=3-2-the-gate-goes-deterministic-implement-1 cycle_iteration=1 story_base=13565a0
