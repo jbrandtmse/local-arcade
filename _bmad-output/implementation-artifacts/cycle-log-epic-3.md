@@ -24,3 +24,5 @@
 2026-11-30T18:29:36Z	Story 3.1	stage_spawned	stage=qa spawn_at=2026-11-30T18:29:36Z agent_name=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0-qa-1 cycle_iteration=1
 2026-11-30T19:03:42Z	Story 3.1	qa_complete	spawn_at=2026-11-30T18:29:36Z tests_added=9 mutations_demonstrated=9 first_run_failures=0 clarifications=0 closing_sections_present=true cycle_iteration=1
 2026-11-30T19:03:42Z	Story 3.1	stage_spawned	stage=code-review spawn_at=2026-11-30T19:03:42Z agent_name=3-1-the-game-build-contract-cr-1 cycle_iteration=1
+2026-11-30T20:49:01Z	Story 3.1	cr_complete	spawn_at=2026-11-30T19:03:42Z resolved=3 fixed_at_source=3 by_design=1 dismissed=2 routed=2 escalated=0 decision_pending=0 deferred=0 high=0 med=3 low=5 rows=24 unresolved_high_med=0 clarifications=0 closing_sections_present=true cycle_iteration=1 ledger_stray_bullets=0 dw=DW-81
+2026-11-30T20:49:01Z	Story 3.1	ledger_adjudicated	owned=0 resolved=0 reowned=0 terminal=0
