@@ -17,3 +17,4 @@
 2026-11-30T13:49:34Z	Story 3.1	stage_spawned	stage=plan spawn_at=2026-11-30T13:49:34Z agent_name=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0-plan-1 cycle_iteration=1
 2026-11-30T14:20:33Z	Story 3.1	spec_validated	service_introducing=true	integration_ac=present	adr_constrained_acs=AD-2,AD-7,AD-8,AD-11,AD-12,AD-16,AD-18	decision_dependency=none	sections_created=none	owned_ledger=none	addressed=0	declined=0	mutates_shared_runtime=true
 2026-11-30T14:20:33Z	Epic 3	spine_updated	ad=12	reason=clarification	by=lead	story=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0	lint=ok	inbox=U-15
+2026-11-30T14:21:08Z	Story 3.1	stage_spawned	stage=implement spawn_at=2026-11-30T14:21:08Z agent_name=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0-implement-1 cycle_iteration=1 story_base=770d37a
