@@ -156,6 +156,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-25T10:57:00Z status=decision-pending owner=burndown by=burndown note=to_x0:schedule_the_mouse-look_yaw-wrap/pitch-clamp_pass_at_Epic-2_X.0_per_owner_ruling_2026-11-23_do-not-fix-during-stories
 - 2026-11-26T03:01:24Z status=routed owner=2-0-epic-1-deferred-cleanup by=x0 note=default-include: minor + small fix-risk; owner ruling 2026-11-23 (do-not-fix-during-stories) now applied - this is the next-pass-over-backlog; repro beyond smoke-tested ~2.5 rad drags
 - 2026-11-26T19:43:56Z status=routed owner=burndown by=adjudication note=RESIDUAL: law-level repro FAILED honestly in story (triage test); browser flip never reproduced; owner ruling 2026-11-23 do-not-fix-now address-in-next-backlog-pass - handed to Epic-2 burndown
+- 2026-11-30T02:17:38Z status=resolved-by:2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the by=lead note=yaw_wrap_law_in_core/player.ts_step()+pitch_clamp_shipped_7813605;player.test.ts_law_sweep_legs;lead_AD_mutation_clamp×8_observed_RED→revert;CR_tree_560/560;browser_smoke_leg_runs_next
 
 ### DW-25: Moon Patrol respawn pad-clear filter never removes minefields (x/w vs x1/x2 NaN predicate) — buggy can respawn onto a mine
 - source: story 1.5 implement review B3+E4 (shared root cause); spec-1-5 frontmatter deferred | severity: medium | fix-risk: small | footprint: games/moon-patrol/sim/world.js:106 respawn predicate; data shape sim/course.js:100; vendored law kept world.js unmodified below seam edits (AC1)
@@ -279,6 +280,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead AD-verification mutation witness (story 2.0 adr gate) | severity: med | fix-risk: med | footprint: small
 - evidence: probe pair: core/__probe_a.ts (template then games import) not cited vs core/__probe_b.ts (import then template) cited red; same miss for import appended after toCss template in core/room/tokens.ts; scan walk at ci/depcheck.mjs:70-96 does not track template-literal mode
 - 2026-11-26T15:46:32Z status=routed owner=burndown by=lead-ad-verification note=AD-1 leg sound for template-free files and before-template positions; found while witnesses required; no current source violates AD-1 - verified by post-revert green + full-suite posture
+- 2026-11-30T02:17:38Z status=resolved-by:2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the by=lead note=ci/scan-support.mjs_forEachToken_substitution-frame_stack+moduleSpecifiers;depcheck.mjs_consumes_shared_walk;depcheck.test.ts_DW-46_legs_18→20_at_review;lead_AD_mutation_drop-reScanTemplateToken_RED→revert;QA_witnesses+CR_EC1_red-first
 
 ### DW-47: Browser wiring this story adds (real AudioContext construction, gesture-resume glue, live param actuation in core/main.ts) has no executed test host — Node has no WebAudio; pinned by fake-graph + pure-law + source-text tiers only
 - source: 2-1 implement harvest | severity: low | fix-risk: med | footprint: core/main.ts glue + Epic-3 browser harness tier
@@ -372,6 +374,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-28T17:03:10Z by=cr occurrence=2-4-the-settings-page-comfort-presets-on-at-first-visit
 - 2026-11-28T17:18:22Z status=routed owner=burndown by=adjudication note=restated: main-boot-qa.test.ts legs share the boot-2 handle/boot2AtPump/absolute counters — deterministic in declaration order only; fresh-check reverse runs pass (evidence fresh-26..) but per-test hermetic legs are the honest shape; LOW, two occurrences (harvest + round-2 re-hit) — into the epic-2 burn-down charter or wontfix with the reverse-run probe at that gate
 - 2026-11-29T01:37:43Z occurrence=2-5-the-site-page-and-honest-disclosures by=cr note=2.5 legs deepen the same coupling (file-global webgl2Mode/__threeShimThrow seams, page1 = bodyAppended[0], boot-2 pins by index); seams now restored in finally; fresh reverse runs green
+- 2026-11-30T02:17:39Z status=resolved-by:2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the by=lead note=core/main-boot-qa.test.ts_hermetic_legs_self-capturing_skip/entry_baseline_finally-restored_seams;CR_hash-stub_hygiene_fix;boot-qa_15/15+solo+subset_green_reversed_74/74
 
 ### DW-63: 2.5 browser-tier claims (AT announcement of the canvas entry label, the probe against a genuinely WebGL2-less browser, rendered contrast, actual navigation to the issues URL) have no executed browser tier — pinned at structure/style-values plus boot tier; the executed browser tier defers to the Epic-3 harness and the M1 walk (2.6)
 - source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: med | footprint: core
@@ -396,6 +399,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: core/no-ui-dom.test.ts strip(); core/site-page.test.ts AC4/AC5 replace chain (same idiom as the 2.4 settings-ui leg); settles when the strip becomes string-aware or a planted token is shown slipping past a pin
 - 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
 - 2026-11-29T01:45:23Z status=routed owner=burndown by=adjudication note=restated: source-scanning legs strip comments naively (cut at any // incl. inside literals) so a token planted after // in a literal evades vocabulary census + banned-token scans; idiom now shared by 2.4 settings-ui and 2.5 site-page legs plus no-ui-dom strip() — make stripping string-aware or pin a planted-token slip
+- 2026-11-30T02:17:39Z status=resolved-by:2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the by=lead note=stripComments_blanks_only_scanner-reported_comment_trivia;no-ui-dom.test.ts+site-page.test.ts_consume_shared_strip;planted-token_legs_pin_closes_invisibility;CR_DW-66_scope_reword
 
 ### DW-67: busy-cabinet occupancy and the wait queue are invisible to the Visitor — E at a busy cabinet opens the coin door, a further E silently joins the scheduler queue, another E silently un-queues (toggleWait is a toggle), handover only at a canonical break with presence held, and no occupied/queued affordance exists anywhere; the owner could not sit down at Moon Patrol
 - source: owner-walk-2026-11-28 | severity: medium | fix-risk: med | footprint: core
