@@ -591,6 +591,8 @@ So that "local LLMs build, CI verifies, the human judges feel" is machinery — 
 - DW-12: core/main.ts glue has no executed test host: addSystem takeView wiring, device listeners, silent-denial path pinned only by source-text and dev-serve text asserts (ledger; routed by burndown 2026-11-25)
 - DW-15: main.ts real-THREE adapter executed coverage — same browser-harness tier as DW-12 (ledger; routed by burndown 2026-11-25)
 - DW-73: ci/scan-support.mjs shared token walk tolerates desync — regex-literal brace inside `${}`, unbalanced templates; consumers discard non-zero final frame depth so a desynced scan passes green (ledger; routed by burndown 2026-11-30)
+- DW-8: the sim-path ban set covers only the 9 spine-named transcendentals — ECMA implementation-approximated Math fns (atan, log2, log10, hypot, cbrt, expm1, log1p, sinh/cosh/tanh) and `**` pass green; widen the set (ledger; routed by merge_gate 2026-11-30; owner decision)
+- DW-39: wall-clock bans bind the `.now` member only — Date.parse, Date.UTC, performance.timeOrigin walk the sim gate green; widen to close (ledger; routed by merge_gate 2026-11-30; owner decision)
 
 ### Story 3.3: The ledger and Registration — a Game joins by Manifest alone
 
@@ -715,6 +717,7 @@ So that the foundation is uniform: the very first machine obeys the same standar
 **And** the room-side experience is unchanged: same attract identity, same busy Patron behavior, same playability (FR-6 "no visible change")
 **And** the old provisional wrap code path is retired — the wrap is not the resting state (`brownfield.md`)
 **And** score continuity is demonstrated: a pre-reimplementation Personal Best still shows (legacy rules apply only if score scale/direction changed) (CAP-11)
+- DW-25: the vendored respawn-pad filter's NaN predicate (x/w vs x1/x2) never removes minefields — buggy respawn can land on a mine; the rewrite must not carry it (ledger; routed by merge_gate 2026-11-30; owner chose fix-by-rewrite, no upstream write)
 
 ### Story 3.11: Run Recording — the kernel captures every run
 

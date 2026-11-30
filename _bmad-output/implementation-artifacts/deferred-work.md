@@ -54,6 +54,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: CR re-spawn 3 blind+edge layers; AD-4 names exactly sin/cos/tan/asin/acos/atan2/pow/exp/log; widening the ban set changes AD-4 scope
 - 2026-11-21T23:06:38Z status=escalated owner=burndown by=cr note=AD-4-scope amendment is owner-only (architecture amendment) - to decision sheet; decide before the Epic 3 L0 gate locks the rule surface
 - 2026-11-26T02:35:46Z status=decision-pending owner=burndown by=unattended note=inbox=U-3
+- 2026-11-30T05:35:41Z status=routed owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=merge_gate note=owner chose widen-in-3.2 at epic-2 decision sheet; U-3 resolved
 
 ### DW-9: core/contract/math.ts fixed coefficients have documented exactness boundaries: sin/cos argument reduction exact to |x|~1e15, atan2 signed-zero branch parity not promised - goldens pin this module's own outputs
 - source: _bmad-output/implementation-artifacts/spec-1-1-project-bootstrap-and-the-deterministic-kernel-core.md | severity: low | fix-risk: low | footprint: core/contract/
@@ -165,6 +166,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-24T07:01:45Z status=routed owner=1-6-one-busy-machine-a-patron-actually-plays by=lead note=bundle_half_resolved_in_1-6_(x1/x2_predicate_re-vendored + pad-clear pin world_gameplay.test.js);upstream C:/git/moonpatrol commit is owner call — routed to epic-1 decision sheet;entry stays open pending upstream commit
 - 2026-11-25T10:57:00Z status=escalated owner=burndown by=burndown note=bundle_half_resolved_in_1.6;remainder_is_the_upstream_C:/git/moonpatrol_commit_owner-only_to_epic-1_decision_sheet
 - 2026-11-26T02:35:47Z status=decision-pending owner=burndown by=unattended note=inbox=U-5
+- 2026-11-30T05:35:42Z status=routed owner=3-10-moon-patrol-reimplemented-to-the-standard by=merge_gate note=owner chose fix-by-3.10-rewrite; no upstream write; U-5 resolved
 
 ### DW-26: the PROVISIONAL play(seed) seam flips the wrapper to mode play even for a sim that ships no play hook (kernel-side restart owns the start verb)
 - source: spec-1-5-moon-patrol-plays-in-place-vendored-wrapped-alive.md | severity: low | fix-risk: low | footprint: in-story
@@ -241,6 +243,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: ci/lint-bans.mjs BAN_LOOKUP/GLOBAL_CLOCK key exact receiver.member pairs (Date.now, Date.perf now, globalThis.Date family); a planted sim file using Date.parse / Date.UTC / performance.timeOrigin exits 0. Closing this moves the banned SET - owner-only posture per DW-8 precedent; the 1.10 spec binds FORMS of already-banned APIs, never new API families
 - 2026-11-26T00:25:25Z status=escalated owner=burndown by=cr note=decision-sheet alongside DW-8; distinct family (wall-clock members, not transcendentals)
 - 2026-11-26T02:35:46Z status=decision-pending owner=burndown by=unattended note=inbox=U-4
+- 2026-11-30T05:35:41Z status=routed owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=merge_gate note=owner chose widen-in-3.2 at epic-2 decision sheet; U-4 resolved
 
 ### DW-40: cycle-log 1.10 qa_complete row has ts and spawn_at swapped: ts=21:18:28Z is the spawn time, spawn_at=21:59:41Z is the completion (inverted vs the log schema)
 - source: spec-1-10-epic-1-burn-down | severity: low | fix-risk: low | footprint: out-of-story
@@ -275,6 +278,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: story 2.0 implement deferred: | severity: low | fix-risk: low | footprint: small
 - evidence: spec-2-0 frontmatter deferred: #2; core/room/cabinets.ts emissive pair + scene.test.ts exposure law; measured ACES anchors 1.0 to 0.763, 1.2 to 0.804
 - 2026-11-26T15:35:41Z status=decision-pending owner=burndown by=harvest note=inbox=U-9; in-story disposition by-design (law re-expressed, ceiling 1.18 to 0.80); owner decides which source binds
+- 2026-11-30T05:35:42Z status=by-design by=merge_gate note=restated law binds (no cabinet light out-shines brightest emissive sheet); measured ACES look accepted; reopen_if=owner asks for literal screen-brightest look; U-9 resolved
 
 ### DW-46: ci/depcheck.mjs scanner misses import specifiers after a ${}-bearing template literal in the same file: a core->games (or sim/presentation purity) import placed after such a template passes the AD-1/AD-2 gate green
 - source: lead AD-verification mutation witness (story 2.0 adr gate) | severity: med | fix-risk: med | footprint: small
@@ -436,6 +440,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-6-a-busy-machine-shows-it-is-busy-and-so-does-waiting | severity: low | fix-risk: low | footprint: out-of-footprint
 - evidence: _bmad-output/planning-artifacts/sprint-status.yaml generated 11-22-2026 20:30 pre-replan: key 2-6-the-m1-walk-sm-1-in-both-variants-honestly-measured; a Tier-3 scan or key discovery pointed at planning-artifacts resolves 2.6 to the wrong story
 - 2026-11-29T12:03:49Z status=decision-pending owner=burndown by=cr note=human=delete or relocate the stray tracker (canonical tracker is _bmad-output/implementation-artifacts/sprint-status.yaml, synced by this pass); the lead ordered the code-review stage never to touch the file; by=cr
+- 2026-11-30T05:35:43Z status=dropped by=merge_gate note=stray planning-artifacts/sprint-status.yaml deleted at the gate; no provenance
 
 ### DW-73: ci/scan-support.mjs shared token walk tolerates desync: a regex-literal brace inside a ${} substitution (and unbalanced templates generally) silently drops every token after the desync point, and both consumers discard the non-zero final frame depth, so a desynced scan passes green
 - source: implement stage review layers (story 2.8) | severity: med | fix-risk: med | footprint: small
