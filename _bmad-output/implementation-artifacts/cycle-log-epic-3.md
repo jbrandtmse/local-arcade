@@ -30,3 +30,5 @@
 2026-11-30T20:54:19Z	Story 3.1	fresh_check	env=clean-checkout tests=5 result=pass order=forward,reverse worktree=ae9638b 58/58+58/58
 2026-11-30T20:54:43Z	Story 3.1	committed	sha=ae9638b submodules= ci=none runs=none
 2026-11-30T20:54:43Z	Story 3.1	story_cycle	plan_to_commit_min=425 implement_passes=1 reviews=1 rework=0 first_ci=none
+2026-11-30T21:04:24Z	Epic 3	epic_context_compiled	sha=af41f90 reason=planning_artifact_newer agent=epic-3-context-compile-2 tokens~1400
+2026-11-30T21:04:24Z	Story 3.2	stage_spawned	stage=plan spawn_at=2026-11-30T21:04:24Z agent_name=3-2-the-gate-goes-deterministic-plan-1 cycle_iteration=1
