@@ -169,3 +169,4 @@
 2026-11-30T02:39:43Z	Story 2.8	fresh_check	env=recipe-fresh-30 tests=5 result=pass order=forward,reverse note=74/74_both_orders;worktree_detached_HEAD_93dc043+hardlinked_node_modules;worktree_removed
 2026-11-30T02:40:09Z	Story 2.8	committed	sha=63d8f15 submodules=none ci=none amendments=none
 2026-11-30T02:40:09Z	Story 2.8	story_cycle	plan_to_commit_min=767 implement_passes=2 reviews=1 rework=0 first_ci=none note=implement_passes_counts_dead_implement-1_attempt_honestly
+2026-11-30T02:44:23Z	Run	unattended_report	U=U-12 kind=report unit=epic-2-remainder blocks=epic-2-completion,merge,epics-3-7 note=run_end_stopped_remaining_work_blocked;U-11_unanswered;snapshot=_bmad-output/implementation-artifacts/unattended-inbox-snapshot.md
