@@ -176,3 +176,4 @@
 2026-11-30T05:13:54Z	Epic 2	ledger_burndown_complete	open_before=9 resolved=0 terminal=0 chartered=0 chartered_size=0 overflow=4 reowned=3 to_decision_sheet=5 open_after=6 cap=8 story_max=12 filed_this_epic=35 closed_this_epic=14 drain_ratio=0.40 note=DW-73_routed_3-2,DW-76+77_routed_3-6_with_bullets;DW-75_to_x0;no_charter_below_cap_single_occurrence
 2026-11-30T05:36:42Z	Epic 2	decision_sheet_recorded	decided=5 to_action_items=0 to_x0=1 note=DW-8+39_routed_3-2,DW-25_routed_3-10,DW-45_by-design,DW-72_dropped_deleted;DW-75_stays_to_x0;U-3/4/5/9_resolved;ledger_now_routed=29_decision_pending=1_terminal=48
 2026-11-30T05:38:45Z	Epic 2	epic_merge_started	head=698bd40 feature=feature/ARC-1_local-arcade ci=none_verified no_submodules=yes_sync_toggle=n/a
+2026-11-30T05:39:10Z	Epic 2	epic_merged_to_feature	feature=feature/ARC-1_local-arcade merge_sha=dae1cc0 epic_head=698bd40 branch_deleted=local+remote ci=none_verified
