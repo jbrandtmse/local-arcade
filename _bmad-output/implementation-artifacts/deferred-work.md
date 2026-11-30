@@ -443,6 +443,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-29T22:03:07Z status=routed owner=burndown by=harvest note=blind-hunter 2 med + edge-case 1 low grouped into one entry; ci/scan-support.mjs:39-65 frame-stack law
 - 2026-11-30T02:03:06Z occurrence=2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the
 - 2026-11-30T02:03:07Z status=routed owner=burndown by=cr note=top-level regex literals also mislex (false-red citations, strip misalignment); lint-bans shows the fix
+- 2026-11-30T05:12:56Z owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=burndown note=ci-gate tier owns scan-support hardening; desync must be loud once 3.2 makes the gate deterministic
 
 ### DW-74: Test files sit outside the typecheck program (tsconfig excludes core/**/*.test.ts, include omits ci/): type annotations in test code are verified by no gate
 - source: spec-2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the.md | severity: low | fix-risk: med | footprint: out-of-footprint
@@ -453,16 +454,19 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: core/input
 - evidence: owner verbatim: 'The mouse still is super sensitive, whip the mouse and you are facing the ceiling in circles.' Investigate lower default, smoothing, and a sensitivity setting on the settings surface.
 - 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=sits alongside DW-73 in the burndown slice
+- 2026-11-30T05:12:57Z status=decision-pending owner=burndown by=burndown note=to_x0:lower mouse-look default and/or smoothing and/or a sensitivity setting - owner walk request; no Epic 3 story owns room input feel, X.0 must own-or-close
 
 ### DW-76: Queue join has no visible confirmation: nothing tells the waiting player they are in the queue (no queued subtext over the cabinet or similar)
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: core/patrons+presentation
 - evidence: owner verbatim: 'There needs to be some way of seeing you are in the queue, maybe a queued subtext above the game, or something. Some type of confirmation.' The shipped 2.6 announce law covers busy/NEXT panels, not the personal queued state.
 - 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=affordance gap on the 2.6 queue ritual
+- 2026-11-30T05:12:56Z owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=burndown note=owner walk 2026-11-29 asked for queued confirmation; the shell story owns at-cabinet affordance presentation
 
 ### DW-77: Playing view is wrong: sitting pulls the camera away so the screen is tiny; it should zoom IN until the cabinet screen dominates the view during play, then zoom back out when the game ends
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: med | footprint: core/presentation+games
 - evidence: owner verbatim: 'the experience should be that you zoom in to the point where the screen is most of what you see and then when the game ends, you zoom back out.' Current sit/present camera keeps the cabinet small.
 - 2026-11-30T05:05:05Z status=routed owner=burndown by=lead note=product direction stated by owner; likely X.0-story material at an epic gate
+- 2026-11-30T05:12:57Z owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=burndown note=owner-stated play camera law: zoom in until screen dominates, zoom out on game end; lands with the sit-down shell
 
 ### DW-78: Game controls unclear once seated: nothing tells the player how to play the game itself (room sign covers WASD/mouse/E only); discoverability of per-game controls is the gap
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: games+presentation

@@ -590,6 +590,7 @@ So that "local LLMs build, CI verifies, the human judges feel" is machinery — 
 **And** the Core→games dependency check runs in CI (AD-1)
 - DW-12: core/main.ts glue has no executed test host: addSystem takeView wiring, device listeners, silent-denial path pinned only by source-text and dev-serve text asserts (ledger; routed by burndown 2026-11-25)
 - DW-15: main.ts real-THREE adapter executed coverage — same browser-harness tier as DW-12 (ledger; routed by burndown 2026-11-25)
+- DW-73: ci/scan-support.mjs shared token walk tolerates desync — regex-literal brace inside `${}`, unbalanced templates; consumers discard non-zero final frame depth so a desynced scan passes green (ledger; routed by burndown 2026-11-30)
 
 ### Story 3.3: The ledger and Registration — a Game joins by Manifest alone
 
@@ -648,6 +649,8 @@ So that no Game invents furniture, and the driving/cockpit class has a home befo
 **And** sit-down shells sit at Wall Slots with the same hard-corner language and support seated play via the kernel seat-transition service (sit/stand pattern)
 **And** custom cabinet models remain out of v1 scope except within a Game's own epic, and must fit pre-declared slot geometry (FR-11 constraint)
 - DW-61: focus-mix strength has no executed boot-tier composition pin through shipped glue — the QA reopen probe (census==1 leg in core/audio/manager.test.ts) goes red the moment this story places the second cabinet; the focusStrength-through-shipped-glue pin then MUST land in this story's verification (ledger; routed by adjudication 2026-11-28)
+- DW-76: queue join has no visible confirmation — nothing tells the waiting player they are queued (queued subtext over the cabinet or similar) (ledger; routed by burndown 2026-11-30; owner walk-through ask)
+- DW-77: playing view law stated by owner: zoom IN until the cabinet screen dominates the view during play, zoom back out when the game ends — current sit view leaves the screen tiny (ledger; routed by burndown 2026-11-30)
 
 ### Story 3.7: The L2 room audit — whole-room proof, and the numbers that make the law enforceable
 
