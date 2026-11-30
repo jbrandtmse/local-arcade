@@ -96,6 +96,90 @@ test("pitch clamps at \u00b185\u00b0 under violent mouse pulls; yaw turns with m
   assert.equal(p.state.pitch, -PITCH_LIMIT);
   p.step(1, view([0, 0], [-1 / MOUSE_SENSITIVITY, 0])); // yaw += exactly 1 rad
   assert.equal(p.state.yaw, 1);
+  // DW-24 narrowing (Story 2.0): accumulation past pi reads back modulo the
+  // wrap law — 4 rad of accumulation is 4 - 2 pi (the range boundary
+  // arithmetic is the design law, not the subject's constants).
+  stepN(p, 3, view([0, 0], [-1 / MOUSE_SENSITIVITY, 0]));
+  assert.ok(Math.abs(p.state.yaw - (4 - 2 * Math.PI)) < 1e-9, `4 accumulated rad read back wrapped: ${String(p.state.yaw)}`);
+});
+
+// DW-24 reproduction (Story 2.0), written BEFORE the fix per the ledger's
+// "repro unconfirmed": continuous mouse-x drives cumulative yaw far beyond
+// one full turn (magnitude past 8 pi) while pitch holds the +/-85 deg clamp.
+// Expected values are literals: the canonical range is the design law's
+// [-pi, pi), the clamp is the authored 85 deg, and the wrap read-backs come
+// from arithmetic on the step count and pi (the range boundary), never from
+// MOUSE_SENSITIVITY, PITCH_LIMIT, or the fix's wrap constant.
+test("DW-24: continuous yaw past one full turn at the pitch clamp holds the canonical range and the view basis (reproduction-first)", () => {
+  const p = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  // Input-side drive only: one step turns exactly 2*pi rad. 12 steps ->
+  // cumulative yaw of 24*pi rad, comfortably past the reported 8*pi.
+  const fullTurn = (2 * Math.PI) / MOUSE_SENSITIVITY;
+  for (let i = 0; i < 12; i++) {
+    p.step(1, view([0, 0], [-fullTurn, -10000]));
+    assert.ok(
+      p.state.yaw >= -Math.PI && p.state.yaw < Math.PI,
+      `yaw ${String(p.state.yaw)} left the canonical [-pi, pi) range at step ${String(i + 1)}`,
+    );
+  }
+  // Pitch holds its authored clamp (85 deg, the design-law literal) through
+  // every one of those steps — never exceeds it, never flips the floor into
+  // the ceiling.
+  assert.ok(Math.abs(p.state.pitch - (85 * Math.PI) / 180) < 1e-12, `pitch ${String(p.state.pitch)} is not the 85 deg clamp`);
+  // 12 whole turns are the identity orientation: the wrapped yaw sits on 0,
+  // and the view basis ((-sin yaw, -cos yaw) is the camera's look direction
+  // on the yaw axis) matches the unwrapped 24*pi orientation within float
+  // tolerance.
+  assert.ok(Math.abs(p.state.yaw) < 1e-9, `yaw after 12 whole turns should read 0, got ${String(p.state.yaw)}`);
+  assert.ok(
+    Math.abs(-Math.sin(p.state.yaw) - -Math.sin(24 * Math.PI)) < 1e-9 &&
+      Math.abs(-Math.cos(p.state.yaw) - -Math.cos(24 * Math.PI)) < 1e-9,
+    "the wrapped orientation matches the unwrapped 24*pi orientation (the view basis never flips)",
+  );
+  // Half-turn steps pin a non-trivial wrap read-back: from the identity,
+  // odd half-turns land on the -pi boundary of the canonical range (a +pi
+  // orientation wraps to -pi), even ones return to 0.
+  const halfTurn = Math.PI / MOUSE_SENSITIVITY;
+  for (let k = 1; k <= 5; k++) {
+    p.step(1, view([0, 0], [-halfTurn, -10000]));
+    assert.ok(
+      p.state.yaw >= -Math.PI && p.state.yaw < Math.PI,
+      `yaw ${String(p.state.yaw)} left the canonical range at half-turn step ${String(k)}`,
+    );
+    const target = k % 2 === 1 ? -Math.PI : 0;
+    assert.ok(Math.abs(p.state.yaw - target) < 1e-9, `after ${String(k)} half-turns yaw reads ${String(p.state.yaw)}, expected ${String(target)}`);
+  }
+  // Five half-turns = 5*pi: the look direction must match that orientation
+  // (reversed from home) at the wrapped value.
+  assert.ok(
+    Math.abs(-Math.sin(p.state.yaw) - -Math.sin(5 * Math.PI)) < 1e-9 &&
+      Math.abs(-Math.cos(p.state.yaw) - -Math.cos(5 * Math.PI)) < 1e-9,
+    "the wrapped orientation matches the unwrapped 5*pi orientation",
+  );
+  assert.ok(Math.abs(p.state.pitch - (85 * Math.PI) / 180) < 1e-12, "pitch is still pinned at the 85 deg clamp at the end");
+});
+
+// DW-24 close (Story 2.8), law tier: the reported symptom is a camera that
+// flips/slamS-to-floor under EXTREME horizontal drag, and the 2.0 leg drove
+// pitch to ONE constant clamp while yaw swept. This is the full falsifier:
+// cumulative yaw well past four full turns AND pitch hammered past BOTH
+// clamps on alternating steps — the shape where a weakened clamp branch
+// would let a ±5.9 rad impulse sail through and slam the view. Both laws
+// are asserted at EVERY step, so weakening either `if (state.pitch ...)`
+// branch in core/player.ts reddens this leg (Rule 19 mutation).
+test("DW-24 (Story 2.8): full-yaw sweep past four turns with pitch hammered past BOTH clamps alternately — |pitch| <= 85 deg and yaw stays in [-pi, pi) at EVERY step", () => {
+  const p = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  const halfTurn = Math.PI / MOUSE_SENSITIVITY; // one half-turn of yaw per step
+  const hammer = (4 * PITCH_LIMIT) / MOUSE_SENSITIVITY; // blows pitch past either clamp in ONE step
+  for (let i = 0; i < 16; i++) { // 16 half-turn steps = 8 full yaw turns — past the extreme the owner drags to
+    p.step(1, view([0, 0], [-halfTurn, i % 2 === 0 ? -hammer : hammer]));
+    assert.ok(Math.abs(p.state.pitch) <= PITCH_LIMIT, `pitch ${String(p.state.pitch)} left the ±85 deg band at step ${String(i + 1)} — that is the floor-slam shape DW-24 reports`);
+    assert.ok(p.state.yaw >= -Math.PI && p.state.yaw < Math.PI, `yaw ${String(p.state.yaw)} left the canonical [-pi, pi) range at step ${String(i + 1)}`);
+  }
+  // The alternating hammer ENDS pinned exactly on a clamp: both clamp
+  // branches were exercised (a weakened one would have left the pitch
+  // mid-freefall, and the per-step band assert above would have reddened).
+  assert.ok(Math.abs(Math.abs(p.state.pitch) - PITCH_LIMIT) < 1e-12, `the sweep ends sitting ON a clamp, got pitch ${String(p.state.pitch)}`);
 });
 
 test("wall block: stop at face minus player radius; strafing still slides", () => {
@@ -110,11 +194,18 @@ test("wall block: stop at face minus player radius; strafing still slides", () =
   stepN(p, 60, view([0, 1]));
   assert.equal(p.state.z, face + PLAYER_RADIUS);
   assert.ok(p.state.x > 3 + 1);
-  // from the entry spawn, walking forward (toward the street-side door)
-  // presses against the closed door, never through it
+  // Story 2.4 moved pin (was: "presses against the closed door, never
+  // through it", asserting z == door-front.min.z - PLAYER_RADIUS): the
+  // door now passes — walking through the gap lands the visitor on the
+  // street strip, and the far street-wall is what stops them. This is the
+  // movement half of the walk-out exit (the crossing detector that OPENS
+  // the settings panel lives in the glue, pinned at the boot tier).
   const p2 = createPlayerController(collisionVolumes, ENTRY_SPAWN);
-  stepN(p2, 100, view([-1, 0])); // S held: +Z into door-front
-  assert.equal(p2.state.z, volById("door-front").min.z - PLAYER_RADIUS);
+  stepN(p2, 100, view([-1, 0])); // S held: +Z through the door gap
+  assert.ok(p2.state.z > volById("door-front").max.z, "walked past the door plane onto the street");
+  stepN(p2, 400, view([-1, 0])); // keep walking: the street-wall bounds the strip
+  assert.equal(p2.state.z, volById("street-wall").min.z - PLAYER_RADIUS);
+  assert.equal(p2.state.x, ENTRY_SPAWN.x, "the 1.0m gap is centred on the spawn: x never moves");
 });
 
 test("authored room, real consumer (Rule 1): scripted W from the entry spawn stops at the wall-back face minus the player radius", () => {
@@ -151,6 +242,39 @@ test("head bob: amplitude holds while walking, phase rides distance, settles to 
   stepN(p, Math.ceil(BOB_SETTLE_SECONDS * 60) + 1, view());
   assert.equal(p.state.bobAmp, 0);
   assert.equal(cameraY(p.state), EYE_HEIGHT);
+});
+
+test("Story 2.4 effective bob: step's optional amplitude is the ONLY bob scalar the hold and the decay read — preset off (0) walks with a still eye, preset low holds half, and the settle law is the SAME law scaled (UX-DR20 supersedes 1.2's fixed ±0.04 first-visit default)", () => {
+  // "off" comfort preset: amplitude 0 — phase may ride distance but the eye
+  // never leaves 1.60m.
+  const off = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  for (let i = 0; i < 60; i++) off.step(1, view([1, 0]), 0);
+  assert.equal(off.state.bobAmp, 0, "a walked metre with amplitude 0 holds 0 (mutation: hold BOB_AMPLITUDE regardless -> red here)");
+  assert.equal(EYE_HEIGHT + math.sin(off.state.bobPhase) * off.state.bobAmp, EYE_HEIGHT);
+  assert.ok(off.state.bobPhase > 0, "the phase law still runs (the resolver zeroes the amplitude, not the law)");
+
+  // "low" preset: half, held while walking AND settled with the same scale.
+  const low = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  const half = BOB_AMPLITUDE / 2;
+  for (let i = 0; i < 60; i++) low.step(1, view([1, 0]), half);
+  assert.equal(low.state.bobAmp, half);
+  for (let i = 0; i <= Math.ceil(BOB_SETTLE_SECONDS * 60); i++) low.step(1, view(), half);
+  assert.equal(low.state.bobAmp, 0, "decay reaches 0 inside the same 0.25s (decay scales with the effective amplitude)");
+
+  // The mid-walk preset SWITCH (review law): a zero effective amplitude
+  // settles INSTANTLY — the same decay law scaled to zero decays by zero and
+  // would strand a bob-offset eye until the next walked step.
+  const switched = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  for (let i = 0; i < 10; i++) switched.step(1, view([1, 0]), half);
+  assert.ok(switched.state.bobAmp > 0, "mid-stride under the low preset the eye is off the eye line");
+  switched.step(1, view(), 0); // stand still and switch the preset to full
+  assert.equal(switched.state.bobAmp, 0, "the zero-amplitude step settles at once (mutation: drop the bobAmplitude<=0 leg -> red here)");
+  assert.equal(EYE_HEIGHT + math.sin(switched.state.bobPhase) * switched.state.bobAmp, EYE_HEIGHT, "the eye is exactly at EYE_HEIGHT on the very next read");
+
+  // The default arity is byte-identical to 1.2: no third arg -> BOB_AMPLITUDE.
+  const dflt = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  stepN(dflt, 60, view([1, 0]));
+  assert.equal(dflt.state.bobAmp, BOB_AMPLITUDE);
 });
 
 // Targeting pins run against a test-local targetable fixture (Code Map:

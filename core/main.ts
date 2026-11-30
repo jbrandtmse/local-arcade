@@ -21,28 +21,85 @@
 //     gate until its phase is "control": the street-door beat is tick-
 //     driven inside the loop (a supervisor-wrapped system before "player"),
 //     and the canvas mount/remove still happens nowhere in this file.
+//
+// Story 2.4 extends the entry with the exit view, all at the device edge:
+// the settings service boots EAGERLY and its rows ride the consumers as
+// live getters (camera FOV, player bob, input tuning, audio master gain +
+// focus strength, cabinet tempo); walking out the now-open front door
+// crosses a tick-detected plane that mounts the same-document Settings
+// panel and releases pointer lock (a deep link with the settings hash
+// boots the same view). The panel and the vignette overlay are BUILT in
+// core/settings-ui.ts — this file still grows no markup (the no-ui-dom
+// leg counts their DOM over there), and the room never stops ticking
+// while the panel is up (AD-23: the absence laws pay the queue cost).
+//
+// Story 2.5 extends the boot edge with the site page (core/site-page.ts):
+// the page mounts FIRST — before the renderer exists — and a synchronous
+// WebGL2 support probe answers before any canvas is created. Fail: the
+// page's own failure block carries the copy, bootArcade never runs, and
+// the entry never half-loads. Pass: the shipped boot continues and the
+// entry beat keeps ticking behind the opaque page until the entry control
+// dismisses it. The renderer's canvas carries its assistive-tech entry
+// label (role + aria-label from one constant), and the page's skip link
+// drives the same idempotent exit view the settings hash uses. All page
+// DOM lives in core/site-page.ts — this file still grows no markup (the
+// no-ui-dom leg counts the page's DOM over there).
 
 import * as THREE from "three";
 import { createKernelLoop, type EventRecord, type KernelLoop } from "./loop.ts";
-import { math } from "./contract/index.ts";
+import { math, type GameInstance } from "./contract/index.ts";
 import { attachGameEntries, type Containment } from "./containment.ts";
 import { createInputService } from "./input/index.ts";
 import { createEntrySequence, type EntrySequence } from "./entry.ts";
 import { mountWorkbench } from "./workbench.ts";
+import {
+  aimMultiplier,
+  bindingTable,
+  bobAmplitude,
+  createSettingsService,
+  fov,
+  focusStrength,
+  masterGain,
+  tempoEveryN,
+  type SettingsRows,
+  type SettingsService,
+} from "./settings.ts";
+import {
+  mountSettingsPanel,
+  mountVignetteOverlay,
+  setVignetteVisible,
+  type SettingsEl,
+  type SettingsPanel,
+} from "./settings-ui.ts";
+import {
+  CANVAS_LABEL,
+  mountSitePage,
+  probe3d,
+  type SitePage,
+} from "./site-page.ts";
 import { createPlayerController, EYE_HEIGHT, type PlayerController } from "./player.ts";
 import { createSeatService, type BusyGate, type SeatKeyMap, type SeatService } from "./seat.ts";
 import { createPatronScheduler, type PatronScheduler } from "./patrons/scheduler.ts";
 import { createFigurePresenter, type FigurePresenter } from "./patrons/presenter.ts";
-import { createStorageService, type StorageService } from "./storage.ts";
+import { browserStoragePort, createStorageService, type StorageService } from "./storage.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
-import { buildRoomScene, type Three } from "./room/scene.ts";
+import { buildRoomScene, type CabinetLightHandle, type Three } from "./room/scene.ts";
 import { frontDoorHandleYaw, frontDoorOpenPose, frontDoorRamp } from "./room/door.ts";
+import {
+  SPILL_INTENSITY,
+  buildSpillNodes,
+  glowPulse,
+  hazeFactor,
+  type AtmosphereDebug,
+  type SpillNodeHandle,
+} from "./room/atmosphere.ts";
 import { ROOM_BLACK, WALL_WARM, toCss } from "./room/tokens.ts";
 import { compositeScreen, repaintScreen, type CanvasFactory } from "./room/surfaces.ts";
 import {
-  MARQUEE_CAP_M,
+  CABINET_LIGHT_INTENSITY,
   SHELL,
   SCREEN_ATTRACT_CAP_M,
+  SCREEN_NEXT_CAP_M,
   cabinets,
   coinDoorOpen,
   coinDoorPose,
@@ -55,6 +112,13 @@ import {
   type CabinetRuntime,
 } from "./room/cabinets.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
+import {
+  createAudioManager,
+  createSilentGraph,
+  createWebAudioGraph,
+  type AudioManager,
+  type AudioGraph,
+} from "./audio/manager.ts";
 
 declare global {
   interface Window {
@@ -70,7 +134,21 @@ declare global {
      * Bests + Patron-run table — the console smoke reads the table, zero
      * UI announces it); 1.9 adds the entry sequence (phase + the
      * timeToPlayableMs measurement + failNow(), the console-only trigger
-     * that drives the workbench swap through the real law). */
+     * that drives the workbench swap through the real law); 2.1 adds the
+     * Core Audio Manager (graph state + per-chain occupancy/occlusion/mix
+     * debug view — the console smoke reads the law's numbers; whether it
+     * SOUNDS right is a by-ear check, never claimed from this surface);
+     * 2.3 adds the atmosphere leg — per-cabinet distanceM / hazeFactor /
+     * pulseApplied / glowIntensity rows the frame writes from tick state
+     * every frame (the smoke walk reads the gradient's NUMBERS; the
+     * by-sight visual read stays the deferred browser tier); 2.4 adds the
+     * settings service (effective device rows + stored/degraded flags —
+     * device-layer only, never sim state) and the guarded game-instance
+     * map (the boot tier's stateHash-identity pin reads the LIVE instances
+     * to prove a settings change leaves seeded runs byte-identical); 2.5
+     * adds the site-page controller (state() — the console smoke and the
+     * boot tier read whether the page is open/closed/failed; the page is
+     * outside-fiction pre-entry DOM, zero room-surface claims). */
     arcadeDebug: {
       player: PlayerController;
       loop: KernelLoop;
@@ -81,42 +159,123 @@ declare global {
       containment: Containment;
       storage: StorageService;
       entry: EntrySequence;
+      audio: AudioManager;
+      atmosphere: AtmosphereDebug[];
+      settings: SettingsService;
+      instances: Map<string, GameInstance>;
+      sitePage: SitePage;
     };
   }
 }
 
-// Story 1.9 (AC4): the boot gate. Renderer construction is the usual
-// thrower (a browser without WebGL2 — three 0.187's floor), but the catch
-// spans the WHOLE bootArcade() body: any boot-phase throw (a failed
-// scene build, a painter with no 2d context) lands on the workbench panel
-// instead of a half-built page. bootCanvas is the append's receipt: a
-// fault AFTER the canvas is in hands that canvas to the remove-first
-// mount, so the body never holds two canvases on any path (AC4's every-
-// path law). Every pre-existing boot law substring is byte-unchanged
-// inside bootArcade() (the source pins survive the wrap), and a throwing
-// mount is one logged line — the catch itself must never die uncaught.
+// Story 1.9 (AC4) boot gate, extended by Story 2.5 (AC1/AC3): the whole
+// boot body still sits behind ONE try/catch, now wrapping bootSite() —
+// which mounts the site page (core/site-page.ts) FIRST, runs the
+// synchronous WebGL2 support probe, and only a supported environment ever
+// reaches bootArcade(). Renderer construction stays the usual thrower (a
+// browser without WebGL2 — three 0.187's floor), and the catch still spans
+// every boot-phase throw — but the handoff target moved: the failure goes
+// to the PAGE (removeCanvas(bootCanvas) drops any already-appended 3D
+// canvas through the page's own single body removal FIRST, then
+// showFailure() replaces the page's content), because the pre-boot failure
+// panel now lives ON the site page (AC3). mountWorkbench keeps exactly ONE call
+// site in this file — the one-shot mid-run stall swap further below, whose
+// entry.ts stall law stays byte-identical. bootCanvas is still the
+// append's receipt, so the body never holds two canvases on any path
+// (1.9's every-path law survives the move). Every pre-existing boot law
+// substring is byte-unchanged inside bootArcade(); a throwing handoff is
+// one logged line — the catch itself must never die uncaught.
 let bootCanvas: HTMLCanvasElement | null = null;
+// (sitePage carries NO `= null` initializer on purpose: bootSite() assigns
+// it from inside its own function body, and control-flow analysis can only
+// see the initializer at the catch — an explicit `undefined`/null would
+// collapse the `sitePage != null` guard below to never. bootCanvas above
+// does have its initializer; this line governs sitePage only.)
+let sitePage: SitePage | undefined;
+// 2.5 skip-link seam: openExitView is a closure inside bootArcade (it
+// needs settings/input/player), and bootArcade hands the hook its
+// reference before any click can land — a probe-fail page never reaches
+// the handler (its failure block carries no skip link). The hook reuses
+// the SAME idempotent path the #settings hash hook below uses: never a
+// reload, never a hash clear (2.4's BH-9 posture).
+let openSettingsHook: () => void = () => {};
 try {
-  bootArcade();
+  bootSite();
 } catch (err) {
   console.error("[boot] the arcade could not open:", err);
   try {
-    mountWorkbench({ reason: "unsupported", removeCanvas: bootCanvas, width: window.innerWidth, height: window.innerHeight });
+    if (sitePage != null) {
+      // The canvas leaves FIRST — 1.9's every-path law ("never holds two
+      // canvases on any path") must not wait on the failure block's own
+      // build (a throwing showFailure would otherwise strand the canvas).
+      if (bootCanvas != null) sitePage.removeCanvas(bootCanvas); // the append receipt leaves via the page's own single body removal
+      sitePage.showFailure();
+    }
   } catch (mountErr) {
-    console.error("[workbench] the panel could not mount:", mountErr);
+    console.error("[site-page] the failure block could not mount:", mountErr);
   }
+}
+
+// Story 2.5 (AC1/AC3): the page mounts before the renderer exists —
+// first in DOM order, so every later surface (canvas, vignette, settings
+// panel) paints above it — and the probe answers before renderer
+// construction: on fail the failure block replaces the page's content,
+// bootArcade() never runs, and the entry never half-loads (zero canvases
+// ever appended; Decided-in-stage 1: the page overlays the auto-running
+// beat rather than gating it — 2.4's #settings-at-load posture, and every
+// entry.ts exact-tick pin stays byte-preserved). On pass the shipped boot
+// continues untouched until the entry control dismisses the page.
+function bootSite(): void {
+  sitePage = mountSitePage(document, {
+    onEnter: () => sitePage?.close(),
+    onSettings: () => openSettingsHook(),
+    onReload: () => location.reload(),
+  });
+  if (!probe3d(document)) {
+    sitePage.showFailure();
+    return;
+  }
+  bootArcade();
 }
 
 function bootArcade(): void {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  // Story 2.5 (AC2, UX-DR22): the canvas's assistive-tech entry name —
+  // role="img" + aria-label from the single exported constant, set on the
+  // renderer's own element at construction (Decided-in-stage 7: a canvas
+  // whose rendered content is otherwise unexposed). The boot shim's
+  // domElement attribute recorder asserts the pair at the boot tier;
+  // setAttribute stays unbanned in the no-ui-dom main.ts leg on purpose —
+  // this labels a node, it grows no markup.
+  renderer.domElement.setAttribute("role", "img");
+  renderer.domElement.setAttribute("aria-label", CANVAS_LABEL);
+  // Story 2.0 (brief section 5): the tone-curve substrate the DW-23
+  // exposure law is re-pinned against — ACES filmic at exposure 1.0. The
+  // scene.test.ts exposure pins derive their literals from measurements
+  // against exactly this curve (three 0.187.0).
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(ROOM_BLACK, 1);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   document.body.appendChild(renderer.domElement);
   bootCanvas = renderer.domElement; // AC4 receipt: the boot catch hands THIS canvas to the mount, never a stale second one
 
+  // Story 2.4 (AC4/UX-DR20): settings boot EAGERLY — before any consumer
+  // exists (the storage.visitorId pattern below): FOV feeds the camera
+  // construction on the next line, and the player/input/audio/cabinets
+  // wiring closes over the live rows. The device store is reached ONLY
+  // through storage.ts's browser-port factory (the single-owner scan binds
+  // that — this file never names it), and the reduced-motion seed port is
+  // a local matchMedia read (AD-18: zero outbound calls). First visit
+  // seeds the comfort preset ON; a stored payload rides verbatim.
+  const settings = createSettingsService({
+    storage: browserStoragePort(),
+    prefersReducedMotion: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  });
+
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(fov(settings.rows()), window.innerWidth / window.innerHeight, 0.1, 1000);
   camera.rotation.order = "YXZ"; // yaw then pitch, matching the player controller's convention
 
   // Story 1.3: the authored room — volumes/zones/slots/signage/tokens extruded
@@ -126,16 +285,81 @@ function bootArcade(): void {
   const makeCanvas: CanvasFactory = (width, height) => new OffscreenCanvas(width, height);
   const three: Three = {
     boxGeometry: (w, h, d) => new THREE.BoxGeometry(w, h, d),
+    extrudeGeometry: (points, depth) => {
+      // Brief step 1: the authored profile as a Shape, extruded along +Z
+      // with no bevel (hard plywood edges).
+      const shape = new THREE.Shape();
+      shape.moveTo(points[0]!.x, points[0]!.y);
+      for (const pt of points.slice(1)) shape.lineTo(pt.x, pt.y);
+      shape.closePath();
+      return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+    },
+    cylinderGeometry: (radiusTop, radiusBottom, height, radialSegments) =>
+      new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegments),
+    sphereGeometry: (radius, widthSegments, heightSegments) =>
+      new THREE.SphereGeometry(radius, widthSegments, heightSegments),
     standardMaterial: (params) => new THREE.MeshStandardMaterial(params as THREE.MeshStandardMaterialParameters),
-    mesh: (geometry, material) => new THREE.Mesh(geometry as THREE.BufferGeometry, material as THREE.Material),
+    mesh: (geometry, material) =>
+      new THREE.Mesh(geometry as THREE.BufferGeometry, material as THREE.Material | THREE.Material[]),
+    group: () => new THREE.Group(),
     pointLight: (color, intensity, distance) => new THREE.PointLight(color, intensity, distance),
     ambientLight: (color, intensity) => new THREE.AmbientLight(color, intensity),
-    canvasTexture: (source) => new THREE.CanvasTexture(source as CanvasImageSource),
+    canvasTexture: (source) => {
+      const texture = new THREE.CanvasTexture(source as CanvasImageSource);
+      // Brief section 5: painted sheets are sRGB and stay sharp at grazing
+      // angles — every CanvasTexture the seam ever makes gets both.
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return texture;
+    },
     markTextureUpdated: (texture) => {
       (texture as THREE.Texture).needsUpdate = true; // repaint of a live screen
     },
   };
   const handles = buildRoomScene(three, scene, makeCanvas);
+
+  // Story 2.3 (AC2): the pillar-bleed tier — authored spill point lights
+  // around the occluder volumes' FAR edges, built ONCE from the SAME
+  // collision-volume records the audio raycasts ride (AD-7) but read as
+  // plain data, never through core/audio/: the visual law is authored
+  // around the same blockers, asymmetrically by design (the
+  // atmosphere.test.ts source scan pins the asymmetry). The tier names no
+  // shell part or mesh — placements + volumes + authored constants only —
+  // so any cabinet rebuild re-mounts it untouched (DW-29 separation).
+  // BUILT DARK; the frame ramps them (the frontDoor street-pair posture).
+  const spillNodes = buildSpillNodes(three, scene, collisionVolumes, cabinetPlacements);
+
+  // Story 2.3 (AC1/AC3): per-cabinet glow rigs — each built halo/spill
+  // pair, the authored body centre the haze measures camera distance from,
+  // this cabinet's bleed nodes, and one console-smoke row. All precomputed
+  // at boot; frame() only WRITES these rows from tick state (no new
+  // per-frame allocation).
+  interface CabinetGlowRig {
+    pair: CabinetLightHandle;
+    center: { x: number; z: number };
+    bleed: SpillNodeHandle[];
+    leg: AtmosphereDebug;
+  }
+  const glowRigs: CabinetGlowRig[] = [];
+  const rigsByVolumeId = new Map<string, CabinetGlowRig>();
+  for (const pair of handles.cabinetLights) {
+    const rig: CabinetGlowRig = {
+      pair,
+      center: placementGeometry(placementByVolumeId(pair.volumeId).slotId).center,
+      bleed: [],
+      leg: { volumeId: pair.volumeId, distanceM: 0, hazeFactor: hazeFactor(0), pulseApplied: glowPulse(0), glowIntensity: CABINET_LIGHT_INTENSITY * glowPulse(0) * hazeFactor(0) },
+    };
+    glowRigs.push(rig);
+    rigsByVolumeId.set(pair.volumeId, rig);
+  }
+  for (const node of spillNodes) {
+    const rig = rigsByVolumeId.get(node.volumeId);
+    if (rig == null) {
+      throw new Error(`buildSpillNodes: node for volume "${node.volumeId}" has no cabinet light handle (placements and scene handles out of sync)`);
+    }
+    rig.bleed.push(node);
+  }
+  const atmosphereLegs = glowRigs.map((r) => r.leg);
 
   // The kernel loop drives instances from the build-generated registry plus
   // the player system; wall-clock only feeds the accumulator (AD-3).
@@ -166,13 +390,28 @@ function bootArcade(): void {
   // blocking through the untouched 1.2 resolver, and the visitor spawns just
   // inside the street-side door facing the room (ENTRY_SPAWN, room data).
   const player = createPlayerController(collisionVolumes, ENTRY_SPAWN);
-  const input = createInputService({
-    requestPointerLock: () => {
-      // Denial (Esc cooldown, gesture policy) must stay silent at every layer,
-      // console included (AC3): newer engines return a promise that rejects.
-      void Promise.resolve(renderer.domElement.requestPointerLock()).catch(() => {});
+  const input = createInputService(
+    {
+      requestPointerLock: () => {
+        // Denial (Esc cooldown, gesture policy) must stay silent at every layer,
+        // console included (AC3): newer engines return a promise that rejects.
+        void Promise.resolve(renderer.domElement.requestPointerLock()).catch(() => {});
+      },
     },
-  });
+    // Story 2.4 (AD-7): the settings rows ride the input service as LIVE
+    // getters — a sensitivity/remap/look-source commit lands on the next
+    // takeView with no rebuild, and the replay currency stays the shaped
+    // DeviceView (AD-26: settings never fork a seeded run).
+    {
+      bindingTable: () => bindingTable(settings.rows()),
+      lookSource: () => settings.rows().lookSource,
+    // Review law: the page owns the keyboard/pointer while it is up —
+    // radiogroup arrows and stray drags must not steer the room camera;
+    // movement stays live so crossing back still closes the panel (AC7).
+    lookEnabled: () => !exitViewOpen,
+      aimMultiplier: () => aimMultiplier(settings.rows()),
+    },
+  );
   // Story 1.5 (AC4): the seat service owns the E-law for game-wired cabinets.
   // The raw-code legend mapping stays kernel-side (AD-7); the authored keys
   // mirror the vendored control legend ("ARROWS or A D ... FIRE Z/J ...
@@ -191,7 +430,10 @@ function bootArcade(): void {
   const presenter = createFigurePresenter();
   const busyGate: BusyGate = {
     busyFor: (volumeId) => scheduler.busyFor(volumeId),
-    toggleWait: (volumeId) => scheduler.toggleWait(volumeId),
+    // Story 2.6 (DW-67): the sit-vs-wait branch and the sticky claim both
+    // defer to the scheduler's live occupancy (busy is a texture).
+    playingFor: (volumeId) => scheduler.playingFor(volumeId),
+    claimWait: (volumeId) => scheduler.claimWait(volumeId),
   };
   // 1.7: the containment predicate is injected deferred (BusyGate idiom) —
   // a faulted Cabinet falls back to the plain coin-door E law, and a seated
@@ -332,8 +574,107 @@ function bootArcade(): void {
     // Seated -> zeroed axes/aim, E kept (the seat's view IS the DeviceView
     // contract; the player controller never learns why). 1.9: the entry
     // gate wraps OUTSIDE the seat law — until "control" the visitor owns
-    // nothing, axes/aim/interact all quiet.
-    player.step(1, entry.playerView(seat.playerView(input.takeView())));
+    // nothing, axes/aim/interact all quiet. 2.4 (UX-DR20): the third
+    // argument is the EFFECTIVE bob amplitude from the comfort preset
+    // (off = the authored token, low = half, full = zero); at the shipped
+    // default rows the walk/bob law is byte-identical to 1.2.
+    player.step(1, entry.playerView(seat.playerView(input.takeView())), bobAmplitude(settings.rows()));
+  });
+
+  // Story 2.4 (AC2): the walk-out exit detector. door-front's
+  // blocksMovement flipped to false in the authored list (the volume stays
+  // the kind:"door" occluder — the sound law is untouched), so the visitor
+  // can cross the door plane; this system reads ONLY player tick state:
+  // OPEN when the pose reaches the street edge inside the door gap, CLOSE
+  // at the door's inner face (the gap between the two z values IS the
+  // dead-band — no flapping on the boundary). Crossing outward mounts the
+  // exit-view panel (core/settings-ui.ts — this file grows no markup) and
+  // drops the pointer lock silently; crossing back closes it. The room
+  // keeps ticking the whole time: the scheduler's presence predicate and
+  // the off-chair void/re-arm laws ARE the queue-position cost (AD-23 —
+  // no pause, no claim held, no navigation, no reload).
+  const doorFront = collisionVolumes.find((v) => v.id === "door-front")!;
+  const streetEdgeZ = collisionVolumes.find((v) => v.id === "street-floor")!.min.z;
+  let exitViewOpen = false;
+  // Review law (AC7): CLOSING is a CROSSING law, not a pose law — the
+  // panel only tick-closes once the visitor has actually crossed outward
+  // since this open. A #settings deep-link opens at ENTRY_SPAWN (inside
+  // the close side); without this flag the entry→control handover would
+  // silently tick-close the page ~210 ticks after load while the visitor
+  // never crossed anything (mutation: drop the flag from the close branch
+  // -> the boot tier's handover-survival leg reddens).
+  let openedByCrossing = false;
+  // One pending rebind capture at a time (review): a stale once-listener
+  // surviving the panel would rebind a verb mid-run from the room.
+  let pendingCapture: (() => void) | null = null;
+  let panel: SettingsPanel | null = null;
+  let vignetteOverlay: SettingsEl | null = null;
+  function openExitView(): void {
+    if (exitViewOpen) return;
+    exitViewOpen = true;
+    if (panel == null) {
+      panel = mountSettingsPanel({
+        doc: document,
+        settings,
+        onBack: () => {
+          // Same-document re-entry: back at the authored spawn, facing in.
+          // No claim is restored — the absence laws already ran while the
+          // visitor was out (the cost stands, matrix "Re-enter" row).
+          player.teleport({ ...ENTRY_SPAWN, pitch: 0 });
+          closeExitView();
+        },
+        onRows: (rows) => applyRows(rows),
+        captureKey: (reply) => {
+          // The glue owns the ONE host keydown for rebind capture (the
+          // module stays host-blind); Escape cancels. Review law: ONE
+          // capture pending at a time — a second Rebind click cancels the
+          // previous one, and closeExitView cancels whatever is pending
+          // (an old once-listener surviving the panel would rebind a verb
+          // mid-run from the room; the boot tier pins the cancel).
+          if (pendingCapture != null) pendingCapture();
+          const onKey = (e: KeyboardEvent): void => {
+            window.removeEventListener("keydown", onKey);
+            pendingCapture = null;
+            reply(e.code === "Escape" ? null : e.code);
+          };
+          pendingCapture = (): void => {
+            window.removeEventListener("keydown", onKey);
+            pendingCapture = null;
+            reply(null);
+          };
+          window.addEventListener("keydown", onKey);
+        },
+      });
+    }
+    // The outside view needs the cursor: release the lock SILENTLY (no
+    // prompt, no message) and drop the device buffer like a tab hide, so
+    // no held key walks through the panel (the visibilityChanged idiom).
+    document.exitPointerLock();
+    input.visibilityChanged();
+  }
+  function closeExitView(): void {
+    if (!exitViewOpen) return;
+    exitViewOpen = false;
+    openedByCrossing = false;
+    if (pendingCapture != null) pendingCapture(); // a pending capture dies with the panel
+    panel?.unmount();
+    panel = null;
+    input.visibilityChanged();
+  }
+  loop.addSystem("exit", () => {
+    // The exit law is CONTROL-phase law: during the entry beat the visitor
+    // owns no movement, and the #settings deep-link opens the panel while
+    // the (still entry-owned) pose sits inside the door — without this
+    // gate the detector would close the panel on the first tick and the
+    // matrix "#settings at load" row (panel over the street/entry context,
+    // entry beat ticking behind it) could never hold.
+    if (entry.phase() !== "control") return;
+    const p = player.state;
+    const outside = p.z >= streetEdgeZ && Math.abs(p.x) <= doorFront.max.x;
+    if (outside) openedByCrossing = true;
+    if (!exitViewOpen) {
+      if (outside) openExitView();
+    } else if (openedByCrossing && p.z <= doorFront.min.z) closeExitView();
   });
 
   // Story 1.4: the cabinet runtime mutates ONLY inside the tick — the phase
@@ -341,7 +682,16 @@ function bootArcade(): void {
   // routes inside its own step (AD-15). Handlers register per placement
   // record, never per hand-typed id. 1.5: a gameId-wired placement routes
   // through the seat service; the rest keep the plain 1.4 toggle law.
-  loop.addSystem("cabinets", () => stepCabinetPhase(cabinets, 1));
+  // Story 2.4 (AC5/AD-27): the calm-cabinets tempo wraps THIS call site —
+  // the phase law, CABINET_PHASE_CYCLE_TICKS, and the containment sampling
+  // stay byte-identical, and the wrap is tick-counted, never wall-clock
+  // (AD-3). Calm advances one phase tick per two loop ticks: cabinets keep
+  // moving and glowing, only the tempo changes (liveness invisible).
+  let cabinetsTick = 0;
+  loop.addSystem("cabinets", () => {
+    cabinetsTick += 1;
+    if (cabinetsTick % tempoEveryN(settings.rows()) === 0) stepCabinetPhase(cabinets, 1);
+  });
   for (const p of cabinetPlacements) {
     if (seatTrackVolumeIds.has(p.volumeId)) {
       player.registerInteractable(p.volumeId, (id) => seat.handleInteract(id));
@@ -396,6 +746,74 @@ function bootArcade(): void {
   // forwarded; the seat no longer drains the queue itself).
   loop.addSystem("seat", () => seat.step(input.takeCodeView(), patronsRecords));
 
+  // Story 2.1 (AD-7/AD-15): the Core Audio Manager — ONE supervisor-
+  // wrapped system owning the one WebAudio graph, registered AFTER
+  // patrons/seat so each tick mixes against this tick's settled occupancy
+  // (AD-23 order). The single `new AudioContext` inside buildAudioGraph
+  // below is the repo's ONLY construction site (the L0 lint keeps every
+  // game half off the graph, AD-7); browsers hand it out autoplay-blocked,
+  // and until a wired gesture lands requestResume() the room runs silent —
+  // the law path actuates nothing on a suspended context. An insecure
+  // origin (plain http) has NO AudioContext global and construction can
+  // throw outright: both take the silent-graph path, so the room survives
+  // with sound simply absent instead of falling to the workbench (AD-15
+  // posture). The audio clock reaches the graph only inside the labelled
+  // adapter (core/audio/manager.ts); wall time never enters audio at all
+  // (AD-3).
+  function buildAudioGraph(): AudioGraph {
+    if (typeof AudioContext === "undefined") return createSilentGraph();
+    try {
+      return createWebAudioGraph(new AudioContext());
+    } catch {
+      return createSilentGraph();
+    }
+  }
+  const audio = createAudioManager({
+    graph: buildAudioGraph(),
+    registry: gameRegistry,
+    scheduler,
+    player,
+    entry,
+    // Story 2.4 (AC5): the focus-mix strength rides the mix law as a live
+    // getter (device row 100 = the exact 2.2 FOCUS_DUCK floor).
+    focusStrength: () => focusStrength(settings.rows()),
+  });
+  // Story 2.4: the master gain boots at the stored/seeded row (100 -> 1.0,
+  // byte-identical to the 2.1 graph), and every panel commit lands on the
+  // SAME node through the setter — live apply, no rebuild, no reload.
+  audio.setMasterGain(masterGain(settings.rows()));
+  // Story 2.6 (DW-67): the wait-claim cues cross the kernel->mix seam in
+  // the audio system slot — the scheduler owns the queue (AD-23), the ONE
+  // Manager renders it (AD-7), and the drain PRECEDES the mix tick so the
+  // cue rides this tick (AD-6 plain-data records, no Core event bus).
+  loop.addSystem("audio", () => {
+    for (const cue of scheduler.drainWaitCues()) audio.waitCue(cue.volumeId);
+    audio.tick();
+  });
+
+  // Story 2.4 (AC1/AC3): the vignette overlay + live-apply seam. The node
+  // is created ONCE by core/settings-ui.ts (this file grows no markup —
+  // the no-ui-dom counts bind over there), carries zero text and zero
+  // interactive elements, and rides the ROOM_BLACK channels as light
+  // management (Design Note 7). applyRows is what the panel's onRows seam
+  // calls on every commit: FOV + projection, master gain, vignette — the
+  // sensitivity/look-source/binding/preset/calm rows ride the getters the
+  // systems already read (no push needed for those).
+  vignetteOverlay = mountVignetteOverlay(document);
+  function applyRows(rows: SettingsRows): void {
+    camera.fov = fov(rows);
+    camera.updateProjectionMatrix();
+    audio.setMasterGain(masterGain(rows));
+    if (vignetteOverlay != null) setVignetteVisible(vignetteOverlay, rows.vignette);
+  }
+  applyRows(settings.rows());
+  openSettingsHook = openExitView; // 2.5 skip-link seam: the site page's skip link drives the SAME idempotent openExitView path as the hash hook below (never a reload, never a hash clear)
+  // Story 2.4 deep link (and 2.5's skip-link hook): a fresh load carrying
+  // the settings hash boots straight into the exit view over the street
+  // context — the entry beat keeps ticking behind the panel (matrix
+  // "#settings at load" row).
+  if (location.hash === "#settings") openExitView();
+
   // Thin browser glue -> device service (AD-7: Core owns capture; the glue
   // only forwards events and (re)arms pointer lock). Silent by construction:
   // no prompt, no style change, no message anywhere on lock denial/loss.
@@ -414,6 +832,14 @@ function bootArcade(): void {
     if (!e.repeat) input.key(e.code, true);
   });
   window.addEventListener("keyup", (e) => input.key(e.code, false));
+  // Story 2.1 (autoplay law): every wired gesture also asks the blocked
+  // audio context to resume — one attempt per gesture, rejections
+  // swallowed inside the manager and retried by the next gesture (no
+  // timer, no retry storm, no prompt). The three existing input pin
+  // substrings above stay byte-unchanged.
+  canvas.addEventListener("click", () => audio.requestResume());
+  window.addEventListener("mousedown", () => audio.requestResume());
+  window.addEventListener("keydown", () => audio.requestResume());
   document.addEventListener("visibilitychange", () => input.visibilityChanged());
   // Window blur (focus to another window, tab still visible) drops pending
   // keyup/mouseup: clear the buffer like a hidden tab, so no walk/drag sticks.
@@ -428,6 +854,10 @@ function bootArcade(): void {
   // runtime's paint STEP changed — equal ticks paint equal pixels, and a
   // still step costs no repaint at all.
   let lastScreenPaintStep = -1;
+  // Story 2.6 (DW-68): the per-volume NEXT announce (Patron mid-play or a
+  // held wait-claim) — occupancy/queue transitions are paint steps, so an
+  // announce flip repaints even inside a steady paint step.
+  let lastAnnounce = new Map<string, boolean>();
   // 1.7: faces whose draw leg faulted — persistent, logged ONCE (the Never
   // against silent per-frame try/catch: a draw fault flips that face to the
   // fallback painter forever, the sim half keeps ticking untouched).
@@ -520,6 +950,35 @@ function bootArcade(): void {
       f.torso.position.set(f.base.x + leanX, FIGURE_PARTS.torso.centerY + off.torsoY, f.base.z + leanZ);
       f.head.position.set(f.base.x + leanX, FIGURE_PARTS.head.centerY + off.headY, f.base.z + leanZ);
     }
+    // Story 2.3 (AC1/AC3): the glow ramp — the frontDoorRamp idiom on the
+    // cabinet light tier. Every lit Cabinet's halo/spill pair and its
+    // pillar-bleed nodes ride nominal x pulse x haze from tick state only
+    // (AD-3/AD-15): the pulse is the attract phase's one gentle swell
+    // (the law and the NFR-9 flash ceiling live in atmosphere.ts), and the
+    // haze dims distant machines toward Room Black by the camera pose this
+    // frame just wrote from player state — a never-zero floor, so far
+    // machines dim but never read dead (UX-DR17), and every bleed node
+    // rides its SOURCE cabinet's numbers, carrying the proximity gradient
+    // into the pillar shadows where sound dies (AC2/AC3). The emissive
+    // faces are never touched here: 2.0's exactly-two-emissive census and
+    // the DW-23 exposure budget (screen stays the brightest face) stay
+    // byte-preserved.
+    const pulseApplied = glowPulse(cabinets.phase);
+    for (const rig of glowRigs) {
+      const dx = camera.position.x - rig.center.x;
+      const dz = camera.position.z - rig.center.z;
+      const distanceM = Math.sqrt(dx * dx + dz * dz);
+      const haze = hazeFactor(distanceM);
+      const glow = CABINET_LIGHT_INTENSITY * pulseApplied * haze;
+      rig.pair.halo.intensity = glow;
+      rig.pair.spill.intensity = glow;
+      const spillGlow = SPILL_INTENSITY * pulseApplied * haze;
+      for (const node of rig.bleed) node.light.intensity = spillGlow;
+      rig.leg.distanceM = distanceM;
+      rig.leg.hazeFactor = haze;
+      rig.leg.pulseApplied = pulseApplied;
+      rig.leg.glowIntensity = glow;
+    }
     // 1.5 paint-step gate: the fallback painters cover every face NOT
     // actively compositing (a game-driven face repaints every frame below).
     // 1.7: "actively compositing" is now the full face gate — a face takes
@@ -529,8 +988,27 @@ function bootArcade(): void {
     // anyway) or its draw leg faulted once. No fault UI: the fallback IS the
     // fiction (AD-24).
     const paintStep = screenPaintStep(cabinets);
-    if (paintStep !== lastScreenPaintStep) {
+    // Story 2.6 (DW-68): announce = Patron mid-play OR a held claim —
+    // read from the scheduler's settled view every frame (render READS
+    // kernel state, never decides it; visitor-seated does NOT announce,
+    // the AC enumerates autoplay-or-claim). The gate is DATA-shaped:
+    // compose `next: ""` into the same composed-zones mechanism 1.8
+    // started — no painter signature change, AD-28 geometry untouched
+    // (an empty zone renders nothing, the score-row empty-zone law).
+    const announceByVolume = new Map<string, boolean>();
+    for (const c of scheduler.state().cabinets) {
+      announceByVolume.set(c.volumeId, c.occupancy === "patron-autoplay" || c.queue.length > 0);
+    }
+    let announceChanged = false;
+    for (const [volumeId, announce] of announceByVolume) {
+      if (lastAnnounce.get(volumeId) !== announce) {
+        announceChanged = true;
+        break;
+      }
+    }
+    if (paintStep !== lastScreenPaintStep || announceChanged) {
       lastScreenPaintStep = paintStep;
+      lastAnnounce = announceByVolume;
       for (const s of handles.screens) {
         const placement = placementByVolumeId(s.id);
         const faceComposites =
@@ -547,10 +1025,17 @@ function bootArcade(): void {
         // block and paints under the live scan band (AD-28). Composite faces
         // keep the 1.5 pixel law: the raw authored zones stay there (the
         // vendored adapter's session HI-SCORE is NOT the table).
-        const zones =
+        const tableZones =
           placement.gameId != null
             ? { ...placement.screenZones, score: storage.rowsFor(placement.gameId) }
             : placement.screenZones;
+        // Story 2.6 (DW-68): the NEXT leg rides the same announce gate —
+        // announce-false faces (boot, faulted fallback, quiet attract)
+        // compose an empty zone and render no panel.
+        const zones = {
+          ...tableZones,
+          next: announceByVolume.get(placement.volumeId) === true ? tableZones.next : "",
+        };
         repaintScreen(
           s.canvas,
           zones,
@@ -559,7 +1044,7 @@ function bootArcade(): void {
           toCss(placement.hue),
           toCss(placement.marqueeHue),
           SCREEN_ATTRACT_CAP_M,
-          MARQUEE_CAP_M,
+          SCREEN_NEXT_CAP_M,
           SHELL.screen.height,
         );
         three.markTextureUpdated(s.texture);
@@ -586,13 +1071,20 @@ function bootArcade(): void {
         hook: "draw",
         call: () => {
           pres.drawFrame(instance.snapshot());
+          // Story 2.6 (DW-68): the composite face gates the NEXT row on
+          // the same announce data (the game half still feeds its own
+          // pixels; the Core-painted row obeys the queue/occupancy view).
+          const faceZones = {
+            ...placement.screenZones,
+            next: announceByVolume.get(placement.volumeId) === true ? placement.screenZones.next : "",
+          };
           compositeScreen(
             s.canvas,
-            placement.screenZones,
+            faceZones,
             pres.canvas,
             toCss(ROOM_BLACK),
             toCss(placement.marqueeHue),
-            MARQUEE_CAP_M,
+            SCREEN_NEXT_CAP_M,
             SHELL.screen.height,
           );
           three.markTextureUpdated(s.texture);
@@ -626,6 +1118,15 @@ function bootArcade(): void {
   // smoke reads the table's initials + score keyed by gameId, never any PII
   // beyond the UUID, and the score zone renders these rows read-only);
   // 1.9 adds the entry sequence (phase + timeToPlayableMs + failNow, the
-  // console trigger for the workbench swap — the real law path again).
-  window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry };
+  // console trigger for the workbench swap — the real law path again);
+  // 2.1 adds the audio manager (graph state + per-chain mix law numbers);
+  // 2.3 adds the atmosphere leg (the per-cabinet haze/pulse/glow rows the
+  // frame writes — the smoke walk reads the gradient's numbers); 2.4 adds
+  // the settings service (the effective device rows + stored/degraded —
+  // never sim state) and the guarded instances map (the boot tier reads
+  // live stateHash sequences to prove settings never fork a seeded run);
+  // 2.5 adds the site-page controller (state() — open/closed/failed; the
+  // boot tier reads it, and sitePage! is honest here: bootArcade only runs
+  // after bootSite mounted the page).
+  window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances, sitePage: sitePage! };
 }

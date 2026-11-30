@@ -121,16 +121,35 @@ test("the authored room reaches the page once: buildRoomScene through the real T
     "new THREE.PointLight(color, intensity, distance)",
     "new THREE.AmbientLight(color, intensity)",
     "new THREE.CanvasTexture(source",
+    // Story 2.0 (DW-29 rebuild): the extended seam — profile extrusion, the
+    // round primitives, and the local-frame group all map through.
+    "new THREE.Shape()",
+    "new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })",
+    "new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegments)",
+    "new THREE.SphereGeometry(radius, widthSegments, heightSegments)",
+    "new THREE.Group()",
   ]) {
     assert.ok(MAIN.includes(fwd), `Three seam maps through: ${fwd}`);
   }
+  // 2.0 (DW-23 substrate + brief section 5): the renderer posture — the
+  // curve the scene.test.ts exposure literals were MEASURED against, and
+  // the sRGB/anisotropy legs every painted canvas texture gets.
+  assert.ok(MAIN.includes("renderer.toneMapping = THREE.ACESFilmicToneMapping;"), "ACES filmic tone mapping is live (the DW-23 law's substrate)");
+  assert.ok(MAIN.includes("renderer.toneMappingExposure = 1.0;"), "exposure 1.0 \u2014 the measured curve assumes it");
+  assert.ok(MAIN.includes("texture.colorSpace = THREE.SRGBColorSpace;"), "every CanvasTexture is sRGB (the washed-out-colour fix)");
+  assert.ok(MAIN.includes("texture.anisotropy = renderer.capabilities.getMaxAnisotropy();"), "every CanvasTexture gets max anisotropy (sharp at grazing angles)");
   assert.ok(MAIN.includes("new OffscreenCanvas(width, height)"), "painters get OffscreenCanvas factories (the page still grows one DOM node)");
   assert.ok(MAIN.includes("createPlayerController(collisionVolumes, ENTRY_SPAWN)"), "the visitor spawns at the authored door spawn on the authored volume list");
   assert.ok(MAIN.includes("renderer.setClearColor(ROOM_BLACK, 1)"), "clear colour comes from tokens.ts, never a retyped hex");
 });
 
 test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors toggle ONLY through the player-routed E handler, the frame poses doors and repaints screens from state (never wall-clock), the texture-update leg maps through, and arcadeDebug carries the runtime (1.4 AC3/AC4/AC5)", () => {
-  assert.ok(MAIN.includes('loop.addSystem("cabinets", () => stepCabinetPhase(cabinets, 1));'), "attract phase mutates inside the tick only (AD-15)");
+  // 2.4 pin move (moved-pin precedent, 1.9/2.1/2.3): the calm-cabinets
+  // tempo wrap sits AT this call site, so the body is no longer a one-
+  // liner — the phase-law call itself survives byte-unchanged inside.
+  assert.ok(MAIN.includes('loop.addSystem("cabinets", () => {'), "attract phase mutates inside the tick only (AD-15)");
+  assert.ok(MAIN.includes("stepCabinetPhase(cabinets, 1)"), "the phase-law call survives byte-unchanged (the 2.4 calm wrap wraps the call site, it never touches the law body)");
+  assert.ok(MAIN.includes("cabinetsTick % tempoEveryN(settings.rows()) === 0"), "the calm tempo wrap is TICK-counted (AD-3) and advances every tick when calm is off (tempoEveryN = 1 = today's law)");
   assert.ok(MAIN.includes("for (const p of cabinetPlacements)"), "interactables register per placement record, never hand-typed ids");
   assert.ok(
     MAIN.includes("player.registerInteractable(p.volumeId, (id) => toggleCoinDoor(cabinets, id));"),
@@ -157,13 +176,35 @@ test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors togg
     "the composed zones spread the authored record and replace ONLY the score leg with the table's rows (mutation: paint the raw zones and the score zone stays empty forever — red here)",
   );
   assert.match(body, /repaintScreen\(\s*s\.canvas,\s*zones,/, "the repaint consumes the composed zone records");
+  // 2.0 cap split (AD-28): the NEXT leg at the SHIPPED page must ride the
+  // 0.18 m SCREEN_NEXT_CAP_M floor, never the 0.09 m marquee cap. The
+  // containment/storage/scheduler/cabinets-qa mirrors call surfaces.ts with
+  // their own constants, so only these pins observe main.ts's own argument
+  // pairing (the executed tier still waits for the 3.2 harness, DW-44).
+  assert.match(
+    body,
+    /repaintScreen\(\s*s\.canvas,[\s\S]*?SCREEN_ATTRACT_CAP_M,\s*SCREEN_NEXT_CAP_M,/,
+    "the shipped repaint pairs the attract cap with the AD-28 NEXT cap, in order (mutation: swap these two args — red here)",
+  );
+  assert.match(
+    body,
+    /compositeScreen\(\s*s\.canvas,[\s\S]*?SCREEN_NEXT_CAP_M,/,
+    "the shipped composite feeds the busy-screen face the AD-28 NEXT cap (the NEXT row paints at 0.18 m on the live page)",
+  );
   assert.ok(body.includes("paintStep,"), "the repaint receives the tick-derived paint step (liveness source)");
   assert.ok(body.includes("three.markTextureUpdated(s.texture)"), "a repaint marks the SAME texture dirty (no second canvas)");
   // 1.9 moved pin: the arcadeDebug line gains the entry sequence (phase +
   // timeToPlayableMs + failNow) beside the rest — console-only, zero UI.
+  // 2.1 moved it again: the line gains the Core Audio Manager. 2.3 moved it
+  // once more: the line gains the atmosphere leg (per-cabinet haze/pulse/
+  // glow rows the frame writes — plain data for the smoke walk).
+  // 2.4 moved it again: the line gains the settings service (device rows +
+  // stored/degraded flags) and the guarded instances map (the boot tier's
+  // stateHash-identity pin reads the LIVE instances — settings never
+  // fork a seeded run).
   assert.ok(
-    MAIN.includes("window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry };"),
-    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), and the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law) — console-only, zero UI (AD-24)",
+    MAIN.includes("window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances, sitePage: sitePage! };"),
+    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), and the site-page controller (2.5 — state() open/closed/failed; 2.5 moved pin: the line gains the sitePage leg) — console-only, zero UI (AD-24)",
   );
   for (const banned of ["performance.now", "Date.now", "Math.random", "tickCount"]) {
     assert.ok(!body.includes(banned), `the 1.4 frame legs must not read ${banned} either (liveness derives from tick state)`);
@@ -184,7 +225,9 @@ test("1.5 seat wiring (1.6/1.7-moved pins): the seat service owns the game-cabin
   // 1.9 moved pin: the entry gate composes OUTSIDE the seat law — the
   // player system consumes the seat's view through the entry's input gate
   // (seated -> zeroed axes/aim, E kept; pre-control -> everything quiet).
-  assert.ok(MAIN.includes("player.step(1, entry.playerView(seat.playerView(input.takeView())));"), "the player system consumes the seat's view under the entry gate (1.9 composition law; the seat's own law byte-unchanged)");
+  // 2.4 moved it again: the third argument is the preset's EFFECTIVE bob
+  // scalar (at the shipped default rows the 1.2 bob law is byte-identical).
+  assert.ok(MAIN.includes("player.step(1, entry.playerView(seat.playerView(input.takeView())), bobAmplitude(settings.rows()));"), "the player system consumes the seat's view under the entry gate (1.9 composition law; the seat's own law byte-unchanged) plus the comfort preset's effective bob amplitude (2.4)");
   assert.ok(MAIN.includes('loop.addSystem("seat", () => seat.step(input.takeCodeView(), patronsRecords));'), "the seat maps raw codes onto declared slots inside the tick, AFTER the patrons dispatch, on the records the patrons system drained (1.6 pin move: the seat no longer drains — AD-23)");
   assert.ok(MAIN.includes("seat.setEventSink((rec) => presentations.get(rec.gameId)?.onEvent?.(rec.event));"), "the seat's drained records ride to the presentation half (sole M0 consumer)");
   assert.match(
@@ -196,7 +239,7 @@ test("1.5 seat wiring (1.6/1.7-moved pins): the seat service owns the game-cabin
   const body = frameBody(MAIN);
   assert.ok(body.includes("pres.drawFrame(instance.snapshot());"), "the game half paints from the instance snapshot every frame");
   assert.ok(body.includes("compositeScreen("), "the Core composites the game canvas under the Core-painted NEXT row");
-  assert.match(body, /compositeScreen\(\s*s\.canvas,\s*placement\.screenZones,/, "1.8: the COMPOSITE path keeps the raw authored zones — the table feeds the fallback face only, the vendored presentation's session HI-SCORE is not the Core table (AD-16)");
+  assert.match(body, /compositeScreen\(\s*s\.canvas,\s*faceZones,/, "1.8 pin moved by 2.6: the COMPOSITE path keeps the raw authored zones SPREAD (never the Core table — the vendored presentation's session HI-SCORE is not the table, AD-16) and hands the composite the announce-gated compose — the gate stays data-shaped, no signature change");
   assert.ok(body.includes("!containment.faultedFor(placement.gameId) &&"), "1.7: a quarantined sim half takes the fallback painter (the face gate widens past 'has a presentation')");
   assert.ok(body.includes("if (faceComposites) continue;"), "a compositing face still skips the paint-step fallback (the 1.5 gate law survives under the wider gate)");
 });
@@ -217,7 +260,8 @@ test("1.6 patrons wiring: one drain per tick in a patrons system registered BETW
   // mutating a finished object.
   assert.ok(MAIN.includes("const presenter = createFigurePresenter();"), "the kernel owns the reaction library + figure state");
   assert.ok(MAIN.includes("busyFor: (volumeId) => scheduler.busyFor(volumeId),"), "the seat's busy leg defers to the scheduler");
-  assert.ok(MAIN.includes("toggleWait: (volumeId) => scheduler.toggleWait(volumeId),"), "and the wait toggle");
+  assert.ok(MAIN.includes("playingFor: (volumeId) => scheduler.playingFor(volumeId),"), "2.6 (DW-67): the sit-vs-wait branch defers to the scheduler's live occupancy — busy is a texture, never a lock");
+  assert.ok(MAIN.includes("claimWait: (volumeId) => scheduler.claimWait(volumeId),"), "and the sticky wait claim defers too (2.6 moved pin: the toggleWait deferral retired with the toggle)");
   const schedBlock = creationBlock(MAIN, "scheduler");
   assert.ok(schedBlock.includes("createPatronScheduler({"), "the scheduler gets the seat through the SeatHandover interface (one direction, scheduler -> seat)");
   assert.ok(
@@ -372,8 +416,8 @@ test("1.7 containment wiring: the boot body lives behind attachGameEntries with 
 // handle exposure (console-only read-back, AC4's smoke half).
 test("1.8 storage wiring (AD-16): the service is a core import created with browser-edge defaults, the identity is generated EAGERLY at boot before loop.start, and the debug type carries the service", () => {
   assert.ok(
-    MAIN.includes('import { createStorageService, type StorageService } from "./storage.ts";'),
-    "storage is a core module consumed by the glue (AD-1 import direction: core -> core, games import nothing)",
+    MAIN.includes('import { browserStoragePort, createStorageService, type StorageService } from "./storage.ts";'),
+    "storage is a core module consumed by the glue (AD-1 import direction: core -> core, games import nothing); 2.4 widens the import with browserStoragePort — STILL the only route to the device store, the glue names no localStorage itself (moved-pin precedent)",
   );
   assert.ok(MAIN.includes("const storage = createStorageService();"), "the service is created with its browser-edge defaults (the localStorage port + crypto.randomUUID live behind the service's own try/catch — the glue reaches no device API directly)");
   // Same comment-stripped scan posture as the no-ui-dom single-owner scan:
@@ -393,17 +437,22 @@ test("1.8 storage wiring (AD-16): the service is a core import created with brow
 // stamp, and the one-shot workbench swap. The executed beat laws live in
 // core/entry.test.ts / core/room/door.test.ts / core/workbench.test.ts;
 // these pins prove the SHIPPED entry routes through them (DW-12 tier).
-test("1.9 entry-beat wiring: the whole boot runs inside ONE bootArcade() under a catch that mounts the workbench instead, the entry system registers BEFORE player and gates its view from outside the seat law, the camera branches on entry.phase, the front-door assembly re-poses and the street lights ramp from entry state every frame, markFrameRendered rides ONLY a successful render, the workbench swap is one-shot with removeCanvas first, and arcadeDebug carries the entry (AC1-AC4 wiring)", () => {
-  // Boot gate (AC4): one catch over the WHOLE body. The mount's
-  // removeCanvas is the append receipt (bootCanvas — null until the
-  // append runs), so even a boot fault AFTER the canvas is in leaves the
-  // body with one canvas, and the catch's own mount cannot die uncaught.
-  assert.ok(MAIN.includes("try {\n  bootArcade();\n} catch (err) {"), "the whole boot body runs under ONE catch at the device edge");
-  assert.ok(MAIN.includes("bootCanvas = renderer.domElement;"), "the append is receipted at boot scope (mutation: pass removeCanvas: null in the catch and a post-append boot fault leaves TWO canvases — the AC4 every-path law)");
-  assert.ok(MAIN.includes('mountWorkbench({ reason: "unsupported", removeCanvas: bootCanvas'), "the catch mounts the workbench INSTEAD of booting, removing the appended canvas if the fault came after the append");
-  assert.ok(MAIN.includes("} catch (mountErr) {"), "the boot catch guards its own mount (a broken document must not swallow the original boot error)");
+test("1.9 entry-beat wiring (2.5-moved pins): the whole boot runs inside ONE wrapped bootSite() under a catch that hands the failure to the site page, the entry system registers BEFORE player and gates its view from outside the seat law, the camera branches on entry.phase, the front-door assembly re-poses and the street lights ramp from entry state every frame, markFrameRendered rides ONLY a successful render, the workbench swap is one-shot with removeCanvas first, and arcadeDebug carries the entry (AC1-AC4 wiring)", () => {
+  // Boot gate (1.9 AC4, handoff target moved by 2.5 AC3): one catch over
+  // the whole boot. The page handoff keeps the append receipt (bootCanvas
+  // — null until the append runs) so even a boot fault AFTER the canvas
+  // is in leaves the body with one canvas, and the catch's own handoff
+  // cannot die uncaught. 2.5 moved pins, recorded not deleted: the catch
+  // body swapped mountWorkbench({...}) for the page controller's
+  // showFailure()/removeCanvas, and the single try now wraps bootSite().
+  assert.ok(MAIN.includes("try {\n  bootSite();\n} catch (err) {"), "2.5 moved pin (1.9 -> 2.5): the whole boot body runs under ONE catch at the device edge — now wrapping bootSite(), the page-mount + probe gate in front of bootArcade()");
+  assert.ok(MAIN.includes("bootCanvas = renderer.domElement;"), "the append is receipted at boot scope (mutation: drop the catch's sitePage.removeCanvas(bootCanvas) call and a post-append boot fault strands the canvas in the body — the fail-after-append boot leg executes the law; the AC4 every-path law)");
+  assert.ok(MAIN.includes("sitePage.showFailure();"), "2.5 moved pin: the catch hands the failure to the PAGE (the Epic-1 panel content lives on the site page pre-boot — AC3)");
+  assert.ok(MAIN.includes("if (bootCanvas != null) sitePage.removeCanvas(bootCanvas);"), "and the appended canvas leaves through the page's own single body removal (the AC4 every-path law survives the handoff move)");
+  assert.ok(!MAIN.includes('mountWorkbench({ reason: "unsupported"'), "2.5 moved pin recorded: the pre-boot catch no longer mounts the painted workbench (the count pin below proves 2 -> 1)");
+  assert.ok(MAIN.includes("} catch (mountErr) {"), "the boot catch guards its own handoff (a broken document must not swallow the original boot error)");
   assert.ok(MAIN.includes("function bootArcade(): void {"), "the boot body is exactly one wrapped function (mutation: leave boot code OUTSIDE the try and the half-boot ships)");
-  assert.equal((MAIN.match(/mountWorkbench\(\{/g) ?? []).length, 2, "exactly two mount sites: the boot gate and the one-shot frame swap — nowhere else in the glue");
+  assert.equal((MAIN.match(/mountWorkbench\(\{/g) ?? []).length, 1, "2.5 moved pin (2 -> 1): the pre-boot failure now rides the site page — the ONE remaining mount site is the one-shot mid-run frame swap (the entry.ts stall law stays byte-identical); nowhere else in the glue");
   // Entry system: registered BEFORE player (the gate composes the view the
   // player consumes on the same tick); supervisor-wrapped like every system
   // (the wrap law is core/loop.test.ts; the call site is pinned here).
@@ -445,4 +494,191 @@ test("1.9 entry-beat wiring: the whole boot runs inside ONE bootArcade() under a
   assert.ok(renderAt >= 0 && stampAt > renderAt, "the frame stamp rides AFTER the render call returned (a throwing render never counts — while ZERO frames have rendered the stall law drives the workbench, AC4; a wedge AFTER the first rendered frame is outside this story's matrix — deferred, review pass 1)");
   // Debug surface gains the entry (console-only trigger for the swap).
   assert.ok(MAIN.includes("entry: EntrySequence;"), "the arcadeDebug type carries the entry sequence");
+});
+
+// Story 2.1 (AC: one manager, one graph): the boot wiring pins — exactly
+// one AudioContext construction site in the boot body, the audio system
+// registered after patrons/seat (the mix reads this tick's settled
+// occupancy), the three wired gestures each carry a resume attempt, and
+// arcadeDebug gains the manager. The existing input pin substrings
+// (canvasClick, mouseDown, key(e.code, true)) stay byte-unchanged above.
+test("2.1 audio wiring: one AudioContext construction, audio after seat, gesture-driven resume, arcadeDebug carries the manager", () => {
+  const constructions = MAIN.match(/new AudioContext\(/g) ?? [];
+  assert.equal(constructions.length, 1, "exactly one AudioContext construction site in main.ts \u2014 the repo's one graph (AD-7)");
+  assert.ok(MAIN.includes("graph: buildAudioGraph(),"), "the manager gets its graph from ONE guarded site (the seam idiom, like the Three injection)");
+  assert.ok(MAIN.includes("return createWebAudioGraph(new AudioContext());"), "the sole construction is injected into the manager's browser adapter");
+  // The boot gate (AC4) turns a THROWING boot into the workbench — so an
+  // insecure origin (no AudioContext global on plain http) or a throwing
+  // constructor must take the silent graph INSIDE bootArcade, never reach
+  // that gate: audio absence is silent, never a lost room (AD-15).
+  assert.ok(
+    MAIN.includes('if (typeof AudioContext === "undefined") return createSilentGraph();') &&
+      MAIN.includes("} catch {\n      return createSilentGraph();\n    }"),
+    "no AudioContext global AND a construction throw both fall to the silent graph (mutation: delete either leg and the room dies on a blocked-audio environment \u2014 red here)",
+  );
+
+  // AD-15/AD-23: audio joins the system order AFTER patrons/seat, so every
+  // tick mixes against this tick's settled occupancy.
+  const patronsAt = MAIN.indexOf('loop.addSystem("patrons"');
+  const seatAt = MAIN.indexOf('loop.addSystem("seat"');
+  const audioAt = MAIN.indexOf('loop.addSystem("audio"');
+  assert.ok(patronsAt > 0 && seatAt > patronsAt && audioAt > seatAt, "registration order: ... patrons -> seat -> audio");
+  const audioBlock = MAIN.match(/loop\.addSystem\("audio", \(\) => \{([\s\S]*?)\n {2}\}\);/);
+  assert.ok(audioBlock, "the manager body is one supervisor-wrapped system BLOCK (2.6 moved pin: the 2.1 one-liner grew the cue-drain leg inside the same slot)");
+  assert.ok(audioBlock[1].includes("for (const cue of scheduler.drainWaitCues()) audio.waitCue(cue.volumeId);"), "2.6 (DW-67): the wait-claim cues cross from the scheduler to the ONE Manager in the audio system slot (AD-6 plain-data records, AD-7 one graph) — no other consumer exists");
+  assert.ok(audioBlock[1].includes("audio.tick();"), "the mix law still runs inside the same registered block");
+  assert.ok(audioBlock[1].indexOf("drainWaitCues()") < audioBlock[1].indexOf("audio.tick();"), "the drain leg PRECEDES the mix tick — the claim's envelope rides this tick's settled queue (AD-23 phase order at the shipped entry)");
+
+  // Autoplay law at the device edge: click, mousedown and keydown each
+  // attempt one resume (rejected attempts are swallowed in the manager and
+  // retried by the next gesture — no timer in main.ts for it).
+  assert.ok(MAIN.includes('canvas.addEventListener("click", () => audio.requestResume());'), "click attempts resume");
+  assert.ok(MAIN.includes('window.addEventListener("mousedown", () => audio.requestResume());'), "mousedown attempts resume");
+  assert.ok(MAIN.includes('window.addEventListener("keydown", () => audio.requestResume());'), "keydown attempts resume");
+  assert.ok(!/\bset(Timeout|Interval)\s*\(/.test(MAIN), "resume is gesture-driven: no setTimeout/setInterval CALL anywhere in the glue (the pin bans the call form, not any pair of words around 'audio')");
+
+  // Debug surface carries the manager (mix numbers are plain data; the
+  // by-ear claim is browser-tier, never made from here).
+  assert.ok(MAIN.includes("audio: AudioManager;"), "the arcadeDebug type carries the audio manager");
+});
+
+// Story 2.3 (AC1-AC4 wiring): the glow-ramp pins. The executed gradient
+// lives in core/room/atmosphere.test.ts (laws) and the fake-rig pin in
+// core/room/scene.test.ts (handles observable in the recorded graph);
+// these pins prove the SHIPPED entry routes the frame's light tier through
+// the laws and the handles (DW-12 tier), and that the wiring stays
+// asymmetric by construction: no audio surface anywhere in the glow ramp.
+test("2.3 atmosphere wiring: the spill tier builds exactly once from the volume + placement records at scene assembly, frame() applies nominal x pulse x haze onto the cabinet light handles AND every bleed node AND the debug legs, the glow block sits between the figure re-pose and the draw legs, arcadeDebug carries the additive atmosphere leg, and the wiring touches no audio/occlusion surface (AC1-AC4 wiring)", () => {
+  assert.ok(MAIN.includes('} from "./room/atmosphere.ts";'), "the tier is imported at the device edge");
+  assert.equal((MAIN.match(/buildSpillNodes\(/g) ?? []).length, 1, "exactly ONE spill-tier build site — boot scope, the buildRoomScene idiom (a per-frame build would rebuild the graph 60x/s)");
+  assert.ok(MAIN.includes("buildSpillNodes(three, scene, collisionVolumes, cabinetPlacements);"), "the build rides the REAL volume list + authored placements through the injected seam (the same three/scene the room build got — one geometry source, AC2)");
+  assert.ok(MAIN.includes("handles.cabinetLights"), "the glow ramp's source is the RoomHandles.cabinetLights pair — the SAME two lights 2.0 built, no new face lights");
+  assert.ok(MAIN.includes("center: placementGeometry(placementByVolumeId(pair.volumeId).slotId).center,"), "the haze rig measures from the placement's AUTHORED body centre — mutation: center to {x:0,z:0} reddens HERE while the law suites stay green (the shipped gradient would flatten to distance-from-origin, AC1)");
+  assert.ok(MAIN.includes("rigsByVolumeId.set(pair.volumeId, rig);"), "the rig map keys by the handle's volumeId — the pairing the bleed loop rides (mutation: delete -> red here)");
+  assert.ok(MAIN.includes("rig.bleed.push(node);"), "every built bleed node lands on its source cabinet's rig — an ungrouped node ships dark forever, the inert-tier bug this story exists to fix (mutation: delete -> red here)");
+  const body = frameBody(MAIN);
+  assert.ok(body.includes("glowPulse(cabinets.phase)"), "the pulse rides the cabinet phase counter (kernel tick state, AD-3/AD-15)");
+  assert.ok(body.includes("hazeFactor(distanceM)"), "the haze rides this frame's camera distance (the pose the camera branch above just wrote from tick state)");
+  assert.ok(body.includes("camera.position.x - rig.center.x") && body.includes("camera.position.z - rig.center.z"), "distance is camera pose minus the authored body centre — no new per-frame pose state (AC1)");
+  assert.ok(body.includes("const distanceM = Math.sqrt(dx * dx + dz * dz);"), "the metric is pinned: XZ Euclidean (mutation: Manhattan sums red this while every law/rig suite stays green — the shipped haze would silently reshape)");
+  assert.ok(body.includes("const glow = CABINET_LIGHT_INTENSITY * pulseApplied * haze;"), "nominal x pulse x haze — the authored nominal is multiplied, never retyped (the haze tier acts on point lights only)");
+  assert.ok(body.includes("const spillGlow = SPILL_INTENSITY * pulseApplied * haze;"), "each bleed node rides the same law on its SOURCE cabinet's nominal — the gradient carries into the blind spots (AC3)");
+  // Pin EVERY assignment — a droppable line is an unwired law.
+  assert.ok(
+    body.includes("rig.pair.halo.intensity = glow;") &&
+      body.includes("rig.pair.spill.intensity = glow;") &&
+      body.includes("for (const node of rig.bleed) node.light.intensity = spillGlow;") &&
+      body.includes("rig.leg.distanceM = distanceM;") &&
+      body.includes("rig.leg.hazeFactor = haze;") &&
+      body.includes("rig.leg.pulseApplied = pulseApplied;") &&
+      body.includes("rig.leg.glowIntensity = glow;"),
+    "every glow-ramp ASSIGNMENT is pinned: drop a handle line and one of the two 2.0-built lights stays dark-built forever (the inert-tier bug this story exists to fix); drop the bleed line and the spill tier ships as dark nodes; drop a leg line and the smoke walk loses its gradient readout (mutation: delete any one — red here)",
+  );
+  const figuresAt = body.indexOf("for (const f of figures)");
+  const glowAt = body.indexOf("const pulseApplied = glowPulse(");
+  const paintAt = body.indexOf("const paintStep = screenPaintStep(cabinets);");
+  const renderAt = body.indexOf("renderer.render(scene, camera);");
+  assert.ok(
+    figuresAt >= 0 && glowAt > figuresAt && glowAt < paintAt && paintAt < renderAt,
+    "the glow ramp is the frame's light leg: after the figure re-pose, before the draw legs and the render (the frontDoorRamp posture — render READS kernel state, never paces it)",
+  );
+  assert.ok(MAIN.includes("atmosphere: AtmosphereDebug[];"), "the arcadeDebug TYPE carries the additive atmosphere leg (console-only, zero UI, AD-24)");
+  // AC4 at the wiring level: the 2.3 wiring imports nothing from
+  // core/audio/ (the sole audio import is 2.1's manager), and the glow
+  // ramp in frame() names no audio/occlusion surface (comments stripped —
+  // the law is about mechanism, not prose).
+  const audioImports = MAIN.match(/from "\.\/audio\/[^"]+"/g) ?? [];
+  assert.equal(audioImports.length, 1, 'main.ts imports exactly ONE core/audio module (2.1\'s "./audio/manager.ts") — the atmosphere wiring adds none');
+  const noComments = body.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const banned of ["occlusion", "segHitsRect", "audio", "Panner", "emissive"]) {
+    assert.ok(!noComments.includes(banned), `the glow ramp in frame() carries no ${banned} surface — AC2 asymmetry by design, and AC6's other half: the frame's light leg writes point-light intensity only, emissive faces are NEVER ramped (the DW-23 exposure budget and screen-stays-brightest law ride build-tier only)`);
+  }
+});
+
+// Story 2.4 (Code Map: "wiring pins for the new boot block"): the settings
+// tier's boot posture — eager service, getters as the live seam into every
+// consumer, the crossing-detector system, and the panel/vignette built
+// OVER THERE (core/settings-ui.ts + the no-ui-dom leg counts its DOM; this
+// file grows no markup, and the DOM-growth pins above stay byte-unchanged).
+test("2.4 settings/exit boot block: eager service before consumers, scalars ride live getters, the crossing system reads only tick state, and the panel/vignette/hash legs land with no markup grown here", () => {
+  assert.ok(MAIN.includes("const settings = createSettingsService({"), "the settings service is created eagerly (the storage.visitorId pattern — the seed lands before the door opens)");
+  assert.ok(MAIN.includes("storage: browserStoragePort(),"), "the device store is reached ONLY through storage.ts's browser-port factory (the single-owner scan binds this)");
+  assert.ok(MAIN.includes('prefersReducedMotion: () => matchMedia("(prefers-reduced-motion: reduce)").matches'), "the first-visit seed port is the LOCAL reduced-motion read (AD-18: the sealed bundle stays sealed)");
+  assert.ok(
+    MAIN.indexOf("const settings = createSettingsService({") < MAIN.indexOf("const camera = new THREE.PerspectiveCamera("),
+    "settings boots BEFORE its first consumer — FOV feeds camera construction (mutation: build the camera at 60 and a stored 90 is ignored forever)",
+  );
+  assert.ok(MAIN.includes("new THREE.PerspectiveCamera(fov(settings.rows())"), "the camera opens at the stored FOV (defaults = 60 = the 1.x construction, byte-identical)");
+  assert.ok(MAIN.includes("bindingTable: () => bindingTable(settings.rows()),"), "the remap table rides the input service as a live getter (no service rebuild — AD-7)");
+  assert.ok(MAIN.includes("lookSource: () => settings.rows().lookSource,"), "the look-source gate rides live too");
+  assert.ok(MAIN.includes("lookEnabled: () => !exitViewOpen,"), "the settings page owns the keyboard while it is up: the LOOK channel is gated (arrows navigate the page, stray drags turn nothing) while MOVEMENT stays live — the walk-back law, AC7 (mutation: drop the wiring -> the boot tier's gate leg is red)");
+  assert.ok(MAIN.includes("aimMultiplier: () => aimMultiplier(settings.rows()),"), "the sensitivity multiplier rides live too (50 -> 1.0 = the 1.2 law byte-unchanged)");
+  assert.ok(MAIN.includes("focusStrength: () => focusStrength(settings.rows()),"), "the focus-mix strength rides the audio manager as a live getter into mix.ts");
+  assert.ok(MAIN.includes("audio.setMasterGain(masterGain(settings.rows()));"), "the master gain boots at the row's gain (100 -> 1.0 = the 2.1 graph unchanged at defaults)");
+  assert.ok(MAIN.includes("camera.fov = fov(rows);"), "a slider commit lands on the LIVE camera (matrix Slider-commit row — projection update right behind it)");
+  assert.ok(MAIN.includes('loop.addSystem("exit", () => {'), "the crossing detector is a kernel system: pure tick pose state, no wall clock, no DOM pointer events");
+  assert.ok(MAIN.includes("p.z >= streetEdgeZ && Math.abs(p.x) <= doorFront.max.x"), "the open condition derives from the AUTHORED volume records, never retyped literals");
+  assert.ok(MAIN.includes("p.z <= doorFront.min.z"), "the door's inner face is the close side — the volume gap IS the dead-band (no per-tick flapping)");
+  assert.ok(
+    MAIN.includes('if (entry.phase() !== "control") return;'),
+    "the detector is CONTROL-phase law: defensive guard over the entry window (matrix #settings-at-load row; the boot tier falsifies the never-auto-close LAW through the openedByCrossing arm — the entry dolly is view-side, so this line alone is text-tier-pinned)",
+  );
+  assert.ok(MAIN.includes("document.exitPointerLock();"), "opening the exit view releases the pointer lock SILENTLY (no prompt, no message — UX-DR18 posture)");
+  assert.ok(MAIN.includes("player.teleport({ ...ENTRY_SPAWN, pitch: 0 });"), "Back to the arcade re-enters at the authored spawn, same document — no navigation, no reload (and no claim restored: the absence laws already ran)");
+  assert.ok(MAIN.includes("mountSettingsPanel({"), "the panel is BUILT by core/settings-ui.ts (the injected-doc module); main.ts itself grows no markup");
+  assert.ok(MAIN.includes("vignetteOverlay = mountVignetteOverlay(document);"), "the vignette overlay is created ONCE at boot, by settings-ui (off at rest, display-only toggle)");
+  assert.ok(MAIN.includes('if (location.hash === "#settings") openExitView();'), "the deep link boots straight into the exit view over the street/entry context (matrix #settings row; 2.5's skip-link hook)");
+  assert.ok(
+    (MAIN.match(/input\.visibilityChanged\(\)/g) ?? []).length === 4,
+    "exactly four call sites: the two 1.2 listener sites (visibilitychange, blur) stay, plus panel open + close (the buffer-drop idiom — no held key walks through the panel)",
+  );
+  assert.ok(MAIN.includes("settings: SettingsService;") && MAIN.includes("instances: Map<string, GameInstance>;"), "the arcadeDebug TYPE carries the additive 2.4 legs (the boot tier's stateHash-identity read side)");
+});
+
+// Story 2.5 (Code Map: "NEW text pins for the site-page boot block" —
+// model: the 2.4 settings/exit boot block above): the page mounts BEFORE
+// the renderer exists, the probe gate runs before bootArcade(), the boot
+// catch hands failure to the page, the canvas label lands at renderer
+// construction, and the skip link reaches the real openExitView seam. The
+// executed half — body order, the recorded label pair, dismissal, and the
+// probe-fail fourth boot — is core/main-boot-qa.test.ts's 2.5 tier.
+test("2.5 site-page boot block: page mounted before the renderer, probe gate before bootArcade, catch hands the failure to the page, canvas label at construction, skip link wired to openExitView", () => {
+  assert.ok(MAIN.includes("sitePage = mountSitePage(document, {"), "the site page is mounted by core/site-page.ts (the injected-doc module; main.ts still grows no markup — the no-ui-dom leg counts the page's DOM over there)");
+  assert.ok(MAIN.includes("import {\n  CANVAS_LABEL,\n  mountSitePage,\n  probe3d,\n  type SitePage,\n} from \"./site-page.ts\";"), "the page module is imported by name (site-page is core-internal, AD-1 — depcheck reads the direction)");
+  const mountAt = MAIN.indexOf("sitePage = mountSitePage(document, {");
+  const probeAt = MAIN.indexOf("if (!probe3d(document)) {");
+  const bootCallAt = MAIN.indexOf("  bootArcade();\n}");
+  const rendererAt = MAIN.indexOf("new THREE.WebGLRenderer(");
+  const labelAt = MAIN.indexOf('renderer.domElement.setAttribute("role", "img");');
+  const appendAt = MAIN.indexOf("document.body.appendChild(renderer.domElement)");
+  assert.ok(mountAt >= 0 && probeAt > mountAt && probeAt < bootCallAt, "the mount precedes the probe gate, and the gate precedes the bootArcade() call — detection-before-canvas in source order (mutation: reorder and the probe-fail boot boots a room, reddening this and the fourth-boot leg)");
+  assert.ok(probeAt < rendererAt && bootCallAt < rendererAt, "the renderer is constructed only INSIDE bootArcade, behind the gate — the probe answers before any canvas exists (AC3)");
+  assert.ok(MAIN.includes("    sitePage.showFailure();\n    return;\n  }"), "probe fail: the failure block lands on the page and bootArcade NEVER runs — the entry never half-loads (mutation: drop the return and the boot continues into a renderer throw -> the fourth-boot boot tier reddens)");
+  assert.ok(MAIN.includes("if (sitePage != null) {"), "the catch guards the handoff (a mountSitePage throw leaves no page to show failure on — one logged line, never an uncaught second throw)");
+  assert.ok(labelAt > rendererAt && labelAt < appendAt, "the canvas label pair lands right after renderer CONSTRUCTION, before the canvas is appended (AC2/UX-DR22)");
+  assert.ok(MAIN.includes('renderer.domElement.setAttribute("aria-label", CANVAS_LABEL);'), "aria-label rides the single exported constant (the boot shim's attribute recorder asserts the recorded pair at the boot tier)");
+  assert.ok(MAIN.includes("onEnter: () => sitePage?.close(),"), "the entry control dismisses through the controller's idempotent close() (matrix Entry-click row; dismissal idempotence is executed at the boot tier)");
+  assert.ok(MAIN.includes("onSettings: () => openSettingsHook(),"), "the skip link reaches the glue seam — not a mock panel (Rule 1 Integration: the boot tier fires it against the REAL openExitView)");
+  assert.ok(MAIN.includes("openSettingsHook = openExitView;"), "the seam IS the idempotent openExitView the hash hook uses — never a reload, never a hash clear (2.4 BH-9 posture; the assignment sits inside bootArcade, before any click can land — a probe-fail page carries no skip link)");
+  assert.ok(
+    MAIN.indexOf("openSettingsHook = openExitView;") < MAIN.indexOf('if (location.hash === "#settings") openExitView();'),
+    "the hook is armed before the deep-link hook runs (one path for both entries into the exit view)",
+  );
+  assert.ok(MAIN.includes("onReload: () => location.reload(),"), "the failure block's Reload is the real one, wired at the glue — the page module never names the navigation primitive (workbench's injected-reload idiom)");
+  assert.ok(MAIN.includes("sitePage: SitePage;"), "the arcadeDebug TYPE carries the additive 2.5 leg (field-access readers only — the boot tier reads state())");
+});
+
+// Story 2.6 (DW-67/DW-68) glue pins: the announce gate and the wait-cue
+// drain in the SHIPPED entry. The executed half lives in the scheduler
+// suites (queue/occupancy law + cues) and core/audio/manager.test.ts
+// (the cue subgraph); these pins prove main.ts routes queue state to the
+// renderer AND the mix — the I/O matrix's "queue state feeds… the
+// Core-painted face" row at the shipped wiring, DW-44 tier.
+test("2.6 glue: busyGate defers playingFor/claimWait, the frame composes the NEXT leg through the announce gate on BOTH paint paths, the repaint gate widens to announce flips, and the audio block drains the wait cues before the mix tick", () => {
+  const body = frameBody(MAIN);
+  assert.ok(body.includes('c.occupancy === "patron-autoplay" || c.queue.length > 0'), "announce = Patron mid-play OR a held claim, read from scheduler.state() — visitor-seated does NOT announce (Design Notes 6; mutation: add visitor-seated and a seated Cabinet keeps its NEXT row — red here)");
+  assert.ok(body.includes("if (paintStep !== lastScreenPaintStep || announceChanged)"), "occupancy/queue transitions ARE paint steps: an announce flip repaints inside a steady paint step (matrix transition row)");
+  assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? tableZones.next : ""'), "the FALLBACK face gates NEXT on the announce data — empty zone renders nothing (the score-row empty-zone precedent; AD-28 geometry untouched)");
+  assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? placement.screenZones.next : ""'), "the COMPOSITE face gates NEXT the same way — both paint paths honour the gate (AC2)");
+  assert.ok(body.includes("lastAnnounce = announceByVolume;"), "the gate records the announce map it just painted (a gate that never records would repaint every frame — the 1.5 cost law intact)");
 });

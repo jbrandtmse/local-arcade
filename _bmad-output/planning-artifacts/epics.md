@@ -129,7 +129,7 @@ NFR-12: Counter-metrics (do not optimize) — cabinet count (SM-C1) and raw visu
 
 UX-DR1: Implement the color token system as authored: room envelope (Room Black `#15110E`, Wall Warm `#2E241D`, Wall Panel `#4A3628`, Carpet Base/Pattern `#221B27`/`#3E3046` low-contrast octagon/weave); eight glow anchors (`glow-marquee #FFC46B`, `glow-pink #FF4FA3`, `glow-cyan #5BC8FF`, `glow-green #57E6A3`, `glow-violet #B07CFF`, `glow-orange #FF9A5C`, `glow-red #FF6B5E`, `glow-steel #7FB0C9`) used only as light/material identity from machines and zone fixtures — never painted on walls; in-world paper surfaces (Paper Card `#F2E8D4` / Card Ink `#2A241C`, Nameplate Brass `#D8C48F`, Sign Chalk `#E8E4DD`); outside-fiction UI trio (`ui-surface #191919`, `ui-text #EDEDED`, `ui-muted #9A9A9A` hint/disabled only, `ui-accent` = cyan glow, `ui-border`, `ui-focus`). No pure white or pure black fills; no chromatic color in the room that isn't light-from-a-machine.
 
-UX-DR2: Implement the world-scale typography system, enforced by a legibility lint (size table × distance × lux): Chakra Petch marquee-title (cap 0.18m, legible ~15m; provisional face — swap candidate Saira Condensed must pass the table); Archivo Narrow instruction-heading (x-height ≥20mm) / Archivo instruction-body (x-height ≥12mm at 0.5m, era operators'-sheet voice); Archivo Narrow caps room-sign (cap ≥60mm at 3m); Spectral nameplate (cap ≥30mm at 2m, museum voice); IBM Plex Sans (24px/600 heading, 16px/1.6 body) outside-fiction pages only. Marquees carry `Manifest.title` only.
+UX-DR2: Implement the world-scale typography system, enforced by a legibility lint (size table × distance × lux): Chakra Petch marquee-title (cap 0.09m, ONE line, emissive-lit from the in-body marquee face centred ~1.71m; legible ~8m lit; provisional face — swap candidate Saira Condensed must pass the table); Archivo Narrow instruction-heading (x-height ≥20mm) / Archivo instruction-body (x-height ≥12mm at 0.5m, era operators'-sheet voice); Archivo Narrow caps room-sign (cap ≥60mm at 3m); Spectral nameplate (cap ≥30mm at 2m, museum voice); IBM Plex Sans (24px/600 heading, 16px/1.6 body) outside-fiction pages only. Marquees carry `Manifest.title` only.
 
 UX-DR3: Implement spacing/scale anchors as world units: eye height 1.60m; walk speed 1.4 m/s with head bob ±0.04m; stand-up cabinet width ~0.60m; Wall Slot pitch 1.40m; aisles never narrower than 1.20m; room interior ~19m × 12.5m (too big to take in at once, sized for 50-cabinet honesty); outside-fiction gutter 24px and spacing scale 4/8/16/32px.
 
@@ -137,7 +137,7 @@ UX-DR4: Implement the shape language: 0px radius for cabinet shells/screens/beze
 
 UX-DR5: Marquee component — glow-marquee (or the game's art-lit variant) lettering of `Manifest.title` on a dark cabinet-top bar, lit from within, never below the authored cap height; game name only.
 
-UX-DR6: Cabinet screen surface treatment (Core-owned): attract / score table / NEXT / replay playback all render here; score table in era-CRT voice at instruction-heading scale rules; NEXT signal at the marquee's authored minimum, legible from across the room (rung-2 of the pull ladder works without audio); fault fallback keeps marquee + screen motion alive; screen glows in the machine's own hue family.
+UX-DR6: Cabinet screen surface treatment (Core-owned): attract / score table / NEXT / replay playback all render here; score table in era-CRT voice at instruction-heading scale rules; score table and NEXT signal are content-gated — each paints only when it has something to say (the NEXT row only while the Cabinet announces: Patron mid-play or a held wait-claim; an always-painted reserved panel breaks the fiction — owner walk 2026-11-28); NEXT at its own authored minimum (0.18m cap, independent of the marquee cap) when painted, legible from across the room (rung-2 of the pull ladder works without audio); fault fallback keeps marquee + screen motion alive; screen glows in the machine's own hue family.
 
 UX-DR7: Instruction Card — generated from Manifest attribution + rules text; Paper Card stock behind the coin door; heading + rules + attribution; print budget: one rule per line, capped length; card↔Workshop-drawer pairing.
 
@@ -214,7 +214,7 @@ A visitor drifts toward a sound around a pillar, catches the attract glow, and s
 
 **FRs covered:** FR-3 *(FR-5 and SM-1 re-measured here)*
 
-**Implementation notes:** Core Audio Manager, occluder collider set (sound + sightlines on one geometry), proximity-ladder mix + seated focus mix, hysteresis (numbers may wait for M2 thresholds; behavior verifiable at the walk). Settings page (UX-DR14) and site page (UX-DR15) land here — the accessibility walk cannot happen without comfort presets and subtitles. Gate: the M1 human walk is the release boundary.
+**Implementation notes:** Core Audio Manager, occluder collider set (sound + sightlines on one geometry), proximity-ladder mix + seated focus mix, hysteresis (numbers may wait for M2 thresholds; behavior verifiable at the walk). Settings page (UX-DR14) and site page (UX-DR15) land here — the accessibility walk cannot happen without comfort presets and subtitles. Gate: the M1 human walk is the release boundary. Story 2.6 (DW-67/DW-68) is the owner-walk fix pass: busy-cabinet legibility, the sticky wait-claim, and the content-gated NEXT row land before the walk so SM-1 walks the fixed room.
 
 ### Epic 3: The Arcade Grows Itself — Pipeline, Proof, and Repair *(M2)*
 A second Game goes spec→registered end-to-end: Game-build contract + contract harness, append-only ledger, the five Factory skills, Registration on a green four-layer gate, deterministic Layout System placement, generated Instruction Card crediting the model, both standard shells equipped per Manifest, refurbish/remove lifecycle — zero hand-placement, zero Core edits (SM-2). Every run is kernel-recorded, replayable headlessly (`tools/replay`) and in-room, and reportable via the claim-check fixture + `/api/report`. The M2 numeric thresholds land here — M2 acceptance is incomplete without them. The public deployment posture (one hashed static bundle, nginx, CI re-verify, rsync) ships with this epic.
@@ -412,6 +412,23 @@ So that Epic 1 merges with no burndown debt: two CI/tooling gaps, one test-law g
 
 The full pull ladder with zero UI hints — occluded spatial sound → attract graphics → Patron intensity — so a Visitor drifts toward a sound around a pillar, catches the attract glow, and sits down. Both SM-1 variants (normal audio AND master-muted) pass the M1 human walk, with Deaf/HoH and low-vision testers as mandatory participants.
 
+### Story 2.0: Epic 1 Deferred Cleanup
+
+As the owner (the lead opening Epic 2),
+I want the items that Epic 1's retrospective review and the Epic-2 X.0 triage place inside this epic's footprint closed in one bounded pass,
+So that Epic 2 starts with the prior epic's cleanup debt closed: the owner-reported mouse-look camera flip at extreme yaw, deferred by the owner's 2026-11-23 ruling to exactly this pass over the backlog.
+
+**Acceptance Criteria:**
+
+- DW-24: mouse-look: mousing far left/right makes the view become the floor (view flips/slams to floor at extreme yaw after big horizontal drags) — reproduced at extreme yaw beyond the ~2.5 rad drags the Epic-1 smokes used, then fixed in the Core player look math (yaw wrap / pitch clamp) with a falsifiable extreme-yaw test pinning the law (ledger; owner report 2026-11-23; X.0 triage 2026-11-26)
+- DW-29 (reopened): the stand-up cabinet reads as a real 1980s upright, not a vending machine — the shell is rebuilt from the owner-authored SIDE_PROFILE/INNER_PROFILE polygons extruded via ExtrudeGeometry (room stays box-only), assembled in a per-cabinet local-frame group placed by placementGeometry + exported closedYaw, with screen/control-panel/marquee/speaker-grille/coin-door-frame/contact-shadow assemblies (ledger; owner corrective task 2026-11-26)
+  - byte-identical: cabinetAABB, collisionVolumes, the 0.60×0.60 footprint, SHELL.body, SHELL.screen.width/height (0.44/0.52), coinDoorPose/toggleCoinDoor/SHELL.coinDoor/SHELL.coinSlot world-space meshes, cabinetPlacements, attract phase law, paintScreen/repaintScreen/compositeScreen/drawScreen, games/, core/contract/, kernel tick
+  - kind 'cabinet' volumes stay in the list but draw no mesh; the shell silhouette stays inside the volume AABB except the open coin door and side-art decals
+  - emissive on exactly 2 materials per cabinet (screen face, marquee face); one-line marquee at cap 0.09 m keeping the fit law (throw below −0.5 em spacing, cap never shrunk); NEXT row keeps its own 0.18 m floor (AD-28 untouched)
+  - new colour tokens live in tokens.ts only (hex-outside-tokens scan stays green); sRGB + anisotropy + ACES tone mapping land in main.ts — DW-23 reopen_if fires: exposure bounds and CABINET_LIGHT_INTENSITY are re-derived under the tone curve with the screen the brightest face, then re-pinned
+  - budgets: ≤1500 triangles and ≤30 meshes per cabinet; geometries/materials shared across cabinets; per-cabinet textures only for screen/marquee/side-art/overlay; part counts computed from the part list, never typed
+  - test laws narrowed, never deleted; 8 new verification tests run in Node against real three.js; full local loop green (typecheck, test, depcheck, lint-bans, registry drift, build); 4 evidence screenshots to implementation-artifacts/evidence/; the task's 9-question acceptance checklist answered yes in the story report
+
 ### Story 2.1: Core Audio Manager — attract sound that occludes and swells
 
 As a Visitor,
@@ -485,9 +502,30 @@ So that I'm never ambushed by a half-loaded canvas, and nobody is promised an ex
 **And** the 3D canvas carries an entry label for assistive tech (UX-DR22)
 **And** the unsupported/underpowered-browser panel from Epic 1 lives on this page — detection before the canvas, entry never half-loads (UX-DR15)
 **And** page language is plain declarative workbench voice — no era cosplay, no marketing (UX-DR15)
-**And** the non-sighted-completion claim is NOT made yet — it is earned by Story 2.6's spike and then claimed or disclaimed here, verbatim per outcome (UX-DR22)
+**And** the non-sighted-completion claim is NOT made yet — it is earned by the Story 2.7 M1-walk spike and then claimed or disclaimed here, verbatim per outcome (UX-DR22)
 
-### Story 2.6: The M1 walk — SM-1 in both variants, honestly measured
+### Story 2.6: A busy machine shows it is busy — and so does waiting
+
+As a Visitor,
+I want a busy cabinet to read busy, my wait-claim to be sticky and perceptible, and no E press to ever silently undo what I meant,
+So that "busy" stays a texture and never a trap — the owner's round-2 walk found the machine unreachable and the queue invisible.
+
+**Acceptance Criteria:**
+
+- DW-67: occupancy, the wait-claim, and their confirmation become perceivable room facts; the silent toggle is gone (ledger; routed by correct-course 2026-11-28)
+  - **Given** a busy-tracked Cabinet, **when** no Patron is actually mid-play (scheduler occupancy is not `patron-autoplay` — the Cabinet sits in its attract dwell with no figure at it), **Then** E#2 **sits** — the sit branch opens whenever nothing is playing (today `busyFor` is occupancy-independent and B0 never opens it)
+  - **And** while a Patron is mid-play, E at the targeted Cabinet never silently drops a held claim — a repeat press re-affirms it (sticky claim; `toggleWait`-as-toggle is retired); a claim releases only on handover, on the 1.7 fault void, on the stand law, or when the Visitor leaves the Cabinet's TARGET_REACH and stays out an authored dwell (tick-derived constant; provisional value, M2-config tier like DW-60)
+  - **And** join and re-affirm emit a kernel event the Audio Manager renders as an authored era cue at the coin slot — same footing as the tip-jar clink (AD-6, AD-25, AD-7); never a UI beep (UX-DR25); the Cabinet's NEXT row reflects the held claim (see the DW-68 gate below); no floating text, no prompts
+  - **And** bounded give-up: at the next break after a held claim, a present Visitor takes over — autoplay never re-launches past a present claimant; the present-beats-queue-head law is pinned falsifiably; richer Patron give-up staging rides Story 3.9
+  - **And** queue state reaches the renderer: the scheduler's Cabinet view (`queue` is already in it) feeds presenter, Audio Manager, and the Core-painted face; the waiting Visitor stays the first-person player — no waiting-figure pose at M1 (Story 3.9 adds waiting Patrons)
+  - **And** test laws narrowed, never deleted: `core/patrons/scheduler.test.ts` toggle legs become sticky-claim legs (a repeat claim-press keeps the claim); `core/patrons/scheduler-breaks.test.ts` absence-persist legs gain the dwell release alongside the no-re-press honour; the pose-byte-identical-on-join leg survives — confirmation is sound and screen, never pose
+- DW-68: the NEXT row becomes content-gated — it paints only while the Cabinet is announcing: Patron mid-play or a wait-claim held (ledger; routed by correct-course 2026-11-28; the announcement-content half continues at Story 3.9)
+  - **Given** the authored `screenZones.next` data stays, **Then** the paint gate follows the score-zone precedent — an empty zone renders nothing, not a reserved silent panel (`core/room/cabinets.test.ts:92` precedent; Story 1.6's own "when busy" law finally holds)
+  - **And** both paths gate: attract `drawScreen` and busy `compositeScreen`; occupancy/queue transitions count as paint steps under the repaint-on-change law
+  - **And** rework face: `core/room/cabinets.test.ts:460` gains a gate-false leg ("MOON","PATROL" only) beside the gate-true leg; the steady-text law narrows to state-constant spans; `core/patrons/scheduler.test.ts:596-603` busy-composite pins stay green (gate true while busy); `core/main-glue.test.ts:186/191` stay green — the NEXT cap keeps flowing at both shipped call sites
+  - **And** AD-28 untouched: the 0.18m NEXT floor and the fallback-face collision law govern when-painted geometry, not whether the row paints; a Faulted Machine's fallback face paints no NEXT (nothing is announced; the claim-check fixture owns that staging)
+
+### Story 2.7: The M1 walk — SM-1 in both variants, honestly measured
 
 As the project (the builder's release gate),
 I want the M1 human walk executed with the real accessibility participants and the non-sighted spike,
@@ -502,6 +540,21 @@ So that "the first minute is the product" is proven — not assumed — and the 
 **And** the vestibular test (5-minute continuous walk, symptom report) tunes the comfort baselines (UX-DR20)
 **And** the random-frame posture is spot-checked against the placed Cabinet — no Dead Machine in sampled frames (FR-5)
 **And** SM-4 ("feels like the memory") is recorded as the builder's judgment — never a pass/fail gate, always the tie-breaker (SM-4)
+**And** the queue ritual is walked: at a busy Cabinet the Visitor sees it is busy, presses E to claim, perceives the confirmation, and takes over at a break without a re-press — the Story 2.6 affordances are part of the SM-1 walk script in both variants (DW-67 walk seat)
+
+### Story 2.8: Epic 2 gap-fill — scanner blind spots, the camera flip, and the shared boot narrative
+
+As the project (the unattended run's U10 gap-fill charter while Story 2.7 is stopped),
+I want Epic 2's closable deferred work fixed before the epic can close,
+So that later epics build on CI scanners that see every import and every planted token, a first-person camera that never slams to the floor under large horizontal drags, and boot-tier test legs that pass in any order.
+
+**Acceptance Criteria:**
+
+**Given** the story's four charter entries, **Then** each is fixed and pinned falsifiably at its own tier:
+- DW-24: mouse-look — mousing far left/right makes the view become the floor (camera flips/slams to floor at extreme yaw after big horizontal drags); the look law keeps pitch bounded through full-yaw sweeps (ledger; gap-fill charter U10 2026-11-29; owner deferred this to the next pass over the backlog — this pass is that pass)
+- DW-46: ci/depcheck.mjs misses import specifiers after a `${}`-bearing template literal in the same file — a core→games (or sim/presentation purity) import placed after such a template passes the AD-1/AD-2 gate green (ledger; gap-fill charter U10 2026-11-29)
+- DW-62: main-boot-qa.test.ts boot-tier legs share the boot-2 handle/boot2AtPump/absolute panelCount/matchMedia counters instead of per-test hermetic legs — deterministic in declaration order only; per-test hermetic legs (relative counters, self-captured handles) are the honest shape (ledger; gap-fill charter U10 2026-11-29)
+- DW-66: source-scanning legs strip comments naively (cut at any `//`, including inside string literals) so a banned primitive or claim token planted after `//` inside a literal stays invisible to the vocabulary census and banned-token scans (ledger; gap-fill charter U10 2026-11-29)
 
 ## Epic 3: The Arcade Grows Itself — Pipeline, Proof, and Repair *(M2)*
 
@@ -537,6 +590,9 @@ So that "local LLMs build, CI verifies, the human judges feel" is machinery — 
 **And** the Core→games dependency check runs in CI (AD-1)
 - DW-12: core/main.ts glue has no executed test host: addSystem takeView wiring, device listeners, silent-denial path pinned only by source-text and dev-serve text asserts (ledger; routed by burndown 2026-11-25)
 - DW-15: main.ts real-THREE adapter executed coverage — same browser-harness tier as DW-12 (ledger; routed by burndown 2026-11-25)
+- DW-73: ci/scan-support.mjs shared token walk tolerates desync — regex-literal brace inside `${}`, unbalanced templates; consumers discard non-zero final frame depth so a desynced scan passes green (ledger; routed by burndown 2026-11-30)
+- DW-8: the sim-path ban set covers only the 9 spine-named transcendentals — ECMA implementation-approximated Math fns (atan, log2, log10, hypot, cbrt, expm1, log1p, sinh/cosh/tanh) and `**` pass green; widen the set (ledger; routed by merge_gate 2026-11-30; owner decision)
+- DW-39: wall-clock bans bind the `.now` member only — Date.parse, Date.UTC, performance.timeOrigin walk the sim gate green; widen to close (ledger; routed by merge_gate 2026-11-30; owner decision)
 
 ### Story 3.3: The ledger and Registration — a Game joins by Manifest alone
 
@@ -566,7 +622,7 @@ So that the newest machine always lands beside the unfilled stretch, the same hi
 **And** if no remaining deterministic placement passes the ≥1.20m aisle lint, Registration refuses — the room never enters lint-red; an empty slot pool yields a deterministic "room full" L0 refusal (room growth is its own future epic)
 **And** the Zone-bound path exists: `presentationOnly` pinball Manifests bind to pre-declared Pinball Corner Zone slots, exempt from fill but still deterministic (used in Epic 4)
 **And** machines never move: the function never rearranges existing placements (FR-10, FR-16's "never move")
-**And** the shell contour repeats per machine: with two or more placements, the cabinet shell contours added in Story 1.10 (marquee box, deck slab, kick plate, screen hood, side wings) extrude per placement and the repetition is testable through the placement seam (DW-43)
+**And** the shell repeats per machine: with two or more placements, the cabinet shell added in the Story 2.0 profile rebuild (SIDE_PROFILE/INNER_PROFILE panels, front panel, and the screen/control-panel/marquee/grille/shadow assemblies, each one group per cabinet) repeats per placement and the repetition is testable through the placement seam (DW-43)
 
 ### Story 3.5: Instruction Cards from the Manifest — and the character lint
 
@@ -594,6 +650,9 @@ So that no Game invents furniture, and the driving/cockpit class has a home befo
 **And** Registration equips the Cabinet by `cabinetType` from the Manifest — stand-up or sit-down — automatically (FR-11, AD-12)
 **And** sit-down shells sit at Wall Slots with the same hard-corner language and support seated play via the kernel seat-transition service (sit/stand pattern)
 **And** custom cabinet models remain out of v1 scope except within a Game's own epic, and must fit pre-declared slot geometry (FR-11 constraint)
+- DW-61: focus-mix strength has no executed boot-tier composition pin through shipped glue — the QA reopen probe (census==1 leg in core/audio/manager.test.ts) goes red the moment this story places the second cabinet; the focusStrength-through-shipped-glue pin then MUST land in this story's verification (ledger; routed by adjudication 2026-11-28)
+- DW-76: queue join has no visible confirmation — nothing tells the waiting player they are queued (queued subtext over the cabinet or similar) (ledger; routed by burndown 2026-11-30; owner walk-through ask)
+- DW-77: playing view law stated by owner: zoom IN until the cabinet screen dominates the view during play, zoom back out when the game ends — current sit view leaves the screen tiny (ledger; routed by burndown 2026-11-30)
 
 ### Story 3.7: The L2 room audit — whole-room proof, and the numbers that make the law enforceable
 
@@ -608,6 +667,12 @@ So that new work surfaces old regressions, the acceptance laws stop being prose,
 **And** the Registration skill's pre-Registration gate now runs L0–L2 against the current room; red means refusal (FR-17)
 **And** CI gains the scheduled full-room regression workflow (L1–L2) (AD-20 cadence)
 **And** the L3 human-walk seat is documented for each law: SM-1 both variants and SM-4 have named seats there (AD-8 L3)
+- DW-59: Settings-page rendered claims (panel overlay layout/scroll/stacking, focus ring as rendered, real matchMedia, real pointer-lock release) have no executed browser tier until this story's L2 audits; assistive-tech read unclaimed in Epic 3 — recheck at epic-2 burndown for the decision sheet (ledger; routed by adjudication 2026-11-28)
+- DW-60: comfort numbers provisional per UX-DR20 [ASSUMPTION] (preset bob ladder, sensitivity value/50, arrow-look rate, calm tempo cadence) — law shapes pinned at named-constant tier; finals belong to this story's one-config threshold pass plus the documented L3 seat (ledger; routed by adjudication 2026-11-28)
+- DW-63: the site page's browser-tier claims (AT announcement of the canvas aria-label entry, the probe against a genuinely WebGL2-less browser, rendered contrast, actual ISSUES_URL navigation) have no executed browser tier — the L2 audits carry them (2.7's M1 walk may observe them first) (ledger; routed by adjudication 2026-11-29)
+- DW-65: focus landing and AT announcement after page dismissal unpinned at every executed tier (entry button removed inside the focused subtree; revealed canvas role=img+aria-label, no tabindex) — settle it at the browser tier: Tab to the entry control, Enter, observe where focus and the announcement go (ledger; routed by adjudication 2026-11-29)
+- DW-67 (browser tier): the wait-claim's AT-visible semantics (announcement of claim held/released through the canvas) is settled at the L2 browser tier beside DW-63/DW-65 — the in-room diegetic cue ships at Story 2.6; the assistive-tech announcement leg is what awaits the harness (ledger; routed by correct-course 2026-11-28)
+- DW-69: the forever-loop wait-cue confirms at arbitrary loop phase — the 0.75s gain window over the 0.9s one-pair buffer can clip or delay the blip pair by up to ~0.7s for late claims; settle the cue timing in this story's one-config numbers pass, where the provisional audio numbers already live (ledger; routed by adjudication 2026-11-29)
 
 ### Story 3.8: Lifecycle — refurbish and remove, never move
 
@@ -637,6 +702,7 @@ So that SM-2 is proven — spec→registered with zero Core edits and zero hand-
 **And** with ≥2 busy Cabinets, the Patron scheduler runs multiple Patrons: Patron→Patron handoff is visible end-to-end (waiting Patron sits, departing one lifts off), and Patrons trade authored banter — fixed dialogue trees triggered by events, never generated (FR-4 completion)
 **And** banter gets its diegetic subtitle surface: cabinet-side room-sign signs when enabled (dwell ≥ read-time, re-approach re-displays, cap ≥60mm), and the Settings page gains "banter volume/mute" + subtitle rows (UX-DR9, UX-DR14)
 **And** busy-machine drama remains legible from across the room with no zoom and no UI (FR-4)
+- DW-68 (continuation): with ≥2 busy Cabinets and visible Patron→Patron handoff, the queue announcement is expressed diegetically — the NEXT row and Patron figures show real queue state (the Story 2.6 content gate is already law) (ledger; routed by correct-course 2026-11-28)
 
 ### Story 3.10: Moon Patrol, reimplemented to the standard
 
@@ -651,6 +717,7 @@ So that the foundation is uniform: the very first machine obeys the same standar
 **And** the room-side experience is unchanged: same attract identity, same busy Patron behavior, same playability (FR-6 "no visible change")
 **And** the old provisional wrap code path is retired — the wrap is not the resting state (`brownfield.md`)
 **And** score continuity is demonstrated: a pre-reimplementation Personal Best still shows (legacy rules apply only if score scale/direction changed) (CAP-11)
+- DW-25: the vendored respawn-pad filter's NaN predicate (x/w vs x1/x2) never removes minefields — buggy respawn can land on a mine; the rewrite must not carry it (ledger; routed by merge_gate 2026-11-30; owner chose fix-by-rewrite, no upstream write)
 
 ### Story 3.11: Run Recording — the kernel captures every run
 

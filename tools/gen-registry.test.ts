@@ -150,6 +150,79 @@ test("impulsePath: parsed mapping embedded sorted; a bad reaction name, a missin
   expectFailure(dir, "impulse mapping must be an object");
 });
 
+// Story 2.1 (AD-7/AD-18 data side): the attract-loop RECIPE is the sibling
+// asset — validated at BUILD, embedded as parsed data in fixed key order,
+// never fetched at runtime. Bad recipes/notes are build errors.
+test("attractSoundPath: recipe embedded fixed-key-order; missing file, bad shape, and bad notes die loudly", () => {
+  const dir = fixtureRoot();
+  const good = {
+    sampleRate: 8000,
+    loopSeconds: 0.5,
+    wave: "square",
+    gain: 0.5,
+    notes: [
+      { start: 0, end: 0.25, freq: 220, amp: 0.5 },
+      { start: 0.3, end: 0.5, freq: 440, amp: 0.25 },
+    ],
+  };
+  const entry = (recipePath: string) =>
+    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", attractSoundPath: recipePath }]);
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ notes: good.notes, wave: good.wave, gain: good.gain, loopSeconds: good.loopSeconds, sampleRate: good.sampleRate }));
+  writeFileSync(path.join(dir, "list.json"), entry("attract.json"));
+  runGenerator(dir);
+  const first = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(
+    first.includes('attractSound: {"sampleRate":8000,"loopSeconds":0.5,"wave":"square","gain":0.5,"notes":[{"start":0,"end":0.25,"freq":220,"amp":0.5},{"start":0.3,"end":0.5,"freq":440,"amp":0.25}]}'),
+    "the entry embeds the parsed recipe, keys in the generator's fixed order (the asset's key order never leaks into bytes)",
+  );
+  runGenerator(dir);
+  assert.equal(readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8"), first, "byte-identical re-emit with a recipe present");
+
+  writeFileSync(path.join(dir, "list.json"), entry("gone.json"));
+  expectFailure(dir, "attract sound recipe source not found");
+
+  writeFileSync(path.join(dir, "attract.json"), "[]");
+  writeFileSync(path.join(dir, "list.json"), entry("attract.json"));
+  expectFailure(dir, "attract sound recipe must be an object");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, wafe: "square" }));
+  expectFailure(dir, "unknown attract sound recipe field");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, sampleRate: 8000.5 }));
+  expectFailure(dir, "sampleRate must be an integer in [8000, 192000]");
+
+  // The browser createBuffer range: a shape-valid but unusable recipe
+  // would throw at BOOT (the workbench path) — the build gate owns it.
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, sampleRate: 4000 }));
+  expectFailure(dir, "sampleRate must be an integer in [8000, 192000]");
+
+  // A render that rounds to zero samples is the same boot-throw family:
+  // law-conforming legs throughout, the ROUNDED length is the empty one.
+  writeFileSync(
+    path.join(dir, "attract.json"),
+    JSON.stringify({ ...good, loopSeconds: 0.00005, notes: [{ start: 0, end: 0.00005, freq: 220, amp: 0.5 }] }),
+  );
+  expectFailure(dir, "renders an empty buffer");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, gain: 1.2 }));
+  expectFailure(dir, "gain must be a finite number in [0, 1]");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [] }));
+  expectFailure(dir, "notes must be a non-empty array");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [{ start: 0, end: 0.25, freq: 220, amp: 0.5, dur: 0.25 }] }));
+  expectFailure(dir, "attract sound note 0: unknown field");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [{ start: 0, end: 0.6, freq: 220, amp: 0.5 }] }));
+  expectFailure(dir, "exceeds loopSeconds");
+
+  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [{ start: 0, end: 0.25, freq: -1, amp: 0.5 }] }));
+  expectFailure(dir, "freq must be positive");
+
+  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", attractSoundPat: "attract.json" }]));
+  expectFailure(dir, "unknown field"); // a list-side typo must not silently drop the recipe
+});
+
 test("empty provisional list emits an empty registry", () => {
   const dir = fixtureRoot();
   writeFileSync(path.join(dir, "list.json"), "[]");
@@ -239,6 +312,70 @@ test("simPath law: naming the games/<id>/sim/ directory itself dies naming the l
   writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim" }]));
   expectFailure(dir, "must resolve strictly under games/alpha/sim/");
   assert.ok(!existsSync(path.join(dir, "out", "game-registry.ts")), "a directory-as-simPath entry emits nothing");
+});
+
+// QA (Story 2.1, AC7 gap): the SHIPPED bundle carries the attract loop.
+// The AC claims "the recipe is embedded"; every other attract pin reads
+// the asset file directly, and the regeneration test only proves committed
+// == regenerated - a pipeline that consistently stops carrying the recipe
+// (list leg dropped, regenerated, committed together) keeps the whole
+// pre-QA suite green while the shipped bundle goes silent. This pin walks
+// the whole chain: authored asset -> provisional list -> the embed's
+// parsed content, so the sealed build's attract loop has a suite leg.
+test("the shipped registry embeds the authored attract recipe end to end (asset -> list -> committed module)", () => {
+  const repo = path.resolve(import.meta.dirname, "..");
+  const list = JSON.parse(readFileSync(path.join(repo, "tools", "registry-list.json"), "utf8")) as Array<Record<string, unknown>>;
+  const entry = list.find((e) => e.id === "moon-patrol");
+  assert.ok(entry, "the provisional list carries the moon-patrol entry");
+  assert.equal(entry.attractSoundPath, "games/moon-patrol/assets/attract-sound.json", "the entry names the authored asset: the recipe's only path into the bundle (AD-11/AD-18)");
+  const assetPath = path.resolve(repo, entry.attractSoundPath as string);
+  assert.ok(existsSync(assetPath), "the named asset exists");
+  const authored = JSON.parse(readFileSync(assetPath, "utf8")) as { sampleRate: number; loopSeconds: number; wave: string; gain: number; notes: Array<Record<string, number>> };
+  execFileSync(process.execPath, [GENERATOR], { cwd: repo, encoding: "utf8" }); // byte-identical regeneration (the existing pin proves it)
+  const text = readFileSync(path.join(repo, "generated", "game-registry.ts"), "utf8");
+  const embed = text.match(/attractSound: (\{.*?\}) },/);
+  assert.ok(embed, "the committed module embeds attractSound (mutation: drop attractSoundPath from tools/registry-list.json AND regenerate - the embed vanishes, every other test stays green, red lands here)");
+  assert.deepEqual(
+    JSON.parse(embed[1]!),
+    {
+      sampleRate: authored.sampleRate,
+      loopSeconds: authored.loopSeconds,
+      wave: authored.wave,
+      gain: authored.gain,
+      notes: authored.notes.map((n) => ({ start: n.start, end: n.end, freq: n.freq, amp: n.amp })),
+    },
+    "the embedded recipe equals the authored asset: no drift between the bundle and the game's own data",
+  );
+});
+
+// QA (Story 2.1, matrix row "Malformed attract recipe" gap): the AC pins
+// the FAILURE TEXT's substrings; nothing pinned that the message is
+// ENTRY-INDEXED - the idiom that says WHICH entry reddens the build. A
+// generator that dropped the "entry <i> (<id>): " prefix sailed every
+// substring pin green.
+test("malformed attract recipes fail naming the entry index and id (the entry-indexed message law)", () => {
+  const dir = fixtureRoot();
+  writeFileSync(path.join(dir, "attract.json"), "[]");
+  writeFileSync(
+    path.join(dir, "list.json"),
+    JSON.stringify([
+      { id: "alpha", simPath: "games/alpha/sim/sim.js" },
+      { id: "beta-game", simPath: "games/beta-game/sim/sim.js", attractSoundPath: "attract.json" },
+    ]),
+  );
+  try {
+    runGenerator(dir);
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    assert.equal(e.status, 1, "generator must exit nonzero");
+    assert.match(
+      e.stderr as string,
+      /entry 1 \(beta-game\): attract sound recipe must be an object/,
+      "the failure names the entry's list position AND its id (index 1, not a hardcoded entry 0)",
+    );
+    return;
+  }
+  assert.fail("generator should have exited nonzero");
 });
 
 test("the repo's own list regenerates the committed registry byte-identically", () => {

@@ -39,6 +39,26 @@ export type Occupancy = "attract" | "patron-autoplay" | "visitor-seated";
  * after a Visitor stands. */
 export const ATTRACT_DWELL_TICKS = 600;
 
+/** Story 2.6 (DW-67): how long a held wait-claim survives with the
+ * claimant OUT of reach — dispatches with presence false, counted per
+ * dispatch, 1800 = 30 s (provisional, M2-config tier like DW-60 — the
+ * authored-dwell question belongs to playtesting). A claim releases only
+ * on handover, the 1.7 fault void, the stand law, or this dwell — walking
+ * out of the room releases it through this dwell (the out-of-reach count
+ * runs while the claim is held). */
+export const WAIT_LEAVE_DWELL_TICKS = 1800;
+
+/** Story 2.6 (AD-6/AD-25): the plain-data wait-claim cue the seat's E
+ * press queues for the Audio Manager (main.ts drains it in the audio
+ * system slot — the loop has no public Core emit; AD-6's "same footing"
+ * is the data's plain-data determinism, not a bus). kind rides the
+ * record for Story 3.9 consumers; join and reaffirm render ONE identical
+ * cue at the Manager. */
+export interface WaitCue {
+  volumeId: string;
+  kind: "join" | "reaffirm";
+}
+
 // Derived-seed arithmetic (AD-4: deterministic scheduler state, never the
 // kernel's fresh-roll path). The mod-2^32 mixing mirrors the design-note
 // expression `(entry.seed + salt + runCount * MIX) >>> 0` with 32-bit
@@ -91,9 +111,20 @@ export interface PatronScheduler {
   dispatch(records: readonly EventRecord[], tick: number): void;
   /** Seat-side BusyGate leg: is this volume a tracked busy cabinet? */
   busyFor(volumeId: string): boolean;
-  /** Seat-side BusyGate leg: the second E joins the queue; a third E
-   * un-waits (the claim persists across breaks until honoured). */
-  toggleWait(volumeId: string): void;
+  /** Seat-side BusyGate leg (Story 2.6, DW-67): is a Patron actually
+   * playing right now at this volume? Busy is a texture, never a lock —
+   * the E ladder sits whenever this is false. */
+  playingFor(volumeId: string): boolean;
+  /** Seat-side BusyGate leg (Story 2.6, DW-67): claim the wait — STICKY.
+   * A first press joins the queue and queues a `join` cue; a repeat press
+   * re-affirms (the queue is never silently dropped) and queues a
+   * `reaffirm` cue. The claim releases only on handover, the 1.7 fault
+   * void, the stand law, or the out-of-reach dwell. */
+  claimWait(volumeId: string): void;
+  /** main.ts leg (audio system slot): read AND clear the queued
+   * wait-claim cues — plain-data records (AD-6) the Manager renders at
+   * the coin slot (AD-7/AD-25). */
+  drainWaitCues(): WaitCue[];
   /** main.ts leg: the figure exists only while the Patron drives. */
   figureActive(volumeId: string): boolean;
   /** Plain-data debug view (the arcadeDebug.scheduler record). */
@@ -117,6 +148,10 @@ interface CabinetRunState {
    * list container survives growth; per-claim Visitor identity is what
    * the multi-claimant crowd will additionally need, not the container. */
   queue: number[];
+  /** Story 2.6 (DW-67): dispatches seen with a held claim while the
+   * claimant is out of reach — internal, NOT part of the frozen
+   * scheduler.state() view. Released at WAIT_LEAVE_DWELL_TICKS. */
+  absentTicks: number;
   /** The body-box footprint (x/z only) presence measures against — the
    * same AABB the targeting ray tests, so the two "at the machine" laws
    * share one geometry source (the cabinetAABB one-geometry law). */
@@ -143,6 +178,10 @@ export function createPatronScheduler(opts: {
   const placements = opts.placements ?? cabinetPlacements;
   const states = new Map<string, CabinetRunState>();
   const byGame = new Map<string, CabinetRunState>();
+  /** Story 2.6: queued wait-claim cues, drained by main.ts in the audio
+   * system slot (AD-23 phase order; the loop has no public Core emit —
+   * the plain-data determinism, not a bus, is what AD-6 requires). */
+  const waitCues: WaitCue[] = [];
   let tickSeen = 0;
 
   function launch(st: CabinetRunState): void {
@@ -201,6 +240,7 @@ export function createPatronScheduler(opts: {
         lastSeed: -1,
         rearmTick: ATTRACT_DWELL_TICKS,
         queue: [],
+        absentTicks: 0,
         reach: { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z },
       };
       states.set(st.volumeId, st);
@@ -256,6 +296,33 @@ export function createPatronScheduler(opts: {
           st.occupancy = "attract";
           st.queue.length = 0;
         }
+        if (st.queue.length > 0 && !present(st)) {
+          // Story 2.6 (DW-67): a held claim survives breaks and walking
+          // around — but not an abandoned one. Presence false on EVERY
+          // dispatch for WAIT_LEAVE_DWELL_TICKS releases the queue (the
+          // NEXT announce gate drops with it); no autoplay run is spent
+          // by the release. Any present dispatch resets the counter, and
+          // so does every handover/void above (empty queue -> else leg).
+          st.absentTicks += 1;
+          if (st.absentTicks >= WAIT_LEAVE_DWELL_TICKS) {
+            st.queue.length = 0;
+            st.absentTicks = 0;
+          }
+        } else {
+          st.absentTicks = 0;
+        }
+        if (st.occupancy === "attract" && opts.seat.seatedAt(st.volumeId)) {
+          // Story 2.6 chair-promotion law: the seat's busy branch sat the
+          // Visitor at an attract-state busy Cabinet (nothing was
+          // playing — busy is a texture). The kernel acknowledges the
+          // chair next dispatch: occupancy promotes and any held claim
+          // clears (the seated Visitor IS the player; a queue behind
+          // them is fiction-wrong). Without this the gameEnded flip
+          // strands (seat suppresses it while busy; the stand law below
+          // only fires for visitor-seated) and stand-dwell is skipped.
+          st.occupancy = "visitor-seated";
+          st.queue.length = 0;
+        }
         if (st.occupancy === "attract") {
           if (tick >= st.rearmTick && !opts.seat.seatedAt(st.volumeId)) launch(st);
         } else if (st.occupancy === "visitor-seated" && !opts.seat.seatedAt(st.volumeId)) {
@@ -273,11 +340,29 @@ export function createPatronScheduler(opts: {
       return states.has(volumeId);
     },
 
-    toggleWait(volumeId) {
+    playingFor(volumeId) {
+      return states.get(volumeId)?.occupancy === "patron-autoplay";
+    },
+
+    claimWait(volumeId) {
       const st = states.get(volumeId);
-      if (st == null) throw new Error(`scheduler: toggleWait on untracked cabinet "${volumeId}"`);
-      if (st.queue.length > 0) st.queue.length = 0; // un-wait
-      else st.queue.push(tickSeen); // join the queue (pose untouched, Patron keeps playing)
+      if (st == null) throw new Error(`scheduler: claimWait on untracked cabinet "${volumeId}"`);
+      if (st.queue.length > 0) {
+        // Sticky (DW-67): a repeat press re-affirms the held claim —
+        // never silently drops it (the old toggle's third E did). The
+        // queue is untouched; only the diegetic confirmation re-fires.
+        waitCues.push({ volumeId, kind: "reaffirm" });
+      } else {
+        st.queue.push(tickSeen); // join (pose untouched, Patron keeps playing)
+        st.absentTicks = 0;
+        waitCues.push({ volumeId, kind: "join" });
+      }
+    },
+
+    drainWaitCues() {
+      const drained = waitCues.slice();
+      waitCues.length = 0;
+      return drained;
     },
 
     figureActive(volumeId) {

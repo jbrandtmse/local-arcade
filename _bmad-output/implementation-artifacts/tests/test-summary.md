@@ -1,3 +1,248 @@
+# Test Automation Summary — Story 2.8 (QA stage, 2026-11-29)
+
+## Gap-hunt result
+The implement suite pins every I/O-matrix row and AC with recorded mutations (the lead's four
+witnesses: scan-support frame-stack/reScan deletion, player pitch-clamp weakening, main.ts
+`rotation.set` arg swap, no-ui-dom `strip()` revert) — none repeated. The gap hunt found five
+unpinned halves, now each pinned and witnessed: (1) dynamic `import()`/`require()` specifier
+SHAPES after a `${}` template — DW-46 claims every position, only the static import-from shape
+was pinned post-template; (2) comment-strip correctness after `${}`-bearing templates — DW-66
+rides the DW-46 walk and nothing pinned the interaction; (3) the Always constraint "depcheck's
+stderr format unchanged" had no byte-level pin (all legs used loose regexes); (4) the walk's
+false-red guard (`x.from(...)`, `{ from: ... }`) had no green fixture shape; (5) site-page's
+DW-66 leg (the SECOND named strip site) had never been observed red. DW-73 (regex-literal brace
+inside `${}` desyncs the frame stack) is ledger-owned (owner=burndown) — no leg added pins that
+blind behaviour; the ledger was not touched, per dispatch.
+
+## Generated Tests
+- [x] ci/depcheck.test.ts (QA, 3 legs): "QA DW-46: dynamic import() and require() specifiers
+  AFTER a ${} template are cited at their own lines" (both shapes, own-line citations, exact
+  citation count); "QA: a .from(...) method call and a { from: \"...\" } object key draw no
+  citation (no false red)"; "QA: depcheck's stderr citation format is byte-stable (exact bytes
+  for a known violation)" — full violation line + summary line by equality.
+- [x] core/no-ui-dom.test.ts (QA, 1 leg): "QA (DW-66 x DW-46): the strip stays correct AFTER
+  ${}-bearing templates" — planted in-literal banner survives verbatim, a real comment after
+  nested-brace substitutions is still stripped, line layout preserved.
+
+## Verification run (post-QA)
+- `npm test`: 558/558 pass (554 at dev finalize + 4 QA legs).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+  `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: clean. `npm run build`:
+  ok (pre-existing chunk-size warning).
+- Per-file: depcheck.test.ts 18/18, no-ui-dom.test.ts 14/14, site-page.test.ts 9/9,
+  player.test.ts 16/16, main-boot-qa.test.ts 15/15.
+- Hermeticity: all 4 new legs green SOLO by name-pattern (flag BEFORE the file — v24 quirk);
+  the story's five test files green in reversed order 72/72.
+- Rule 19: 5 QA mutations demonstrated — (a) `moduleSpecifiers` dynamic clause ->
+  `const dynamic = false;` -> QA post-template dynamic leg red (+2 pre-existing dynamic legs);
+  (b) `staticFrom` loosened to prev/prevPrev -> false-red leg red (only it); (c) AD-1 message
+  reworded in depcheck.mjs -> byte-stability leg red (only it); (d) CloseBrace-at-depth-0
+  reScan branch deleted from `forEachToken` -> DW-66×DW-46 leg red at the
+  comment-still-REMOVED assert (DW-11 leg red, collateral on the shared walk); (e) `stripComments`
+  reverted to the pre-DW-66 naive chain -> site-page DW-66 leg red (its first observed red; a
+  DIFFERENT site than the lead's no-ui-dom `strip()` witness). All mutations in
+  ci/scan-support.mjs / ci/depcheck.mjs, each reverted md5-identical to the implement baseline
+  (scan-support `3d4bffbbd333d99292a6c8ac962598e2`, depcheck.mjs
+  `acaf7f19c41911cd82183e88e3baa6cd`); lines recorded in the spec's `## Verification`.
+
+## Next Steps
+- Lead commits the two test files + the spec Verification block + this summary (stage forbids
+  committing; tree left uncommitted at HEAD b9747cd).
+- DW-73 stays burndown-owned: every new leg uses only balanced-source shapes, so a DW-73 fix
+  to the frame-depth law rides these pins for free — nothing here pins the desync behaviour.
+
+# Test Automation Summary — Story 2.6 (QA stage, 2026-11-29)
+
+## Gap-hunt result
+The implement suite executes every I/O-matrix row and all AC pins with recorded mutations (11
+executed, incl. the review pass's six) — no re-demonstration needed. The one named residual from the
+implement stage (followup_review_recommended: "no test pins walk-out behaviour end-to-end — the
+claim survives a room exit within WAIT_LEAVE_DWELL_TICKS and releases past it; the law rests on
+corrected comments plus the UNBROKEN-absence seam leg") is now closed: the matrix's
+"Fault / room-exit" row's room-exit half runs at the real-rig tier. The announce→paint runtime leg
+stays DW-44 glue-tier (source-text pins in main-glue.test.ts) — main.ts is browser glue, not
+executable in the node suite; the lead's per-story smoke carries that half. DW-69 (cue loop-phase
+confirmation quality) is ledger-owned (owner Story 3.7), untouched.
+
+## Generated Tests
+- [x] core/patrons/scheduler.test.ts (QA leg) — "2.6 QA walk-out end to end": real rig (loop +
+  player + seat + scheduler, busy B0 off placements); claim held at mid-play, REAL walk-out (KeyS
+  off the machine, east to the door axis, north through the 2.4 non-blocking door plane into the
+  street strip — stands outside by the shipped exit detector's own predicate), claim survives the
+  crossing (no void exists), releases on exactly the WAIT_LEAVE_DWELL_TICKS-th unbroken
+  out-of-reach dispatch counted independently, stays released, re-entry press re-joins with a
+  fresh join cue (plain-data cue JSON round-trip pinned).
+
+## Verification run (post-QA)
+- `npm test`: 545/545 pass (544 at dev finalize + 1 QA leg).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: clean. `npm run build`: ok
+  (pre-existing chunk-size warning).
+- Hermeticity: scheduler.test.ts green standalone; scheduler.test.ts + scheduler-breaks.test.ts
+  green in both orders.
+- Rule 19: 2 QA mutations demonstrated on the new leg — (a) dwell-RELEASE block removed from
+  scheduler.ts -> walk-out leg red (queue never releases); (b) WAIT_LEAVE_DWELL_TICKS = 1 ->
+  walk-out leg red (releases before the crossing). Both reverted byte-identical (blob 6b6237cf);
+  lines recorded in the spec's `## Verification`.
+
+## Next Steps
+- Lead commits the test edit + spec Verification block + this summary (stage forbids committing).
+- The 30 s provisional dwell number (1800) and the cue phase-alignment (DW-69) settle with 3.7 —
+  this leg's exact-count assert is constant-driven, so 3.7's renumber rides it for free.
+
+# Test Automation Summary — Story 2.5 (QA stage, 2026-11-28)
+
+Target: the implemented deliverable of Story 2.5 (`git diff --name-only 7b211e5..HEAD` — the site page module `core/site-page.ts`, its boot re-order/probe-gate/catch-handoff/label wiring in `core/main.ts`, and the story's own pins: `core/site-page.test.ts`, `core/main-glue.test.ts`, `core/main-boot-qa.test.ts`, `core/main-boot-three-shim.mjs`, `core/no-ui-dom.test.ts`). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser harness (frontmatter deferred items 1/3 — the executed AT/browser tier stays the Epic-3 harness + the M1 walk; the real-runtime tiers this story already carries: the six-boot executable boot tier and the no-ui-dom real-HTTP dev-serve leg resolving `/core/site-page.ts`).
+
+## Gap-hunt result
+The implement pass + the review patch round recorded 12 demonstrated mutations covering AC1-AC5, the dismissal law, the executed catch-handoff leg, the closed-state guard, the width cap, and the preventDefault/reload/openExitView seams — the suite re-verified green over them (no re-demonstration). The one residual found: **the boot gate's BEFORE-append fault shape was unexecuted after this story moved its handoff target.** main.ts calls renderer construction "the usual thrower" (1.9's boot gate) — but with the page handoff shipped, no boot drove that shape: the probe-fail boot never reaches the catch, and the fifth boot faults AFTER the append. Consequence measured, not inferred: deleting the catch's `if (bootCanvas != null)` guard left all 537 pre-QA tests green — the page could be handed a phantom `removeCanvas(null)` receipt on the construction-throw path with no tier noticing. Closed by the leg below; nothing else unpinned found (the walk-out-under-page, stacking, and AT rows are the triage-ruled browser-tier envelope — frontmatter deferred items, untouched per dispatch).
+
+## Generated Tests
+### Executable boot tier extension (existing files, in place)
+- [x] `core/main-boot-qa.test.ts` (QA) — a SIXTH boot (`./main.ts?boot-throw-at-construction`): renderer construction throws with `bootCanvas` never receipted — exactly ONE body append (the page, carrying the failure block: WORKBENCH_HEADING + the UX-DR15 line + Reload, no entry control), ZERO canvas nodes ever in the body record, ZERO removals (the guard executed — the page is never handed a phantom), `window.arcadeDebug` unchanged (bootArcade never reached its assignment).
+- [x] `core/main-boot-three-shim.mjs` (QA, rig support — not a test file) — the existing `__threeShimThrow` seam gains its `"at-construction"` answer at the `WebGLRenderer` constructor (the seam the fifth leg already owns, extended not copied).
+
+## Verification run (post-QA)
+- `npm test`: 538/538 pass (537 at dev finalize + 1 QA test).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: byte-identical.
+- Hermeticity: the four story test files run in one sweep FORWARD and REVERSE order: 49/49 both orders; the QA leg arms its seam for its own boot only and snapshots records before acting (the established boot-qa posture). :5173 untouched; no browser instance; the ledger untouched (nothing new to file — the four frontmatter deferred items stand unchanged).
+- Rule 19: 1 QA mutation demonstration — delete the `if (bootCanvas != null)` guard in main.ts's boot catch -> ONLY the new leg reds (fail 1 / pass 13 in-file; every other tier green — the discriminator); reverted, `sha256sum -c` byte-identical (main.ts 9b62d7ac…), boot tier re-green 14/14. Recorded in the spec's `## Verification` QA block. `mutations_demonstrated=1`.
+- `npm run build` not re-run (test-only change; the once-per-story build ran at dev finalize).
+
+## Next Steps
+- Lead commits `core/main-boot-qa.test.ts` + `core/main-boot-three-shim.mjs` + the spec Verification QA block + this summary (this stage forbids committing), then the fresh-environment forward/reverse check and the per-story smoke. The smoke can cross-check the new shape live: with WebGL2 blocked via a construction-level override (not just context-null), the page shows the failure block and the body holds no canvas node — the before-append shape the boot tier now executes headless.
+
+---
+
+# Test Automation Summary — Story 2.4 (QA stage, 2026-11-28)
+
+Target: the implemented deliverable of Story 2.4 (`git diff --name-only 0eccd50..664c6d1` — the device-layer settings tier `core/settings.ts` + `core/settings-ui.ts`, the storage export, the consumer seams in `core/{main,player,storage}.ts`, `core/input/index.ts`, `core/audio/{manager,mix}.ts`, the `door-front` walk-out + tokens, and the story's own pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser harness (frontmatter deferred item 1 — the executed AT/browser tier stays the Epic-3 harness + M1 walk). The 27 implement witnesses, the lead's 7 Layer-1 witnesses, and the boot tier itself were not re-run (per dispatch); the dispatch named ONE open leg for this QA pass.
+
+## Gap-hunt result (the named residual: focus-mix strength boot composition, frontmatter deferred item 3)
+The dispatch asked whether the boot-qa fake audio graph + `arcadeDebug` legs can pin that the shipped `createAudioManager` call carries the live strength row (commit a strength change, observe the executed composition). Verdict: NOT FEASIBLE this story — and not for the seat-cycle cost alone; for a structural reason now MEASURED, not inferred. The shipped main.ts injects no placements, so the shipped composition rides the authored `cabinetPlacements` census: exactly ONE chain. The strength factor enters the mix law ONLY on the "other" side of the seated-focus layer (`focusMultiplierFor`: self/none -> 1); a seated visitor at the room's only Cabinet arms "self" on the only chain — multiplier 1 for any strength, and 2.1's occupancyGate zeroes that chain's gain regardless. There is no chain for "other" to land on, so a strength commit moves no observable field at any tier reachable through the shipped glue: the VG-1 falsifier (drop the option) survives every executed tier by the room's census, not by tier weakness. A writable leg needs a SECOND placement (Epic 3's second busy placement) — out of this story's boundary (placement untouched, DW-29 posture). Recorded with the measurement in the spec's QA block. Not forced; the boot tier and its shim were not touched.
+
+## Generated Tests
+### Structural-premise pin + reopen probe (existing file, in place)
+- [x] `core/audio/manager.test.ts` (QA) — one test, the shipped call's exact rig shape (default placements, injected strength getter, seated-only scheduler view): shipped placement census == 1; shipped chain census == 1 (THE REOPEN PROBE — reddens when Epic 3 ships the second busy placement, the moment the boot-tier strength leg becomes writable); seated chain focus == "self"; strength 100 -> 0 moves NOTHING in `state().chains` (deep-equal) and no graph param write (every actuated gain is the gate-zero or the master default — 2 params: one chain gain + one master).
+
+## Verification run (post-QA)
+- `npm test`: 523/523 pass (522 at dev finalize + 1 QA test).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: byte-identical.
+- Hermeticity: reversed-order audio run (`mix`, `manager`) 54/54; the QA rig builds its own graph/scheduler/player/entry, touches no shared surface (authored data read-only). :5173 untouched; no browser instance; the boot-qa narrative untouched (frontmatter deferred item 4 stands unchanged — noted for the lead, not re-opened).
+- Rule 19: 2 QA mutation demonstrations — (1) the QA probe's witness: swap the self/other arms of the manager's focus derivation -> probe red (`focus == "self"` leg; co-reds the four pre-existing 2.2/2.4 focus legs, the swap being a law change), reverted sha256 byte-identical (manager.ts 1da05f29…), audio batch re-green. (2) the call-site text pin (main-glue.test.ts:606 — previously had NO mutation line, a Rule-19 LOW closed in-pass): delete the `focusStrength` option line from the shipped call in main.ts -> text pin red while the boot tier stays fully green — the executed-hop gap the probe measures the cause of; reverted sha256 byte-identical (main.ts 7a65f1b6…). `mutations_demonstrated=2`.
+- `npm run build` not re-run (test-only change; the once-per-story build ran at dev finalize 664c6d1).
+
+## Next Steps
+- Lead commits `core/audio/manager.test.ts` + the spec Verification QA block + this summary (this stage forbids committing), then the fresh-environment forward/reverse check and the per-story smoke. The smoke can sanity-check the deferred hop from the live page: at a seated cabinet with the second cabinet absent, the focus-strength slider audibly does NOTHING today — that is the shipped one-chain room, not a bug; it becomes exercisable with the second busy placement (the probe's reopen).
+- Reviewer note: the QA test asserts the ONE-placement census twice (`cabinetPlacements.length` and the manager's chain count) — intentional: it is the reopen probe, designed to red when Epic 3's placement lands, forcing the boot-tier strength leg (DW item 3's executable half) into that story's verification.
+
+---
+
+# Test Automation Summary — Story 2.3 (QA stage, 2026-11-27)
+
+Target: the implemented deliverable of Story 2.3 (`git diff --name-only 8f45485..78d7fc3` — the pure atmosphere tier `core/room/atmosphere.ts`, the `CabinetLightHandle`/`cabinetLights` handoff in `core/room/scene.ts`, the boot rig pairing + `frame()` glow block + `arcadeDebug.atmosphere` leg in `core/main.ts`, and the story's own pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser harness (the by-sight/browser tier stays frontmatter `deferred` item 1 — the lead's smoke / Epic-3 harness).
+
+## Generated Tests
+
+### The executable boot tier the implement stage flagged as missing (NEW files)
+- [x] `core/main-boot-qa.test.ts` (QA) — the flagged residual risk closed: the shipped `frame()` glow block EXECUTES headless. The test boots the shipped `core/main.ts` inside Node (its real boot path, including the `bootArcade()` try/catch — a boot throw lands on the workbench and reddens the `arcadeDebug` presence pin loudly), drives the entry beat to `control` on a deterministic fake performance clock + rAF queue (~212 pumps, +17 ms/pump = one tick each), then observes the shipped writes: `arcadeDebug.atmosphere` rows carry the XZ Euclidean camera-to-placement-centre distance, `hazeFactor = hazeFactor(distanceM)` with the spawn row exactly 1 (matrix Near leg), `pulseApplied = glowPulse(phase counter)`, `glowIntensity` the bit-exact `CABINET_LIGHT_INTENSITY x pulseApplied x hazeFactor`; the recorded real rig graph shows the built halo/spill pair settled to the row and all eight built-dark bleed nodes lit at their authored anchors in the SOURCE cabinet's marquee hue at `SPILL_INTENSITY x pulseApplied x hazeFactor`. A synthetic walk (`player.teleport` to the far interior corner): distance strictly larger, haze strictly below 1 yet `>= HAZE_FLOOR` — the never-reads-dead law (UX-DR17) observed at the executable tier, not only at the fake-rig tier.
+- [x] `core/main-boot-three-shim.mjs` (QA, rig support — not a test file) — the `module.registerHooks` seam that maps `"three"` -> real three re-export with a no-op `WebGLRenderer` stub (boot's one DOM-coupled constructor) and recording `PointLight` construction. Reached ONLY from the QA test's resolve hook (parentURL-guarded); every other suite runs in its own `node --test` process and never sees it. Fake `window`/`document`/`OffscreenCanvas` (proportionate `measureText` keeps the painter fit laws honest — narrower than any real condensed stack, so the too-WIDE throws behave as in the browser) + silent-graph/degraded-storage paths unstubbed by construction. No production file changed to enable this.
+
+## Gap-hunt result
+The 15 implement witnesses + the lead's 10 Layer-1 witnesses cover the law tiers, the fake-rig censuses and the wiring pins — none re-run. The one open leg was the implement stage's named residual: a semantic rewrite inside the pinned glow-block lines, or a bleed mispairing, surfaces at no executed tier. Closed by the boot tier above. Notably the boot tier is a STRICTER witness source than the text pins: all three QA mutations below keep every main-glue substring pin green (they rewrite semantics while preserving the pinned substrings) — exactly the class the spec's Review Triage deferred to the executed tier.
+
+## Verification run (post-QA)
+- `npm test`: 480/480 pass (478 at dev finalize + 2 QA tests).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: byte-identical.
+- Hermeticity: the QA file boots its own globals and passes standalone; it is discovered by the `npm test` glob (Rule 8) and ran green inside the full 480-test run alongside every other suite (per-file process isolation). :5173 untouched; no browser instance started.
+- Rule 19: 3 QA mutation demonstrations — one per AC my tests pin, none duplicating the recorded 25. (1) AC1: `const haze = hazeFactor(distanceM);` -> `hazeFactor(distanceM) * 0.5;` in `frame()` — boot law-identity pin red (row 0.5 vs law 1), main-glue green. (2) AC2: `THREE.pointLight(p.marqueeHue, ...)` -> `p.hue` in `buildSpillNodes` — boot SOURCE-hue pin red (cyan bleed vs amber marquee) at the REAL rig graph. (3) AC3: `const pulseApplied = glowPulse(cabinets.phase);` -> `glowPulse(cabinets.phase) && glowPulse(0);` (pin substrings intact) — boot phase-twin pin red (pulse frozen while the counter swells). Each red observed in `core/main-boot-qa.test.ts`, reverted, `git diff --stat` byte-identical, boot tier re-green; recorded in the spec's `## Verification` QA block. `mutations_demonstrated=3`.
+- `npm run build` not re-run (test-only change; the once-per-story build ran at dev finalize 78d7fc3).
+
+## Next Steps
+- Lead commits `core/main-boot-qa.test.ts` + `core/main-boot-three-shim.mjs` + the spec Verification block + this summary (this stage forbids committing), then runs the fresh-environment forward/reverse check and the per-story smoke — the smoke can now cross-check the boot tier's numbers against the live `arcadeDebug.atmosphere` rows.
+- Reviewer note: the shim is inert outside its own test process (parentURL-guarded hook); no production file or CI gate changed. The QA tier reads `CABINET_LIGHT_REACH`/`SPILL_REACH_M` to attribute recorded lights at boot — if 3.7 re-tunes those constants it must keep them distinct (the attribution idiom, same shape as the scene.test census).
+
+---
+
+# Test Automation Summary — Story 2.2 (QA stage, 2026-11-27)
+
+Target: the implemented deliverable of Story 2.2 (`git diff --name-only 12d71cc..9779d19` — the proximity ladder + seated focus law in `core/audio/mix.ts`, the new pure channel budget `core/audio/budget.ts`, the manager's distance/budget/focus wiring in `core/audio/manager.ts`, and the story's own pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser/audio-runtime harness (frontmatter `deferred` item 1 — fake-graph rig + pure-law literals + source pins are this story's falsifiable tier; no browser-E2E harness until Epic 3).
+
+## Generated Tests
+
+### Seated-volume wiring (existing file, in place)
+- [x] `core/audio/manager.test.ts` (QA addition) — the lead-flagged falsifiability gap: the spec's item "`seatedVolumeId` wired wrong (all chains other) -> the composition pin red" had no manager-tier red — the composition pin lives at the law tier (`mix.test.ts`), and every pre-QA seated fixture seats at the FIRST placement (B0), so a manager that resolves the seated volume to the wrong cabinet behaves identically for all of them. The new pin seats the SECOND placement (B1): B0 lands the focus floor ON its own low rung (symbol product AND literal 0.0078125), the debug record carries `focus` self/other per chain, B1's attract stays gate-silent, and standing up lifts the layer one tick later.
+
+## Gap-hunt result
+The implement pass (15 witnesses) and the lead's 10 Layer-1 witnesses cover AC1-AC8 and the interlock legs — none re-run. The one open leg was the lead's flagged `seatedVolumeId` wiring gap. Closing it at the manager tier required an in-scope patch: `ChainDebug` gains the additive `focus` leg ("self"/"other"/"none") — at the param tier the "self" leg is provably unobservable (2.1's `occupancyGate` zeroes the seated chain's gain for any focus value, as the collapse pin already records), so the debug record is the manager-tier window on the wiring; it already carries the applied tier of every other mix layer (`appliedId`, `ladderApplied`). Purely additive: every existing reader is field-accessed, `deepEqual`-free; full suite green after.
+
+## Verification run (post-QA)
+- `npm test`: 461/461 pass (460 at dev finalize + 1 QA test).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: no drift (test + one debug-field change add no registry field).
+- Hermeticity: reversed-file-order audio run (`manager`, `budget`, `mix`) 59/59 green.
+- Rule 19: 2 QA mutation demonstrations — (1) `seatedVolumeId` resolved to `view.cabinets[0].volumeId` (seating detected, volume mis-resolved): ONLY the new pin reds (the record legs flip, B0's floor reads 0.125), every pre-QA pin green — the new pin's discriminator; (2) `seatedVolumeId` read as `?.gameId` (no chain matches; every chain reads "other"): the record leg reds ('other' !== 'self') while every param-tier pin stays green — the gain tier cannot see the self/other distinction (gate x any multiplier = 0), which is exactly why the record leg closes the gap. Each red observed, reverted, `sha256sum`-verified byte-identical (manager.ts d17c3aa4…), suite re-green 461/461. Recorded in the spec's `## Verification` QA block.
+- `npm run build` not re-run (test + debug-field change; the once-per-story build ran at dev finalize). :5173 untouched; no browser or audio-runtime instance started. The by-ear/browser tiers stay the lead's smoke + Epic-3 harness per frontmatter `deferred` item 1.
+
+## Next Steps
+- Lead commits `core/audio/manager.test.ts` + `core/audio/manager.ts` (the additive `focus` debug leg) + the spec Verification block + this summary (this stage forbids committing), then runs the fresh-environment forward/reverse check and the per-story smoke. The `focus` leg is flagged for the code reviewer: an additive debug field not named in the spec, justified by Rule 19 (no observation window for the "self" leg otherwise).
+
+---
+
+# Test Automation Summary — Story 2.1 (QA stage, 2026-11-26)
+
+Target: the implemented deliverable of Story 2.1 (`git diff --name-only 09a273b..HEAD` — the Core Audio Manager `core/audio/{manager,mix,occlusion,synth}.ts` + suites, the boot/gesture wiring in `core/main.ts` + glue pins, the `attractSound` registry seam (`core/contract/wrapper.ts`, `tools/gen-registry.mjs`, `tools/registry-list.json`, `generated/game-registry.ts`), the moon-patrol recipe, and the both-halves lint ban). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency, no browser/audio-runtime harness (DW-15/DW-44 posture; the story's own frontmatter defers the executed browser tier as DW-47 — fake-graph rig, pure-law literals, and source pins are this story's falsifiable tier).
+
+## Generated Tests
+
+### Gap-hunt additions (existing files, in place)
+- [x] `core/audio/manager.test.ts` (QA addition) — the AD-23 consumption pin: every pre-QA rig feeds the manager fresh per-call state objects, so a manager writing back into scheduler occupancy, player pose, entry state/pose, the registry recipe, or the authored collisionVolumes list (the 2.0 continuity line: "read the list, never edit") had no observable leg. The pin feeds stable objects, snapshots six inputs, runs 35 ticks across the raycast/dwell/actuation paths, and proves every input byte-identical.
+- [x] `tools/gen-registry.test.ts` (QA additions) — (1) the SHIPPED bundle carries the attract loop: authored asset -> `tools/registry-list.json` leg -> parsed content of the embed in `generated/game-registry.ts` (the AC's "the recipe is embedded" claim had no pin on the shipped artifact — every other attract test reads the asset file directly, and the regeneration test only proves committed == regenerated); (2) the entry-indexed failure-message law (matrix row 6, "entry-indexed message (the impulsePath idiom)"): the malformed-recipe failure names `entry <i> (<id>)` with a real list index (a second-entry fixture — a hardcoded or dropped prefix sailed every substring pin).
+
+## Gap-hunt result
+The other AC and matrix legs were already executed with recorded mutations (25 witnesses: 9 implement + 16 review pass; the lead separately re-verified the AD-1/AD-2 depcheck legs, the lint-bans RED in both plugin halves, the gen-registry drift leg, and the dwell/deadband law swaps — no re-demonstration needed). The three additions above are the only unpinned binding legs found. Discriminators: the silent-drop witness (list leg removed AND regenerated) reddens ONLY the embed pin while the byte-identical-regeneration pin and the whole pre-QA suite stay green — the shipped bundle would go silent with everything else passing; the prefix-strip witness reddens only the entry-index pin; the bobPhase write-back reddens only the AD-23 pin.
+
+## Verification run (post-QA)
+- `npm test`: 428/428 pass (425 at dev finalize + 3 QA tests).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: byte-identical.
+- Hermeticity: `core/audio/manager.test.ts` + `tools/gen-registry.test.ts` run together forward AND in reverse order: 25/25 green both orders; the embed test's regeneration leaves the committed module byte-identical (no state left behind).
+- Rule 19: 3 QA mutation demonstrations (AD-23 write-back `bobPhase = 7` in `tick()`; `attractSoundPath` drop + regen; `entry ${i} (${entry.id}): ` prefix strip). Each red observed with attribution, reverted, file sha256-verified byte-identical to the pre-mutation baseline (manager.ts d1b03743…, gen-registry.mjs 65cf221a…, registry-list.json cb12cfb6…, generated/game-registry.ts f4e1053a…), suite re-green 428/428. Recorded in the spec's `## Verification` QA block.
+- `npm run build` not re-run (test-only change; the story's once-per-story build already ran at dev finalize). :5173 untouched; no browser or audio-runtime instance started. The by-ear / browser tiers stay the lead's smoke + Epic-3 harness per DW-47.
+
+## Next Steps
+- Lead commits `core/audio/manager.test.ts` + `tools/gen-registry.test.ts` + the spec Verification block + this summary (this stage forbids committing), then runs the fresh-environment forward/reverse check and the per-story smoke.
+
+---
+
+# Test Automation Summary — Story 2.0 (QA stage, 2026-11-26)
+
+Target: the implemented deliverable of Story 2.0 (`git diff --name-only fbe9ce2..HEAD` — the DW-29 cabinet rebuild in `core/room/` (profiles, per-cabinet group assembly, seam extension, tokens, three new painters), the DW-24 yaw-wrap law in `core/player.ts`, the DW-23 exposure re-derivation + ACES posture in `core/main.ts`, the cap split, and the story's own pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency; no browser harness (DW-15 precedent — the executed renderer-posture tier lands Epic 3, the source-pin tier stands).
+
+## Generated Tests
+
+### Scene-suite QA extensions (existing file, in place)
+- [x] `core/room/scene.test.ts` (QA additions) — (1) the contact shadow's `depthWrite === false` half of brief 4f (the pre-QA message claimed the pair; only `transparent` was asserted — with depth on, the pool occludes the carpet it grounds); (2) the metalness ceiling law (no material exceeds the brief's 0.3; the metal parts ride exactly 0.3 — unpinned, a re-tune to 0.9 renders every metal part black with the suite green); (3) the DW-23 measurement made executable — three 0.187.0's shipped ACES fit constants, /0.6 exposure scale and gray-preserving matrices parsed from `ShaderChunk` at test time, re-evaluating the measured table (1.0→0.763, 1.2→0.804, 2.0→0.888, CEILING 1.18→0.80, FLOOR 0.17→0.20) — a three upgrade now reddens the curve anchor and forces re-derivation instead of leaving the literals orphaned on a moved curve (Story 2.3 integration seam).
+
+## Gap-hunt result
+Every AC and every matrix row already had an executed, falsifiable pin (the eight brief verification tests on real three geometry, the DW-24 reproduction, the exposure inequality + IS drift pins, the six narrowed laws, the posture source-pins, the NEXT-cap mirrors). The three additions above are the only unpinned binding laws found. The Auto Run Result's named follow-up risk ("confirm the 0x204659 literal matches the shipped darkenHex(GLOW_CYAN, 0.35)") is verified: 0x5bc8ff → 32/70/89 = 0x204659; no derived re-pin added (the spec's literal-value law forbids it). The triage-authored tests reviewed for vacuity — the fake `rotation.y` setter + `ry: NaN` initial reddens on a dropped group-yaw assignment, the painter tests assert observed canvas ops, the material-colour pins key on token values — none found passing vacuously.
+
+## Verification run (post-QA)
+- `npm test`: 381/381 pass (379 pre-QA + 2 QA tests; the depthWrite assertion rides an existing test).
+- `npm run typecheck`: 0. `node ci/depcheck.mjs`: 0. `node ci/lint-bans.mjs`: 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: byte-identical.
+- Hermeticity: the story's nine changed test files run in REVERSE order in one process: 121/121 green.
+- Rule 19: 6 QA-pass mutation demonstrations — yaw-wrap delete (AC2: DW-24 + accumulation pin red), depth 0.020 (AC1: verification 2 red), CEILING 1.30 (AC3: IS pin + new curve-anchor red), third emissive (AC4: emissive-scan + verification 6 red), depthWrite true (QA pin red), metalness 0.9 (QA pin red). Each red observed, reverted, `git diff | sha256sum` byte-identical to the pre-mutation baseline, suite re-green 381/381. Recorded in the spec's `## Verification` QA block.
+- `npm run build` not re-run (test-only change; not in the dispatch's loop list). :5173 untouched; no browser instance started.
+
+## Next Steps
+- Lead commits `core/room/scene.test.ts` + the spec Verification block + this summary (this stage forbids committing), then runs the fresh-environment forward/reverse check and the per-story smoke (the brief's by-eye light retune stays with that smoke per the brief's order).
+
+---
+
 # Test Automation Summary — Story 1.7 (QA stage, 2026-11-24)
 
 Target: the implemented deliverable of Story 1.7 (`git diff --name-only 131ad25..e214182` on ARC-1-epic1 — the new `core/containment.ts` seam (boot guard, guardInstance quarantine, stall watcher, injectFault), the widened supervisor (ring cap + HookName), the optional `faultedFor` legs in seat/scheduler, and the main.ts rewiring + moved pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency; no browser harness this epic (DW-12/DW-15 precedent — the `arcadeDebug.containment.injectFault` flow and the Chrome+Edge row stay the lead's smoke).

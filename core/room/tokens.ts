@@ -64,11 +64,39 @@ export const UI_BORDER = 0x2e2e2e;
  * Same hex as GLOW_CYAN by mockup design — the guard binds the hex to this
  * file, not to one name. */
 export const UI_FOCUS = 0x5bc8ff;
+// Story 2.4 (settings page, mockup --ui-muted / focus-accent roles): the
+// settings page's secondary text and its accent ring/marker family. Same
+// hex-home law: settings-ui.ts references these NAMES through toCss, never
+// a literal.
+/** UI Muted: secondary/hint text on the settings page (mockup --ui-muted
+ * #9A9A9A). */
+export const UI_MUTED = 0x9a9a9a;
+/** UI Accent: the settings page's accent (focus ring, checked marker) —
+ * same hex as GLOW_CYAN/UI_FOCUS by mockup design; the guard binds the hex
+ * to this file, not to one name. */
+export const UI_ACCENT = 0x5bc8ff;
+
 /** Glass Dark / Glass Dim: the door glazing's two-tone sheet (mockup .glass
  * gradient #3a2c20 -> #2a2018) — painted, never emissive (1.3's identity
  * law holds from the street side too). */
 export const GLASS_DARK = 0x3a2c20;
 export const GLASS_DIM = 0x2a2018;
+
+// Story 2.0 (cabinet rebuild brief section 5): the cabinet-hardware family —
+// the darkest fills the room may carry. These are surfaces lit BY the
+// machine, never light sources (emissive stays confined to the screen and
+// marquee faces). Hexes are the brief's starting values; tokens.ts is their
+// only home (the scene.test.ts hex-scan guard binds each hex here).
+/** Cabinet Black: textured vinyl panels (brief `CABINET_BLACK`). */
+export const CABINET_BLACK = 0x161618;
+/** Cabinet Molding: the T-molding edge wall (brief `CABINET_MOLDING`). */
+export const CABINET_MOLDING = 0x0c0c0d;
+/** Cabinet Metal: coin-door frame, joystick shaft (brief `CABINET_METAL`). */
+export const CABINET_METAL = 0x8a8d91;
+/** Button caps: the era hardware family (brief `BUTTON_*`). */
+export const BUTTON_RED = 0xd8342b;
+export const BUTTON_YELLOW = 0xf2c230;
+export const BUTTON_WHITE = 0xece8e0;
 
 /** CSS paint form of a token (for canvas painters, Rule 14: derived). */
 export function toCss(hex: number): string {

@@ -9,9 +9,13 @@ A game is a two-part plugin — you never touch Core code:
 ```text
 games/<game-id>/
   sim/            # pure deterministic rules. No three, no WebAudio, no DOM, no window.
-  presentation/   # three.js adapter binding sim state to the cabinet's screen/marquee/audio.
+  presentation/   # three.js adapter binding sim state to the cabinet's screen/marquee.
+                  #   No WebAudio either (Story 2.1, AD-7): the one Core Audio
+                  #   Manager owns the graph; you supply the attract recipe.
   manifest.json   # written by the Registration skill, never by hand.
-  assets/         # art, audio, impulse mapping, dialogue trees.
+  assets/         # art, attract-sound recipe (attract-sound.json, plain data
+                  #   validated + inlined by the generator at build), impulse
+                  #   mapping, dialogue trees.
 ```
 
 The sim half must run headless in Node in seconds — that's what the CI gates consume. If your rules can't run without a browser, the split is wrong.
@@ -138,11 +142,30 @@ Written by the Registration skill against `ci/manifest-schema.json`; relevant to
 - `busy` — desired busy-presence for the Patron scheduler.
 - `presentationOnly: true` — museum class: still needs a real per-tick sim half (what it shows must be simulated), but no `autoplay()`.
 
+### Attract-loop recipe (`assets/attract-sound.json`, Story 2.1, AD-7)
+
+The Core Audio Manager owns the one WebAudio graph; your Cabinet's attract sound is **plain data** the build inlines into the registry. The optional manifest field `attractSoundPath` points at the file; `tools/gen-registry.mjs` shape-validates it and embeds it (a bad recipe fails the build, never the browser). Shape and enforced bounds:
+
+```json
+{ "sampleRate": 22050, "loopSeconds": 1.6, "wave": "square", "gain": 0.45,
+  "notes": [ { "start": 0, "end": 0.2, "freq": 440, "amp": 0.8 } ] }
+```
+
+- `sampleRate`: integer in [8000, 192000] — the `createBuffer` range.
+- `loopSeconds`: positive finite; `loopSeconds x sampleRate` must round to at least 1 sample (an empty render fails the gate).
+- `wave`: `"square"` or `"triangle"` — shared by every note.
+- `gain`: master gain in [0, 1]; `notes[].amp` in [0, 1].
+- `notes[].start`/`end`: seconds with `0 <= start < end <= loopSeconds`; `freq`: positive — keep it below `sampleRate/2` (Nyquist) or the note renders silently aliased (the gate bounds positivity only).
+- Unknown keys are rejected at every level, with entry-indexed messages.
+
+Worked example: `games/moon-patrol/assets/attract-sound.json`; type: `AttractSound` in `core/contract/wrapper.ts`. Occlusion and level law is Core's (Story 2.1) — you author the loop, the room decides how it reaches each ear.
+
 ## 8. L0 pre-flight checklist
 
 Run before asking for review — every line is a lint rule:
 
 - [ ] sim half imports nothing from `three`, WebAudio, DOM/window, or other games
+- [ ] neither half names `AudioContext`/`webkitAudioContext`/`OfflineAudioContext` (bare, `new`, on any global receiver — `globalThis`/`window`/`self`/`top`/`parent`/`global` — or destructured) — the Core Audio Manager owns the one graph; your attract sound is an `assets/attract-sound.json` recipe, never a node (Story 2.1, AD-7; `node ci/lint-bans.mjs` checks both halves)
 - [ ] no `Math.random`, `Date.now`, `performance.now` anywhere in the sim
 - [ ] no `Math.sin/cos/tan/asin/acos/atan2/pow/exp/log` in the sim — Core math module only
 - [ ] no timers/rAF/promises mutating state; all mutation inside `tick()`
