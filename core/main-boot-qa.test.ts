@@ -44,11 +44,17 @@
 // baselines around its re-import and returns that boot's appends/removals/
 // cameras/lights/matchMedia/pointer-lock windows plus its own debug handle —
 // and the walk-out/back/skip legs self-arm their settings and leave the
-// exit view CLOSED. No leg reads live indices (slice(-N) of the global
-// records, bodyAppended[0], camerasBuilt[1]) or absolute counters
-// (panelCount===3, matchMedia length, boot2AtPump); boot-1 stays the file's
-// fixture, snapshotted once into `boot1`. Every leg passes SOLO by name-
-// pattern, and node --test runs each changed file in its own process
+// exit view CLOSED. No leg picks global records by live index (slice(-N),
+// bodyAppended[0], camerasBuilt[1]) or asserts absolute counter VALUES
+// (panelCount===3, matchMedia length, boot2AtPump): windows are captured-
+// length slices, deltas not absolutes; ordering pins compare indices
+// WITHIN one boot (the skip leg's page/canvas/vignette-below-panel pins),
+// and alignCadence's pump-count read is cadence alignment, not an
+// assertion. boot-1 stays the file's fixture, snapshotted once into
+// `boot1`. Every leg passes SOLO by name-pattern — the pattern is a REGEX,
+// so probe with a regex-safe fragment and check the leg's own name appears
+// in the run output — and node --test runs each changed file in its own
+// process
 // (per-file isolation) so the files pass in any order. Story 2.8 also
 // lands the DW-24 executed camera leg here: the shim camera is a real three
 // PerspectiveCamera, so the Euler the shipped frame() writes is readable —
@@ -835,6 +841,7 @@ test("Story 2.4 boot tier (AC4/AC7): #settings at load boots STRAIGHT into the e
   setLocationStub("#settings");
   storeMap.set(SETTINGS_KEY, encodeRows(settingsX));
   const b2 = await bootWith("settings-at-load");
+  setLocationStub(""); // DW-62 hygiene: the global hash stub is consumed by the boot hook AT IMPORT — restore it right away so no later leg inherits "#settings" (the skip leg's hash pin must not depend on an unrelated leg resetting the stub)
   const d2 = b2.debug;
   assert.notEqual(d2, b2.debugBefore, "the deep-link boot published a NEW arcadeDebug handle (a fault-contained boot leaves the PREVIOUS boot's handle — the deepEqual below is the content pin; this guard is the reachability pin)");
   assert.deepEqual(d2.settings.rows(), settingsX, "return visit: the stored payload rides verbatim (the matrix Return-visit row, executed across a real module re-import — the payload is THIS leg's pre-write, not boot-1's residue)");
@@ -945,6 +952,7 @@ test("Story 2.4 boot tier (AC5): accommodations never fork a run — a self-boot
 
 const b1page = boot1.appended[0]!;
 const b1canvas = boot1.appended[1]!;
+const b1vign = boot1.appended.find((n) => n.attrs?.get("data-overlay") === "vignette")!;
 
 test("Story 2.5 boot tier (AC1/AC2, default-boot legs): boot-1's page is the boot's FIRST body append (page, canvas, vignette order), bootArcade ran normally behind it (boot-1's camera is in the snapshot), and the renderer canvas carries the recorded entry label — role=img + aria-label equal to CANVAS_LABEL (shim attribute recorder)", () => {
   assert.equal(b1page.attrs?.get("data-page"), "site", "the site-page root is boot-1's FIRST body append — mounted by bootSite() before the renderer exists, so every later surface paints above it (DW-62: read off the boot-1 snapshot, never the live record)");
@@ -953,7 +961,7 @@ test("Story 2.5 boot tier (AC1/AC2, default-boot legs): boot-1's page is the boo
   assert.equal(b1canvas.attrs?.get("aria-label"), CANVAS_LABEL, "the aria-label is the single exported constant's value, recorded at construction (mutation: drop the setAttribute line and the record is empty — red here)");
   assert.equal(boot1.cameras.length, 1, "supported boot: bootArcade ran normally behind the page — boot-1's own camera is in the snapshot (the page-open-then-dismissed half is the skip/entry leg's; the open-AT-LOAD half the deep-link leg's — no leg asserts a page state another leg may have moved)");
   const vignIdx = boot1.appended.findIndex((n) => n.attrs?.get("data-overlay") === "vignette");
-  assert.ok(vignIdx > 1, "the vignette overlay mounted ABOVE page+canvas in boot-1's own stack — panels join later, above everything, pinned per-leg by the walk-out/skip window counts (DW-62: boot-1's BOOT mounts no panel, so no live panelIdx)");
+  assert.ok(vignIdx > 1, "the vignette overlay mounted ABOVE page+canvas in boot-1's own stack — panels join later, above everything, pinned per-leg by the walk-out/skip window counts and the skip leg's vignette-below-panel order pin (DW-62: boot-1's BOOT mounts no panel, so no live panelIdx)");
 });
 
 test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the REAL openExitView — a settings panel joins the body record ABOVE the page, the fake hash never moves, the page stays open behind — and the entry click dismisses the page through one idempotent body removal without disturbing the entry phase", () => {
@@ -962,6 +970,7 @@ test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the 
   assert.ok(skip, "the skip link exists in the mounted page at the boot tier");
   const panels0 = panelCount(bodyAppended);
   const removedPanels0 = panelCount(bodyRemoved);
+  const appended0 = bodyAppended.length;
   const locks0 = exitPointerLockCalls;
   const removed0 = bodyRemoved.length;
   const prevented0 = preventDefaultCalls;
@@ -985,8 +994,17 @@ test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the 
   // DW-62: leave boot-1's exit view CLOSED — close the skip-opened panel
   // through its own Back control (the tick detector never closes a skip
   // opening — the openedByCrossing law), so a solo run and every other
-  // leg's self-armed outward crossing both start with the slot free.
-  const panel1 = bodyAppended.slice(panels0).find(isPanel)!;
+  // leg's self-armed outward crossing both start with the slot free. The
+  // window is the CAPTURED-LENGTH slice (the baseline idiom the other legs
+  // use): panelCount is not a record index — slicing it in lands the Back
+  // fire on an earlier leg's already-closed panel and leaves THIS leg's
+  // panel open (the removal delta still reads +1 either way — a green that
+  // lies in every subset run that precedes a panel).
+  const panel1 = bodyAppended.slice(appended0).find(isPanel)!;
+  assert.ok(
+    bodyAppended.indexOf(b1vign) < bodyAppended.indexOf(panel1),
+    "the panel THIS leg opened joins ABOVE the vignette overlay — panels paint over every boot surface (DW-62 re-pin of the 2.5 stacking law inside boot-1's own stack; mutation: mount the vignette overlay last and the panel lands beneath it — red here)",
+  );
   const back = collectTree(panel1).find((el) => el.textContent === "Back to the arcade");
   assert.ok(back, "the skip-opened panel carries its Back control (the same-document return seam)");
   back!.fire("click");

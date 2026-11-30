@@ -163,3 +163,4 @@
 2026-11-29T22:10:35Z	Story 2.8	stage_spawned	stage=qa spawn_at=2026-11-29T22:10:35Z agent_name=2-8-gap-fill-qa-1 cycle_iteration=1
 2026-11-29T23:14:36Z	Story 2.8	qa_complete	spawn_at=2026-11-29T22:10:35Z tests_added=4 mutations_demonstrated=5 first_run_failures=0 clarifications=0 closing_sections_present=true cycle_iteration=1
 2026-11-29T23:15:19Z	Story 2.8	stage_spawned	stage=code-review spawn_at=2026-11-29T23:15:19Z agent_name=2-8-gap-fill-cr-1 cycle_iteration=1
+2026-11-30T02:17:13Z	Story 2.8	cr_complete	spawn_at=2026-11-29T23:15:19Z fixed_at_source=8 wontfix_accepted=1 routed=1 dismissed=1 high=0 med=6 low=4 rows=13 unresolved_high_med=0 clarifications=0 closing_sections_present=true cycle_iteration=1 note=layers_four_all_subagents;blind_hunter_relaunch_once_after_api_timeout;DW-73_occurrence_2nd_scope_calibration_trailer;DW-74_new_wontfix_accepted_by_cr;tracker_done_via_script;report_tail_truncated_adopted_from_disk;stage_committed_nothing

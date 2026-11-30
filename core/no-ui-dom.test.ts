@@ -29,8 +29,13 @@ const DEV_PORT = 4641; // named target, distinct from app-serve's 4639; strictPo
 // ci/scan-support.mjs — comments are removed only where the scanner reports
 // comment tokens. The old two-regex chain cut at ANY "//", including inside
 // string and template literals, hiding banned tokens planted after a "//"
-// in a literal from every scan below. The DW-66 leg at the end of this file
-// is the pin; reverting this one line to the naive chain reddens it.
+// in a literal from every strip-CONSUMING scan below (settings-ui,
+// site-page, storage-owner, main.ts-frame, camera-law legs). The raw-read
+// ban legs (main.ts DOM-write, input, room, entry/workbench, presentation)
+// never read the strip — literals were always visible to them; their
+// DW-33 posture carries the inverse edge (a banned word inside a comment
+// shows to a raw leg). The DW-66 leg at the end of this file is the pin;
+// reverting this one line to the naive chain reddens it.
 const strip = (src: string): string => stripComments(src);
 const walk = (dir: string, ext: string): string[] => {
   const files: string[] = [];
@@ -412,7 +417,7 @@ test("dev serve (real HTTP): the served body is unchanged, the 1.2 shell modules
 
 // DW-66 (Story 2.8): the old naive chain cut at ANY "//" — including inside
 // a literal — so a banned token planted after "//" inside a string was
-// invisible to every scan in this file (the ban scans below all read
+// invisible to the strip-consuming scans (the ones reading
 // strip(src).includes(token)). The shared string-aware strip is the fix;
 // this leg pins the semantics against the exact includes()-ban scan shape,
 // and reverting strip() to the naive chain reddens the first assert.

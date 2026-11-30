@@ -259,3 +259,36 @@ test("QA: depcheck's stderr citation format is byte-stable (exact bytes for a kn
       "depcheck: 1 import-direction violation(s) found (AD-1: the registry is Core's only game surface; AD-2: a sim imports only its own sim tree; a presentation imports three/Core/its own game only)\n",
   );
 });
+
+// --- Review pass (Story 2.8): the QA block's "every specifier SHAPE" claim
+// left two shapes unpinned. The bare side-effect `import "games/x"` clause
+// had no red leg anywhere — dropping it left the suite green — and the
+// dynamic clause read only string / no-substitution-template specifiers, so
+// an `import(`games/${x}/sim`)` bearing a substitution passed the gate
+// green (head segment uncited). Both shapes now ride these legs.
+
+test("DW-46 (review): a bare side-effect games import after a ${} template is cited at its own line", () => {
+  const dir = fixtureCore({
+    "bare-side.ts": 'const label = `${1 + 2}`;\nimport "games/s/sim";\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false, "the bare side-effect import must NOT pass green (DW-46 shape)");
+  assert.match(r.stderr, /core[/\\]bare-side\.ts:2:8:/, r.stderr); // the citation sits at the specifier string
+  assert.ok(r.stderr.includes("games/s/sim"), r.stderr);
+});
+
+test("DW-46 (review): a ${}-bearing dynamic import specifier after a ${} template is cited at its head, and holder.import()/require() method calls draw no citation", () => {
+  const dir = fixtureCore({
+    "dyn-tpl.ts":
+      'const label = `${1 + 2}`;\nconst m = await import(`games/t/${label}/sim`);\nvoid m;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false, "the substituted dynamic specifier must NOT pass green (AD-1: any Core -> game import fails)");
+  assert.match(r.stderr, /dyn-tpl\.ts:2:24:/, r.stderr); // the citation sits at the template head
+  assert.ok(r.stderr.includes("games/t/"), r.stderr); // the head segment up to the substitution is cited
+  const clean = fixtureCore({
+    "member.ts": 'export const holder = { import: (s: string) => s, require: (s: string) => s };\nholder.import("games/a");\nholder.require("games/b");\n',
+  });
+  const c = run(clean);
+  assert.equal(c.ok, true, `method-call import/require must not read as specifiers (no false red):\n${c.stderr}`);
+});

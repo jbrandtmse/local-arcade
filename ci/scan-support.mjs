@@ -65,27 +65,37 @@ export function forEachToken(text, onToken) {
 }
 
 // Specifier positions from the token stream: `from "..."`, bare
-// `import "..."`, `import("...")`, `require("...")`, and the no-substitution
-// template-literal forms of the dynamic calls. `x.from(...)` and
-// `{ from: "..." }` never match (prev token is OpenParen/Colon there).
+// `import "..."`, `import("...")`, `require("...")`, and the template-
+// literal forms of the dynamic calls — including `${}`-bearing heads: the
+// head text up to the substitution is cited (an unverifiable dynamic
+// specifier is flagged, never missed). `x.from(...)`, `x.import(...)`,
+// `x.require(...)` and `{ from: "..." }` never match (a Dot or Colon sits
+// before the keyword/value there).
 // DW-46: specifiers are seen at EVERY position, including after a
 // `${}`-bearing template.
 export function moduleSpecifiers(text) {
   const specs = [];
   let prev = SyntaxKind.Unknown;
   let prevPrev = SyntaxKind.Unknown;
+  let prevPrevPrev = SyntaxKind.Unknown;
   forEachToken(text, (token, scanner) => {
     if (isTrivia(token)) return; // whitespace/comments must not break adjacency
-    if (token === SyntaxKind.StringLiteral || token === SyntaxKind.NoSubstitutionTemplateLiteral) {
+    if (
+      token === SyntaxKind.StringLiteral ||
+      token === SyntaxKind.NoSubstitutionTemplateLiteral ||
+      token === SyntaxKind.TemplateHead
+    ) {
       const dynamic =
-        (prev === SyntaxKind.OpenParenToken && prevPrev === SyntaxKind.ImportKeyword) ||
-        (prev === SyntaxKind.OpenParenToken && prevPrev === SyntaxKind.RequireKeyword);
+        prev === SyntaxKind.OpenParenToken &&
+        prevPrevPrev !== SyntaxKind.DotToken &&
+        (prevPrev === SyntaxKind.ImportKeyword || prevPrev === SyntaxKind.RequireKeyword);
       const staticFrom = prev === SyntaxKind.FromKeyword && prevPrev !== SyntaxKind.DotToken;
-      const sideEffect = prev === SyntaxKind.ImportKeyword;
+      const sideEffect = prev === SyntaxKind.ImportKeyword && token !== SyntaxKind.TemplateHead;
       if (dynamic || staticFrom || sideEffect) {
         specs.push({ spec: scanner.getTokenValue(), pos: scanner.getTokenStart() });
       }
     }
+    prevPrevPrev = prevPrev;
     prevPrev = prev;
     prev = token;
   });

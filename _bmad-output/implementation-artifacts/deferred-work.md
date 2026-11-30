@@ -437,3 +437,10 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: implement stage review layers (story 2.8) | severity: med | fix-risk: med | footprint: small
 - evidence: measured: with ${ /x{2/.test(s) } then an import, moduleSpecifiers returns [] and forEachToken ends at frame depth 1; probe of the baseline depcheck inline walk vs the new shared walk on identical fixtures returned identical blindness (pre-existing, refactor moved it); no repo source triggers it; valid-TS files balance, typecheck guards upstream
 - 2026-11-29T22:03:07Z status=routed owner=burndown by=harvest note=blind-hunter 2 med + edge-case 1 low grouped into one entry; ci/scan-support.mjs:39-65 frame-stack law
+- 2026-11-30T02:03:06Z occurrence=2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the
+- 2026-11-30T02:03:07Z status=routed owner=burndown by=cr note=top-level regex literals also mislex (false-red citations, strip misalignment); lint-bans shows the fix
+
+### DW-74: Test files sit outside the typecheck program (tsconfig excludes core/**/*.test.ts, include omits ci/): type annotations in test code are verified by no gate
+- source: spec-2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the.md | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: tsconfig.json include lists core/generated/vite only, exclude drops all *.test.ts; pre-diff code read ctorFov off a declared Array<{fov:number}> - a type error the gate could never catch
+- 2026-11-30T02:03:20Z status=wontfix-accepted owner=2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the by=cr note=reopen_if=a type error in a *.test.ts breaks node type-stripping, or a cited test type is relied on as a pin and mismatches
