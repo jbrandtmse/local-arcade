@@ -448,3 +448,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the.md | severity: low | fix-risk: med | footprint: out-of-footprint
 - evidence: tsconfig.json include lists core/generated/vite only, exclude drops all *.test.ts; pre-diff code read ctorFov off a declared Array<{fov:number}> - a type error the gate could never catch
 - 2026-11-30T02:03:20Z status=wontfix-accepted owner=2-8-epic-2-gap-fill-scanner-blind-spots-the-camera-flip-and-the by=cr note=reopen_if=a type error in a *.test.ts breaks node type-stripping, or a cited test type is relied on as a pin and mismatches
+
+### DW-75: Mouse-look sensitivity too high for flicks: whipping the mouse spins multiple turns and lands on the ceiling (pitch clamp holds; DW-24 stays fixed; the feel disorients)
+- source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: core/input
+- evidence: owner verbatim: 'The mouse still is super sensitive, whip the mouse and you are facing the ceiling in circles.' Investigate lower default, smoothing, and a sensitivity setting on the settings surface.
+- 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=sits alongside DW-73 in the burndown slice
+
+### DW-76: Queue join has no visible confirmation: nothing tells the waiting player they are in the queue (no queued subtext over the cabinet or similar)
+- source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: core/patrons+presentation
+- evidence: owner verbatim: 'There needs to be some way of seeing you are in the queue, maybe a queued subtext above the game, or something. Some type of confirmation.' The shipped 2.6 announce law covers busy/NEXT panels, not the personal queued state.
+- 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=affordance gap on the 2.6 queue ritual
+
+### DW-77: Playing view is wrong: sitting pulls the camera away so the screen is tiny; it should zoom IN until the cabinet screen dominates the view during play, then zoom back out when the game ends
+- source: owner walk-through 2026-11-29 | severity: med | fix-risk: med | footprint: core/presentation+games
+- evidence: owner verbatim: 'the experience should be that you zoom in to the point where the screen is most of what you see and then when the game ends, you zoom back out.' Current sit/present camera keeps the cabinet small.
+- 2026-11-30T05:05:05Z status=routed owner=burndown by=lead note=product direction stated by owner; likely X.0-story material at an epic gate
+
+### DW-78: Game controls unclear once seated: nothing tells the player how to play the game itself (room sign covers WASD/mouse/E only); discoverability of per-game controls is the gap
+- source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: games+presentation
+- evidence: owner verbatim: 'Another problem, it's not real clear what the game controls are.'
+- 2026-11-30T05:06:30Z status=routed owner=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=lead note=lands on the story already chartered for exactly this (3.5 instruction cards); keep it as a cited requirement on that story's intake
