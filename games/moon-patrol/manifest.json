@@ -1,0 +1,18 @@
+{
+  "id": "moon-patrol",
+  "title": "Moon Patrol",
+  "originalYear": 1982,
+  "attribution": "vendored from the owner's moonpatrol repo @49c351910af742a86cf97987bc474bb4d7d8da40 (single-author original work, Story 1.5); seam-adapted to the contract (injected math module, plain state, fx-only particles); not model-authored",
+  "cabinetType": "stand-up",
+  "seed": 1982,
+  "busy": 0.5,
+  "controls": {
+    "vocab": 1,
+    "axes": ["move"],
+    "buttons": ["start", "jump", "fire"],
+    "aim": []
+  },
+  "scoreHigherIsBetter": true,
+  "rulesText": "assets/rules.txt",
+  "buildRef": "15749fb2b81e4bc33df8577a6ed1af08d393ec1c"
+}

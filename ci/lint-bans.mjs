@@ -1,17 +1,26 @@
 #!/usr/bin/env node
-// L0 lint bans over BOTH plugin halves (AD-4/AD-8/AD-7 subset; the full L0
-// gate is Epic 3).
+// L0 lint bans over BOTH plugin halves (AD-4/AD-8/AD-7 subset). Story 3.1
+// completes the ban set: on top of wall-clock/transcendentals (sim-only) and
+// the WebAudio graph family (both halves), the gate now also bans
+// localStorage/sessionStorage (no-storage), window input listeners
+// (no-window-listeners, call form), fetch (no-fetch), game-declared
+// stateHash (no-game-statehash — declaration/property-key forms only; the
+// wrapper-CALL form x.stateHash() stays legal, AD-5), and every sim-half
+// `controls.<cat>.<slot>` read that fails to resolve in that game's
+// manifest.json slot lists (no-undeclared-controls-read, AD-7). All new
+// rules bind both halves except controls-declared (sim-only — the declared
+// scheme is the sim's contract surface).
 // games/<game-id>/sim/** gets the nondeterminism bans: Math.random,
 // Date.now, performance.now, and engine-variable Math transcendentals
 // (sin/cos/tan/asin/acos/atan2/pow/exp/log — replace with the core/contract
 // math module).
-// games/<game-id>/presentation/** is scanned for ONE rule only:
-// no-webaudio-graph (Story 2.1, AD-7) — any AudioContext/webkitAudioContext/
-// OfflineAudioContext reference (bare, new, dotted or bracket on a global
-// receiver (globalThis/window/self/top/parent/global), or destructured out
-// of one) is red in BOTH halves: the Core Audio Manager owns the one
-// graph; games supply assets and requests, never nodes. The wall-clock rules stay sim-only (presentation
-// halves may use Math.random — the render half is outside the replay law).
+// The WebAudio graph family (Story 2.1, AD-7): any AudioContext/
+// webkitAudioContext/OfflineAudioContext reference (bare, new, dotted or
+// bracket on a global receiver (globalThis/window/self/top/parent/global),
+// or destructured out of one) is red in BOTH halves: the Core Audio Manager
+// owns the one graph; games supply assets and requests, never nodes. The
+// wall-clock rules stay sim-only (presentation halves may use Math.random —
+// the render half is outside the replay law).
 // The rules bind FORMS, not spellings: member chains (dot and
 // optional-chain), bracket-string access, destructured-global binding sources
 // (renaming the binding does not launder the source name), and bare
@@ -35,6 +44,10 @@ import { createScanner, SyntaxKind, computeLineStarts } from "typescript/unstabl
 
 const args = process.argv.slice(2);
 const rootIdx = args.indexOf("--root");
+if (rootIdx >= 0 && args[rootIdx + 1] === undefined) {
+  console.error("lint-bans: --root requires a value (the repo or fixture root to walk)");
+  process.exit(2);
+}
 const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
 const gamesDir = path.join(root, "games");
 
@@ -395,7 +408,16 @@ const WEBAUDIO_NAMES = new Set(["AudioContext", "webkitAudioContext", "OfflineAu
 // paths for the wall-clock rules.
 const WEBAUDIO_RECEIVERS = new Set(["globalThis", "window", "self", "top", "parent", "global", "frames", "opener"]);
 
-function webaudioHits(toks) {
+// Story 3.1: generalized from the Story 2.1 graph rule. A NAMED global
+// family — bare identifier, dotted/optional-chain or bracket-string member on
+// a global-alias receiver, or destructure source — is the substance itself.
+// The WebAudio graph family, localStorage/sessionStorage, and fetch share
+// this shape exactly; the posture carries over verbatim: property keys and
+// labels (colon guard) name nothing at runtime, member access ON a
+// non-global object (`obj.fetch`) stays green like `obj.AudioContext`, and
+// deeper evasions (alias chains, dynamic member names) are the Epic 3
+// data-flow pass.
+function globalFamilyHits(toks, names, rule) {
   const hits = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
@@ -409,8 +431,8 @@ function webaudioHits(toks) {
       if (isMemberLink(toks[i + 1])) {
         // dotted / optional-chain: window.AudioContext, globalThis?.AudioContext
         const member = toks[i + 2];
-        if (member?.kind === SyntaxKind.Identifier && WEBAUDIO_NAMES.has(member.value)) {
-          hits.push({ rule: NO_WEBAUDIO, pos: t.pos });
+        if (member?.kind === SyntaxKind.Identifier && names.has(member.value)) {
+          hits.push({ rule, pos: t.pos });
           continue;
         }
       }
@@ -422,24 +444,25 @@ function webaudioHits(toks) {
         open?.kind === SyntaxKind.OpenBracketToken &&
         (str?.kind === SyntaxKind.StringLiteral || str?.kind === SyntaxKind.NoSubstitutionTemplateLiteral) &&
         close?.kind === SyntaxKind.CloseBracketToken &&
-        WEBAUDIO_NAMES.has(str.value)
+        names.has(str.value)
       ) {
-        hits.push({ rule: NO_WEBAUDIO, pos: t.pos });
+        hits.push({ rule, pos: t.pos });
         continue;
       }
     }
-    if (!WEBAUDIO_NAMES.has(t.value)) continue;
+    if (!names.has(t.value)) continue;
     if (isMemberLink(toks[i - 1])) continue; // property access on some object
     if (toks[i + 1]?.kind === SyntaxKind.ColonToken) continue; // property key or label
-    hits.push({ rule: NO_WEBAUDIO, pos: t.pos });
+    hits.push({ rule, pos: t.pos });
   }
   return hits;
 }
 
-// Destructured source leg for the WebAudio family (both halves): pulling
-// `{ AudioContext }` out of globalThis/window is aliasing the graph itself.
-// Mirrors the wall-clock destructure walk-back at the value receivers.
-function webaudioDestructureHits(toks) {
+// Destructured source leg for a global family (both halves): pulling
+// `{ AudioContext }` / `{ fetch }` / `{ localStorage }` out of
+// globalThis/window/self/... is aliasing the substance itself. Mirrors the
+// wall-clock destructure walk-back at the value receivers.
+function globalFamilyDestructureHits(toks, names, rule) {
   const hits = [];
   for (let j = 1; j < toks.length - 1; j++) {
     if (toks[j].kind !== SyntaxKind.EqualsToken) continue;
@@ -457,7 +480,253 @@ function webaudioDestructureHits(toks) {
       const t = toks[m];
       if (t.kind !== SyntaxKind.Identifier) continue;
       if (toks[m - 1]?.kind === SyntaxKind.ColonToken) continue; // renamed binding name, not a source name
-      if (WEBAUDIO_NAMES.has(t.value)) hits.push({ rule: NO_WEBAUDIO, pos: t.pos });
+      if (names.has(t.value)) hits.push({ rule, pos: t.pos });
+    }
+  }
+  return hits;
+}
+
+const webaudioHits = (toks) => globalFamilyHits(toks, WEBAUDIO_NAMES, NO_WEBAUDIO);
+const webaudioDestructureHits = (toks) => globalFamilyDestructureHits(toks, WEBAUDIO_NAMES, NO_WEBAUDIO);
+
+// Story 3.1 (I/O matrix "localStorage / addEventListener / fetch planted"):
+// the kernel owns persistence and the room's single same-origin report POST
+// (AD-16/AD-26); games never touch storage and never fetch. Same forms as
+// the graph family: bare (incl. aliasing: `const f = fetch`), global-alias
+// receiver dotted/bracket, destructure source.
+const NO_STORAGE = "no-storage (games never touch localStorage/sessionStorage; the kernel owns persistence; AD-16/AD-26)";
+const STORAGE_NAMES = new Set(["localStorage", "sessionStorage"]);
+const NO_FETCH = "no-fetch (no outbound call from a game half; the room's one allowed network call is the kernel's same-origin /api/report POST; AD-26)";
+const FETCH_NAMES = new Set(["fetch"]);
+
+// Story 3.1: no input listeners in EITHER half (AD-7, docs/game-authoring.md
+// §3): the kernel maps devices onto declared control slots. The ban binds
+// the CALL form — the identifier immediately followed by `(` covers bare
+// calls, member calls on any object (window/document/element/`this`), and
+// method-definition shorthand (`{ addEventListener() {} }` wires the same
+// listener machinery); the optional-chain call forms `el.addEventListener?.(`
+// and `window?.addEventListener(` ride the same law (the chain token does
+// not launder the call), as do the bracket-string call forms
+// `window["addEventListener"](` and `window?.["addEventListener"](`. A bare
+// colon-key (`{ addEventListener: fn }`) or a plain member READ names
+// nothing at runtime and stays green — the Epic 3 data-flow pass chases a
+// handler stashed behind a key to a synthetic call.
+const NO_WINDOW_LISTENERS = "no-window-listeners (no input listeners in either half; the kernel maps devices onto declared control slots; AD-7)";
+const LISTENER_NAMES = new Set(["addEventListener", "removeEventListener"]);
+function listenerHits(toks) {
+  const hits = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.kind !== SyntaxKind.Identifier || !LISTENER_NAMES.has(t.value)) continue;
+    const nx = toks[i + 1];
+    // `name(` and the optional-chain call `name?.(` — both open the call;
+    // a plain member read (`const f = el.addEventListener`) names nothing.
+    if (
+      nx?.kind === SyntaxKind.OpenParenToken ||
+      (nx?.kind === SyntaxKind.QuestionDotToken && toks[i + 2]?.kind === SyntaxKind.OpenParenToken)
+    ) {
+      hits.push({ rule: NO_WINDOW_LISTENERS, pos: t.pos });
+    }
+  }
+  for (let i = 0; i + 4 < toks.length; i++) {
+    const recv = toks[i];
+    if (recv.kind !== SyntaxKind.Identifier) continue;
+    let k = i + 1;
+    if (toks[k]?.kind === SyntaxKind.QuestionDotToken) k++; // `recv?.["name"](`
+    const open = toks[k];
+    const str = toks[k + 1];
+    const close = toks[k + 2];
+    if (
+      open?.kind === SyntaxKind.OpenBracketToken &&
+      (str?.kind === SyntaxKind.StringLiteral || str?.kind === SyntaxKind.NoSubstitutionTemplateLiteral) &&
+      close?.kind === SyntaxKind.CloseBracketToken &&
+      LISTENER_NAMES.has(str.value) &&
+      toks[k + 3]?.kind === SyntaxKind.OpenParenToken
+    ) {
+      hits.push({ rule: NO_WINDOW_LISTENERS, pos: recv.pos });
+    }
+  }
+  return hits;
+}
+
+// Story 3.1 (AD-5): stateHash() is the WRAPPER's, computed over snapshot().
+// A game DECLARING or KEYING its own stateHash is banned; the wrapper-call
+// form stays legal (games/tests call `g.stateHash()` all over). Declaration/
+// property-key forms: `function stateHash(` (function-declaration name),
+// `function* stateHash(` (generator), `const/let/var stateHash =` (binding),
+// and `stateHash:` as an object/class property KEY — the key test requires a
+// non-member link before the name, so `cond ? instance.stateHash : null`
+// (a read, colon from the ternary) stays green. A class-method shorthand
+// (`stateHash() {}`) is lexically identical to a call at scan depth —
+// chasing that distinction is the Epic 3 data-flow pass; the matrix's
+// planted forms land here.
+const NO_GAME_STATEHASH = "no-game-statehash (stateHash() is computed by the contract wrapper over snapshot(); a game-defined stateHash declaration or property key is banned; AD-5)";
+function statehashDeclarationHits(toks) {
+  const hits = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.kind !== SyntaxKind.Identifier || t.value !== "stateHash") continue;
+    const prev = toks[i - 1];
+    const isFunctionName =
+      prev?.kind === SyntaxKind.FunctionKeyword ||
+      (prev?.kind === SyntaxKind.AsteriskToken && toks[i - 2]?.kind === SyntaxKind.FunctionKeyword);
+    const isBindingName =
+      prev?.kind === SyntaxKind.ConstKeyword ||
+      prev?.kind === SyntaxKind.LetKeyword ||
+      prev?.kind === SyntaxKind.VarKeyword;
+    const isPropertyKey = toks[i + 1]?.kind === SyntaxKind.ColonToken && !isMemberLink(prev);
+    if (isFunctionName || isBindingName || isPropertyKey) {
+      hits.push({ rule: NO_GAME_STATEHASH, pos: t.pos });
+    }
+  }
+  return hits;
+}
+
+// Story 3.1 (AD-7): every sim-half `controls.<cat>.<slot>` read resolves in
+// that game's manifest.json slot lists. The scan binds member CHAINS and
+// ANCHORS them: a cat read is checked only when its chain reaches the
+// controls object — the direct link (`input.controls.buttons.nuke`), an
+// identifier bound to one (`const c = input.controls; c.axes.move` — the
+// vendored moon-patrol sim is the real-repo witness), or a cat map
+// destructured out of one (`const { buttons } = input.controls`, incl. the
+// renamed binding `{ buttons: b }`). Cat-named fields on other objects
+// (`w.state.aim.target`, `save.buttons.reset`) are not controls reads and
+// stay green. Forms: dot, optional chain (incl. `a?.b`), bracket-string,
+// `?.["..."]`, and mixed chains (`controls["buttons"].nuke`). A read whose
+// cat/slot pair misses the manifest goes red citing the file:line:col of
+// the chain head. Multi-hop alias chains and computed member names are the
+// disclosed Epic 3 data-flow posture.
+const CONTROL_CATS = new Set(["axes", "buttons", "aim"]);
+const manifestControlsCache = new Map();
+function manifestControls(gameId) {
+  if (manifestControlsCache.has(gameId)) return manifestControlsCache.get(gameId);
+  let controls = null;
+  try {
+    const doc = JSON.parse(readFileSync(path.join(gamesDir, gameId, "manifest.json"), "utf8"));
+    if (doc !== null && typeof doc === "object" && doc.controls !== null && typeof doc.controls === "object") {
+      controls = doc.controls;
+    }
+  } catch {
+    // missing/broken manifest: every declared-slot read is undeclared here;
+    // manifest-lint cites the manifest itself separately.
+  }
+  manifestControlsCache.set(gameId, controls);
+  return controls;
+}
+
+// One member access opening at head position `i`: returns { idx, name } —
+// idx is the property-name token for dot/chain forms, the closing bracket
+// for subscript forms (chain walks re-enter there) — or null. Head-kind
+// agnostic by design: subscript-access re-entry starts at a `]` token.
+function propAccess(toks, i) {
+  let j = i + 1;
+  let chain = false;
+  if (toks[j]?.kind === SyntaxKind.QuestionDotToken) {
+    chain = true;
+    j++;
+  }
+  const t = toks[j];
+  if (t?.kind === SyntaxKind.DotToken) {
+    const p = toks[j + 1];
+    return p?.kind === SyntaxKind.Identifier ? { idx: j + 1, name: p.value } : null;
+  }
+  if (chain && t?.kind === SyntaxKind.Identifier) return { idx: j, name: t.value };
+  if (t?.kind === SyntaxKind.OpenBracketToken) {
+    const s = toks[j + 1];
+    if (
+      (s?.kind === SyntaxKind.StringLiteral || s?.kind === SyntaxKind.NoSubstitutionTemplateLiteral) &&
+      toks[j + 2]?.kind === SyntaxKind.CloseBracketToken
+    ) {
+      return { idx: j + 2, name: s.value };
+    }
+  }
+  return null;
+}
+
+// One-hop controls bindings: identifiers that ARE a controls object, and
+// identifiers bound to a cat map destructured out of one. A binding counts
+// when the `=` RHS is an identifier chain ending at a `controls` access —
+// `const c = input.controls`, `const { buttons } = input.controls`, and the
+// renamed `{ buttons: b } = input.controls` (the BINDING name is recorded).
+function controlsChainHeads(toks) {
+  const controlsHeads = new Set();
+  const catHeads = new Map();
+  for (let j = 1; j < toks.length; j++) {
+    if (toks[j].kind !== SyntaxKind.EqualsToken) continue;
+    let h = j + 1;
+    if (toks[h]?.kind !== SyntaxKind.Identifier) continue;
+    let last = null;
+    for (;;) {
+      const acc = propAccess(toks, h);
+      if (acc === null) break;
+      last = acc;
+      h = acc.idx;
+    }
+    if (last === null || last.name !== "controls") continue;
+    const target = toks[j - 1];
+    if (target?.kind === SyntaxKind.Identifier && !isMemberLink(toks[j - 2])) {
+      controlsHeads.add(target.value); // `const c = input.controls`
+    } else if (target?.kind === SyntaxKind.CloseBraceToken) {
+      // walk back to the destructuring pattern's matching `{`
+      let depth = 0;
+      let m = j - 1;
+      for (; m >= 0; m--) {
+        if (toks[m].kind === SyntaxKind.CloseBraceToken) depth++;
+        else if (toks[m].kind === SyntaxKind.OpenBraceToken && --depth === 0) break;
+      }
+      if (m < 0) continue;
+      for (m += 1; m < j - 1; m++) {
+        const p = toks[m];
+        if (p.kind !== SyntaxKind.Identifier || !CONTROL_CATS.has(p.value)) continue;
+        if (toks[m + 1]?.kind === SyntaxKind.ColonToken) {
+          const binding = toks[m + 2];
+          if (binding?.kind === SyntaxKind.Identifier) catHeads.set(binding.value, p.value);
+        } else {
+          catHeads.set(p.value, p.value);
+        }
+      }
+    }
+  }
+  return { controlsHeads, catHeads };
+}
+
+function controlsDeclaredHits(toks, gameId) {
+  const hits = [];
+  const { controlsHeads, catHeads } = controlsChainHeads(toks);
+  const check = (cat, slot, pos) => {
+    const declared = manifestControls(gameId)?.[cat];
+    if (!Array.isArray(declared) || !declared.includes(slot.name)) {
+      hits.push({
+        rule: `no-undeclared-controls-read (controls.${cat}.${slot.name} is not a declared slot in games/${gameId}/manifest.json controls.${cat}; AD-7)`,
+        pos,
+      });
+    }
+  };
+  for (let i = 0; i < toks.length; i++) {
+    const head = toks[i];
+    if (head.kind !== SyntaxKind.Identifier) continue;
+    // Sole-owner posture: a walk starts only at a chain HEAD. `input`
+    // already walks the whole `input.controls["buttons"]["fire"]` chain;
+    // re-entering at the continuation `controls` would double-report the
+    // same read at two columns.
+    if (isMemberLink(toks[i - 1])) continue;
+    let h = i;
+    if (catHeads.has(head.value)) {
+      // The head IS a cat map: its FIRST member access is the slot.
+      const slot = propAccess(toks, i);
+      if (slot !== null) check(catHeads.get(head.value), slot, head.pos);
+      h = slot === null ? i : slot.idx;
+    }
+    let afterControls = head.value === "controls" || controlsHeads.has(head.value);
+    for (;;) {
+      const acc = propAccess(toks, h);
+      if (acc === null) break;
+      if (afterControls && CONTROL_CATS.has(acc.name)) {
+        const slot = propAccess(toks, acc.idx);
+        if (slot !== null) check(acc.name, slot, head.pos);
+      }
+      if (acc.name === "controls") afterControls = true;
+      h = acc.idx;
     }
   }
   return hits;
@@ -476,17 +745,28 @@ function bannedChains(toks) {
 
 const violations = [];
 const halves = [
-  ...halfFiles("sim").map((file) => ({ file, sim: true })),
-  ...halfFiles("presentation").map((file) => ({ file, sim: false })),
+  ...halfFiles("sim").map((file) => ({ file, sim: true, gameId: path.relative(gamesDir, file).split(path.sep)[0] })),
+  ...halfFiles("presentation").map((file) => ({ file, sim: false, gameId: path.relative(gamesDir, file).split(path.sep)[0] })),
 ];
 const seenViolations = new Set();
-for (const { file, sim } of halves) {
+for (const { file, sim, gameId } of halves) {
   const text = readFileSync(file, "utf8");
   const lineStarts = computeLineStarts(text);
   const toks = scanTokens(text);
-  // The wall-clock/transcendental rules bind the sim half only; the
-  // WebAudio graph ban binds BOTH halves.
-  const legs = sim ? [...bannedChains(toks), ...webaudioHits(toks), ...webaudioDestructureHits(toks)] : [...webaudioHits(toks), ...webaudioDestructureHits(toks)];
+  // The wall-clock/transcendental rules bind the sim half only, as does
+  // controls-declared; the graph/storage/fetch/listener/stateHash-family
+  // rules bind BOTH halves (Story 3.1 completed set).
+  const familyLegs = [
+    ...webaudioHits(toks),
+    ...webaudioDestructureHits(toks),
+    ...globalFamilyHits(toks, STORAGE_NAMES, NO_STORAGE),
+    ...globalFamilyDestructureHits(toks, STORAGE_NAMES, NO_STORAGE),
+    ...globalFamilyHits(toks, FETCH_NAMES, NO_FETCH),
+    ...globalFamilyDestructureHits(toks, FETCH_NAMES, NO_FETCH),
+    ...listenerHits(toks),
+    ...statehashDeclarationHits(toks),
+  ];
+  const legs = sim ? [...bannedChains(toks), ...familyLegs, ...controlsDeclaredHits(toks, gameId)] : familyLegs;
   for (const { rule, pos } of legs.sort((a, b) => a.pos - b.pos)) {
     const { line, col } = lineAndCol(lineStarts, pos);
     const message = `${path.relative(root, file)}:${line}:${col}: ${rule}`;

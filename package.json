@@ -13,7 +13,8 @@
     "test": "node --test \"core/**/*.test.ts\" \"ci/**/*.test.ts\" \"tools/**/*.test.ts\" \"games/**/*.test.js\"",
     "registry": "node tools/gen-registry.mjs",
     "depcheck": "node ci/depcheck.mjs",
-    "lint": "node ci/lint-bans.mjs"
+    "lint": "node ci/lint-bans.mjs",
+    "manifest-lint": "node ci/manifest-lint.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

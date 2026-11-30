@@ -6,6 +6,15 @@ export * as math from "./math.ts";
 export { createGate, gateDeep, toPlain, type TickGate } from "./freeze.ts";
 export { canonicalSerialize, fnv1a64, stateHashOf } from "./hash.ts";
 export {
+  runConformance,
+  type AimValue,
+  type AutoplayRunReport,
+  type ButtonValue,
+  type ConformanceOptions,
+  type ConformanceReport,
+  type ControlsValue,
+} from "./conformance.ts";
+export {
   createGameInstance,
   type AttractSound,
   type AttractSoundNote,

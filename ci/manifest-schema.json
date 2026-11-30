@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "notes": "AD-12 Manifest field spec — declarative, consumed by the hand-rolled validator in ci/manifest-lint.mjs (no JSON-Schema library, no new dependency; the gen-registry shape-validation is the sibling precedent). Dotted field paths are the citation unit for every error; unknown keys are rejected at every object level (the gen-registry entry-indexed error law, manifest edition). Control slot value grammars (AD-7): axis = finite number in [-1,1]; button = {down, pressed} booleans per tick; aim = {dx, dy} per-tick deltas — the vocabulary is additive, a future bump adds a new vocab row, it never retypes these.",
+  "fields": {
+    "id": {
+      "type": "string",
+      "required": true,
+      "pattern": "kebab",
+      "matchesDir": true,
+      "notes": "kebab-case Game id, equal to the games/<id> directory name; stable across refurbish (AD-9/AD-12)"
+    },
+    "title": {
+      "type": "string",
+      "required": true,
+      "nonEmpty": true,
+      "notes": "display title (feeds the generated Instruction Card, AD-24)"
+    },
+    "originalYear": {
+      "type": "integer",
+      "required": true,
+      "min": 1900,
+      "max": 2100,
+      "notes": "year of the original machine/game"
+    },
+    "attribution": {
+      "type": "string",
+      "required": true,
+      "nonEmpty": true,
+      "notes": "model name(s) + build provenance, or the vendored-source provenance header for a seam-adapted original (AD-12); flows one way into the Instruction Card (AD-24)"
+    },
+    "cabinetType": {
+      "type": "string",
+      "required": true,
+      "enum": ["stand-up", "sit-down", "pinball"],
+      "notes": "standard shell class (AD-10/AD-12)"
+    },
+    "seed": {
+      "type": "integer",
+      "required": true,
+      "notes": "the sole seed source for derived instances (AD-9); never the ledger"
+    },
+    "busy": {
+      "type": "number",
+      "required": true,
+      "min": 0,
+      "max": 1,
+      "notes": "desired busy-presence for the Patron scheduler (AD-12)"
+    },
+    "controls": {
+      "type": "object",
+      "required": true,
+      "notes": "declared control scheme (AD-7/AD-12): named slot lists only; device binding stays kernel-side",
+      "fields": {
+        "vocab": {
+          "type": "integer",
+          "required": true,
+          "const": 1,
+          "notes": "control vocabulary version, v1 pinned (AD-7); a future additive bump lands as a new schema row, never by retyping vocab 1"
+        },
+        "axes": {
+          "type": "stringArray",
+          "required": true,
+          "pattern": "slot",
+          "notes": "declared axis slots; value grammar: finite number in [-1,1] (AD-7)"
+        },
+        "buttons": {
+          "type": "stringArray",
+          "required": true,
+          "pattern": "slot",
+          "notes": "declared button slots; value grammar: {down, pressed} booleans per tick (AD-7)"
+        },
+        "aim": {
+          "type": "stringArray",
+          "required": true,
+          "pattern": "slot",
+          "notes": "declared aim slots; value grammar: {dx, dy} per-tick deltas (AD-7); empty in vocab v1 unless declared"
+        }
+      }
+    },
+    "scoreHigherIsBetter": {
+      "type": "boolean",
+      "required": true,
+      "notes": "score-table ordering (AD-16)"
+    },
+    "rulesText": {
+      "type": "string",
+      "required": true,
+      "pattern": "assetPath",
+      "notes": "rules text asset path, relative to the game directory; feeds the generated Instruction Card (AD-12/AD-24)"
+    },
+    "buildRef": {
+      "type": "string",
+      "required": true,
+      "pattern": "commit",
+      "notes": "the introducing commit, stamped by the Registration skill (AD-11/AD-12)"
+    },
+    "presentationOnly": {
+      "type": "boolean",
+      "required": false,
+      "notes": "museum class (AD-8): autoplay() may be absent; the sim half is still a real per-tick model"
+    }
+  }
+}

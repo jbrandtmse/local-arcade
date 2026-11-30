@@ -63,9 +63,10 @@ test("clean sim sources pass, and the ban scope is sim-only", () => {
   const dir = fixtureGames({
     "games/clean/sim/ok.js":
       "export function createSim() { return { tick() { const v = 1 + 2 * 3 / 4 - 5; return v < Math.floor(1.5) ? 0 : 1; } }; }\n",
-    // the presentation half IS scanned (Story 2.1) — but only for the
-    // WebAudio graph rule; the wall-clock rules stay sim-path, so a
-    // presentation Math.random stays green here
+    // the presentation half IS scanned (Story 2.1; Story 3.1 extended the
+    // family rules — graph/storage/listener/fetch/stateHash — to both
+    // halves); the wall-clock rules stay sim-path, so a presentation
+    // Math.random stays green here
     "games/pres/presentation/p.js": "export const r = Math.random();\n",
   });
   const result = run(dir);
@@ -367,6 +368,240 @@ test("code after a substituted template stays visible to the bans; so do substit
   // green, and the planted AudioContext walks the ban red here)
   assert.match(result.stderr, /games[/\\]tmplnest[/\\]sim[/\\]n\.js:1:/, "the NESTED leg: Math.sin inside a template inside a ${} is still code");
   assert.match(result.stderr, /games[/\\]tmplnest[/\\]sim[/\\]n\.js:2:/, "the NESTED leg: planted AudioContext after the whole nested literal is still red");
+});
+
+// Story 3.1 (matrix: "localStorage / addEventListener / fetch planted one
+// per half"): the storage family is red in both halves through every form
+// the graph family law owns — global-alias receiver dotted, bracket-string,
+// bare alias, destructure source — and the sanctioned colon-key and
+// obj.localStorage postures stay green.
+test("localStorage/sessionStorage forms go red in BOTH halves; colon keys and member access on objects stay green", () => {
+  const dir = fixtureGames({
+    "games/storage/sim/s.js": [
+      'const a = window.localStorage.setItem("k", "v");',
+      'const b = globalThis["sessionStorage"];',
+      "const ls = localStorage; const item = ls.getItem(\"k\");",
+      "const { localStorage: renamed } = window;",
+      "export { a, b, item, renamed };",
+    ].join("\n") + "\n",
+    "games/storagepres/presentation/p.js": 'const v = sessionStorage.getItem("k"); export { v };\n',
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-storage"), "no-storage rule");
+  assert.match(result.stderr, /games[/\\]storage[/\\]sim[/\\]s\.js:/);
+  assert.match(result.stderr, /games[/\\]storagepres[/\\]presentation[/\\]p\.js:/);
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(
+    Number(summaries[0]![1]),
+    5,
+    "dotted receiver + bracket receiver + bare alias + destructure source + presentation bare = 5 single hits (mutation: drop localStorage from STORAGE_NAMES and its two legs walk green — red here)",
+  );
+
+  const green = fixtureGames({
+    "games/storagegreen/sim/g.js": [
+      'export const cfg = { localStorage: null, sessionStorage: 0 };', // property keys name nothing (colon guard)
+      "export const s = obj.localStorage; // member access on a non-global object (obj.Date posture)",
+      "// comments naming localStorage and window.localStorage are trivia",
+    ].join("\n") + "\n",
+  });
+  const okResult = run(green);
+  assert.equal(okResult.ok, true, okResult.stderr);
+  assert.equal(okResult.stderr, "");
+});
+
+// Story 3.1 (AD-7): the kernel owns device input — neither half may wire
+// listeners. The ban binds the CALL form on ANY receiver (window/document/
+// element/this), the optional-chain call forms (`el.addEventListener?.(`,
+// `window?.addEventListener(`), the bracket-string call forms (plain and
+// `?.["..."]`), and method-definition shorthand; a bare colon-key or a plain
+// member READ names nothing at runtime and stays green.
+test("addEventListener/removeEventListener call forms go red in BOTH halves; a colon-key definition stays green", () => {
+  const dir = fixtureGames({
+    "games/listeners/sim/l.js": [
+      'const h = (e) => e; window.addEventListener("keydown", h);',
+      'document.addEventListener("keyup", h);',
+      'el.removeEventListener("click", h);',
+      'window["addEventListener"]("keydown", h);',
+      "const hub = { addEventListener(name, fn) { return fn; } };",
+      'el.addEventListener?.("keydown", h);',
+      'window?.["addEventListener"]("keydown", h);',
+      "const ref = el.addEventListener; export { hub, ref };", // member READ: no call, green
+    ].join("\n") + "\n",
+    "games/listenerspres/presentation/p.js": 'addEventListener("keydown", (e) => e); export const x = 1;\n',
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-window-listeners"), "no-window-listeners rule");
+  assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:3:/, "removeEventListener on an element is bound by the same law (line 3 citation)");
+  assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:6:/, "the optional-chain call form is cited (line 6)");
+  assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:7:/, "the composed ?.['\"name\"'](') subscript-call is cited (line 7)");
+  assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:/);
+  assert.match(result.stderr, /games[/\\]listenerspres[/\\]presentation[/\\]p\.js:/, "a bare listener call in the presentation half is red too");
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(
+    Number(summaries[0]![1]),
+    8,
+    "window dotted + document member + element member + bracket-call + method shorthand + optional-chain call + ?.['\"name\"'](' subscript-call + presentation bare = 8; the line-8 member READ contributes nothing (mutation: drop the optional-chain tolerances from listenerHits and lines 6-7 walk green — red here)",
+  );
+
+  const green = fixtureGames({
+    "games/listenergreen/presentation/g.js": "export const cfg = { addEventListener: null, removeEventListener: undefined }; export const x = 1;\n",
+  });
+  const okResult = run(green);
+  assert.equal(okResult.ok, true, okResult.stderr);
+  assert.equal(okResult.stderr, "");
+});
+
+// Story 3.1 (AD-26): the only outbound call in the bundle is the kernel's
+// same-origin /api/report POST — no game half may fetch. Same family law:
+// bare alias, global-alias receiver dotted/bracket, destructure source.
+test("fetch forms go red in BOTH halves; member access on an object and a colon-key stub stay green", () => {
+  const dir = fixtureGames({
+    "games/fetchsim/sim/f.js": [
+      'const f = fetch; const p = f("/api/other");',
+      'const q = window.fetch("/api/other");',
+      'const r = globalThis["fetch"];',
+      "const { fetch: pulled } = globalThis; export { p, q, r, pulled };",
+    ].join("\n") + "\n",
+    "games/fetchpres/presentation/p.js": 'const bg = fetch("/api/report-bg"); export { bg };\n',
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-fetch"), "no-fetch rule");
+  assert.match(result.stderr, /games[/\\]fetchsim[/\\]sim[/\\]f\.js:/);
+  assert.match(result.stderr, /games[/\\]fetchpres[/\\]presentation[/\\]p\.js:/, "a fetch in the presentation half is red too");
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(
+    Number(summaries[0]![1]),
+    5,
+    "bare alias + window dotted + globalThis bracket + destructure source + presentation bare = 5 single hits (mutation: drop fetch from the family legs and all five walk green — red here)",
+  );
+
+  const green = fixtureGames({
+    "games/fetchgreen/presentation/g.js": [
+      "export const data = obj.fetch; // member access on a non-global (obj.Date posture)",
+      "export const stub = { fetch: () => null }; // property key (colon guard)",
+      "// comments naming fetch and window.fetch are trivia",
+    ].join("\n") + "\n",
+  });
+  const okResult = run(green);
+  assert.equal(okResult.ok, true, okResult.stderr);
+  assert.equal(okResult.stderr, "");
+});
+
+// Story 3.1 (AD-5): stateHash() is the wrapper's. A game DECLARING
+// `function stateHash(` / `function* stateHash(` / `const stateHash =` or
+// KEYING `stateHash:` is red in both halves; the wrapper-CALL form
+// (g.stateHash()) and member READS stay legal (incl. the ternary
+// `cond ? g.stateHash : null`) — that is the posture that lets every
+// existing core/contract test keep calling it.
+test("game-declared stateHash forms go red in BOTH halves; the wrapper-call form stays green", () => {
+  const dir = fixtureGames({
+    "games/shdecl/sim/s.js": "function stateHash(s) { return s.t; }\nexport const hooks = { stateHash: (x) => x };\nexport { stateHash };\n",
+    "games/shpres/presentation/p.js": "const hooks = { stateHash: () => \"dead\" }; export default hooks;\n",
+    "games/shbind/sim/b.js": "const stateHash = (s) => s.t; // const-binding declaration\nexport function* stateHash() { yield 0; } // generator declaration (name collision is fixture text — never run)\nexport { stateHash };\n",
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-game-statehash"), "no-game-statehash rule");
+  assert.match(result.stderr, /games[/\\]shdecl[/\\]sim[/\\]s\.js:1:/, "function-declaration form cited");
+  assert.match(result.stderr, /games[/\\]shdecl[/\\]sim[/\\]s\.js:2:/, "property-key form cited");
+  assert.match(result.stderr, /games[/\\]shpres[/\\]presentation[/\\]p\.js:/, "the presentation half is covered too");
+  assert.match(result.stderr, /games[/\\]shbind[/\\]sim[/\\]b\.js:1:/, "const-binding form cited");
+  assert.match(result.stderr, /games[/\\]shbind[/\\]sim[/\\]b\.js:2:/, "generator-declaration form cited");
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(
+    Number(summaries[0]![1]),
+    5,
+    "one function declaration + one generator + one const binding + two property keys (the export of a declared name is a bare read, not a new declaration) (mutation: rename the fixtures' stateHash spellings to hashState and the whole rule goes silent)",
+  );
+
+  const green = fixtureGames({
+    "games/shgreen/sim/g.js": "const h = g.stateHash(); const before = instance.stateHash(); const pick = ready ? instance.stateHash : null; export { h, before, pick };\n",
+  });
+  const okResult = run(green);
+  assert.equal(okResult.ok, true, okResult.stderr + "the ternary read of the wrapper's stateHash must not false-red (member-link guard on the colon-key leg)");
+  assert.equal(okResult.stderr, "");
+});
+
+// Story 3.1 (AD-7): every sim-half controls.<cat>.<slot> READ resolves in
+// that game's manifest slot lists. The chain scan ANCHORS on the controls
+// object: aliased heads (`const c = input.controls; c.axes.move`), cat maps
+// destructured out of one (`const { buttons } = input.controls`, incl. the
+// renamed binding), bracket subscripts, and mixed chains; cat-named fields
+// on other objects (`w.state.aim.target`, `save.buttons.reset`) are not
+// controls reads. The citation is file:line:col of the chain head.
+// Presentation halves are outside this rule (the declared scheme is the
+// SIM's surface).
+test("sim-half controls reads outside the manifest's declared slots go red; declared reads (all forms) stay green", () => {
+  const declared = { controls: { vocab: 1, axes: ["move"], buttons: ["jump"], aim: [] } };
+  const dir = fixtureGames({
+    "games/mp/manifest.json": JSON.stringify(declared),
+    "games/mp/sim/index.js": [
+      "export function createSim() { return {",
+      "  tick(dt, input) {",
+      "    const c = input.controls;",
+      "    const { buttons: bmap } = input.controls; // renamed cat-map destructure",
+      "    const move = c.axes.move;",
+      "    const jump = c.buttons.jump.down;",
+      "    const nuke = c.buttons.nuke.down; // undeclared slot, aliased head",
+      "    const nuke2 = bmap.nuke.down; // undeclared slot through the renamed cat head",
+      "    const tilt = c.aim.tilt; // aim declared empty",
+      "    const fire = input.controls[\"buttons\"][\"fire\"]; // bracket chain, undeclared",
+      "    return { move, jump, nuke, nuke2, tilt, fire };",
+      "  }, events: () => [], snapshot: () => ({}),",
+      "}; }",
+    ].join("\n") + "\n",
+    "games/mp/presentation/adapter.js": "export const nuke = controls.buttons.nuke; // presentation half: not this rule\n",
+    "games/nomanifest/sim/x.js": "export const w = controls.axes.warp; // no manifest: nothing is declared\n",
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-undeclared-controls-read"), "no-undeclared-controls-read rule");
+  assert.ok(result.stderr.includes("controls.buttons.nuke is not a declared slot in games/mp/manifest.json controls.buttons"), "the message names the offending path AND the manifest that failed to declare it");
+  assert.ok(result.stderr.includes("controls.aim.tilt is not a declared slot"), "empty declared list still resolves reads red");
+  assert.ok(result.stderr.includes("controls.axes.warp is not a declared slot in games/nomanifest/manifest.json"), "a game without a manifest declares nothing");
+  assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:7:/, "aliased head cited on the read's line (c.buttons.nuke)");
+  assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:8:/, "the renamed cat-map head cited on its line (bmap.nuke)");
+  assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:10:/, "the bracket/mixed chain cited");
+  assert.ok(!result.stderr.includes("adapter.js"), "presentation-half reads are outside the controls-declared rule");
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(
+    Number(summaries[0]![1]),
+    5,
+    "aliased nuke + renamed-cat-head nuke + tilt + bracket-fire + nomanifest-warp = 5 (mutation: drop the cat-map destructure binding from controlsChainHeads and line 8 walks green — red here; add \"nuke\" to the fixture manifest's buttons and its citations disappear — the manifest IS the whitelist)",
+  );
+
+  const green = fixtureGames({
+    "games/ok/manifest.json": JSON.stringify({ controls: { vocab: 1, axes: ["move"], buttons: ["jump", "fire"], aim: ["look"] } }),
+    "games/ok/sim/index.js": [
+      "export function createSim() { return {",
+      "  tick(dt, input) {",
+      "    const c = input.controls; // aliased head, declared reads follow",
+      "    const { buttons, aim } = input.controls; // cat-map destructure, declared reads",
+      "    const a = c.axes.move;",
+      "    const b = c.buttons.jump.down;",
+      "    const e = c?.buttons?.fire.pressed;",
+      "    const f = c[\"buttons\"][\"fire\"].down; // bracket form",
+      "    const g = c[\"aim\"][\"look\"].dx;",
+      "    const d = buttons.jump.down; const h = aim.look.dy;",
+      "    const own = { state: { aim: {} }, save: { buttons: {} } }; // cat names on game state are NOT controls",
+      "    const t1 = own.state.aim.target; const t2 = own.save.buttons.reset;",
+      "    const cfg = { axes: [], buttons: [], aim: [] }; // cat WORDS as keys, not chains",
+      "    return { a, b, e, f, g, d, h, t1, t2, cfg };",
+      "  }, events: () => [], snapshot: () => ({}),",
+      "}; }",
+    ].join("\n") + "\n",
+  });
+  const okResult = run(green);
+  assert.equal(okResult.ok, true, okResult.stderr + "unanchored cat reads (own.state.aim.target, own.save.buttons.reset) must not false-red — the walk anchors on the controls object");
+  assert.equal(okResult.stderr, "");
 });
 
 // Real-repo witness (matrix row 4, the vendored-sim false-red guard): the

@@ -2,13 +2,31 @@
 title: 'The Game-build contract, finalized — harness, Manifest schema, L0 rules'
 type: 'feature'
 created: '2026-11-30'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '8d9ccdd9fd5fff3c31aa5452f12fb8e706bb13df'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - finding: 'AGENTS.md "Running and verifying" loop-command list does not include the new node ci/manifest-lint.mjs gate'
+    location: 'AGENTS.md (section "Running and verifying")'
+    severity: 'low'
+    evidence: >-
+      Story 3.1 added ci/manifest-lint.mjs (plus the package.json script
+      "manifest-lint") to the local suite; AGENTS.md's loop-command row predates it.
+      Agent-instruction files are owner-only edits in an unattended implement stage —
+      the lead applies the one-line addition.
+  - finding: 'The real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)'
+    location: 'core/contract/conformance.test.ts real-Moon-Patrol leg'
+    severity: 'low'
+    evidence: >-
+      Measured during this stage's verification (loop suite 36.9s dominated by the
+      real-sim leg). Defect-free — it is the mandated headless end-state proof — but
+      at Epic 3.2 scale (every registered game through the runner in the L1 gate and
+      in CI) the cost multiplies; cap tuning / fixture-vs-real tiering belongs to
+      3.2's gate design, not to this story.
 ---
 
 <intent-contract>
@@ -81,6 +99,36 @@ deferred: []
 
 ## Review Triage Log
 
+Implement-stage review (four parallel layers: blind hunter, edge-case hunter, verification-gap, intent-alignment), triaged in stage on 2026-11-30. 37 findings total: verdicts high 0 / medium 16 / low 14 / false 7; routed patch 26 / defer 2 / reject 9. No intent_gap, no bad_spec, no HALT.
+
+**Patched (all mutations re-observed against the patched code, reverted byte-identical):**
+- B4, E3, V5, V6, I2 — the no-game-statehash matcher missed declaration forms and false-RED'd legal READs: `const/let/var stateHash =` and generator `function* stateHash(` escaped (the scanner lexes `*` as AsteriskToken), and the colon-key leg fired on ternaries — `cond ? instance.stateHash : null` (a wrapper-hash read) was red (probe fixture confirmed). Fixed: `statehashDeclarationHits` now binds FunctionKeyword, AsteriskToken-after-FunctionKeyword, and Const/Let/Var prev-forms, and the `stateHash:` key test requires a non-member link (`!isMemberLink(prev)`); member reads stay green. Fixtures: new `games/shbind` red file (const + generator, count 3→5), ternary added to the green fixture. The class-method-shorthand residual stays the recorded posture (Design Notes).
+- B2, B3, E5 — the controls-declared matcher was UNANCHORED (any chain access named axes/buttons/aim became a candidate): `w.state.aim.target` and `save.buttons.reset` on plain game-state/save objects false-RED'd (probe fixture confirmed exit 1), while `const { buttons } = input.controls; buttons.nuke` escaped entirely. Fixed: new `controlsChainHeads` pass binds one-hop controls bindings — an identifier bound to a `controls`-ended chain (`const c = input.controls`) and cat maps destructured out of one (shorthand and renamed `{ buttons: b }`, the BINDING name recorded) — and the walk checks cat accesses only after the chain reaches the controls object; moon-patrol's aliased reads (`games/moon-patrol/sim/index.js:69-78`) stay the real-repo witness. Fixtures: renamed-destructure red leg (count 4→5), destructure + unanchored cat fields added to the green fixture. Multi-hop alias chains and computed member names stay the disclosed Epic 3 data-flow posture (comment records it).
+- E1, E2 — listener CALL-form escapes: `el.addEventListener?.(` and `window?.["addEventListener"](` walked green (the ban covered direct and plain bracket-call forms only). Fixed: `listenerHits` tolerates the optional-chain call in both legs; fixture lines 6-7 cited, count 6→8.
+- B6, E7 — assetPath traversal: the pattern's comment law claimed "no `..` escape" but the character class admitted `rulesText: "assets/../outside.txt"`. Fixed: a segment check (`value.split("/").includes("..")`) with a field-path citation, plus a new red leg.
+- B8, E6 — the twin autoplay check compared `endTick` and `endEvent.type` only: a run pair ending at the same tick/type with a different canonical payload (the score-payload class) walked green. Fixed: the end comparison now includes `canonicalSerialize(payload)` (undefined payloads strict-equal, no throw); new payload-only-drift fixture leg.
+- E8, E9, E10 — manifest-lint robustness: a root without `games/` exited 0 (a WRONG `--root` = vacuous green); an unknown pattern name in the schema crashed on `PATTERNS[spec.pattern].test`; `--root` with no value crashed on `path.resolve(undefined)`. Fixed: missing-`games/` red-cites the walk root; unknown pattern names field-cite; `--root` without a value exits 2 with a usage line (same guard mirrored into `ci/lint-bans.mjs` for sibling posture). Two new legs.
+- B7, E12 — the seed-parity comment claimed "the manifest is the single source of the seed, and gen-registry consumed it" — gen-registry reads `tools/registry-list.json` today (3.3 rewires it); the comment now states the drift-pin posture until then.
+- B1 — the lint-bans header claimed presentation/** "is scanned for ONE rule only" — stale since this story bound the family rules to both halves; header and the clean-fixture test comment corrected.
+- B11 — the containment spike comment claimed "crossing its self-heal twice" — 40 guarded ticks cross the 24-tick foreign run's heal ONCE (heal at guarded tick 25); comment corrected with the arithmetic.
+- V2 — `ConformanceReport.protocolPins` was a hard-coded literal `true` (type-pinned: `{ dtFixed: true; controlsOnlyInput: true }`) and its 4 asserts were structurally unfalsifiable (Rule 19). Removed the field and all 4 asserts (conformance.ts, conformance.test.ts, foreign-wrap-spike.test.ts); the runner's protocol PROBES (throw-on-pin-failure) and the direct wrapper-pin legs carry the pin. Mutation: stub `wrapper.ts:212` dt check (`if (false)`) → 8/9 conformance legs red; revert.
+- V3 — dead filter: `calls.filter((c) => c === "tick:BAD")` could never be non-empty (the wrapper throws before a BAD tag is ever recorded); removed along with the fixture's unreachable ternary tag.
+- V4 — missing mutation notes: added to the wrapper-pin legs (dt, single-field input) and the spike quarantine leg (containment `live()` rethrow posture).
+- V1 — label overclaim: `observedSlotPaths` was documented as "the seat-wiring witness: the sim sees exactly its declared scheme" — it witnesses what the runner DELIVERED, not what the sim dereferences. Interface, comments, and test messages now say "delivered-scheme witness"; the read side is named as the lint-bans `no-undeclared-controls-read` witness.
+- B5 — docs/game-authoring.md called `attractSoundPath` "the optional manifest field" — spine AD-12's manifest field set has no such field and the shipped gate rejects it as an unknown key (it lives on the provisional registry entry today). Doc sentence corrected per AGENTS.md's spine-wins rule (spine vs doc disagreement → the doc gets fixed).
+
+Combined lint-bans mutation run (the three matcher fixes lifted together in one pass): each of the three fixture legs reddens on its own citation/count, reverted byte-identical — recorded in Verification below.
+
+**Deferred (2 — frontmatter `deferred:`):** AGENTS.md loop-command row for the new gate (agent-instruction files are owner-only in an unattended stage); the ~34s real-sim conformance-leg cost (3.2 gate-design scale question, not a 3.1 defect).
+
+**Rejected, with grounds:**
+- E4 (fetch method-shorthand red as false-positive) — the `{ fetch() {} }` shorthand is banned by design, symmetric with the listener shorthand the spec names; a game half defining a method named `fetch` is the safe-side red, no fixture contradicts a real use.
+- E11 and I6 (4-slot scheme vs the AC's three-name enumeration) — Decided-at-implement records the ruling (the AC's own parity leg and the vendored sim force `start` in; the enumeration is shorthand for "exactly the declared scheme"). Rejected as re-statements of a recorded decision.
+- I1 (schema notes pin the value grammar "informally") — at L0 the manifest carries only NAMES; the value grammar has no values to validate there, and it is enforced where values exist (`conformance.ts`, AD-7's designated L1 site). Not a gap.
+- I3, I4, I5, I7, I8 — matrix-row, guard-placement, spike-scope, over-exercise, and message-shape observations: each verified already satisfied by the shipped pins (rows covered; guards run under both loop and `npm test`; the spike module is embedded in-test per the spec's Code Map; extra pins and message wording cost nothing).
+
+**Followup recommendation (set):** 16 patched mediums ≥ 2 → `followup_review_recommended: true`. Named unverified risk: the rewritten controls matcher's one-hop aliasing still has disclosed escapes (multi-hop alias chains, computed member names, cat maps moved through more indirection) — no Epic 3 pinball/aim-heavy game (3.9/3.10) exercises them yet; L1 grammar checks are the runtime backstop.
+
 ## Design Notes
 
 Governing ADs: AD-1, AD-2, AD-3, AD-4, AD-5, AD-6, AD-7, AD-8, AD-11, AD-12, AD-14, AD-15, AD-16, AD-18.
@@ -97,6 +145,11 @@ Decided in-stage:
 - `busy` is a number ∈ [0,1]; seed value 0.5 (no measured basis; scheduler use is 3.9's; trivially reversible).
 - `conformance.ts` lands now so 3.2's gate stays a thin orchestrator (gate mechanics live in scripts, not skills).
 
+Decided at implement (2026-11-30):
+- The integration AC's enumeration "exactly `axes.move`, `buttons.jump`, `buttons.fire`" is shorthand for "exactly the declared scheme"; the AC's own parity leg (manifest controls deep-equal `tools/registry-list.json`, which declares `start`) and the vendored sim force the declared set to be `{axes.move, buttons.start, buttons.jump, buttons.fire}`. Observed-scheme pins land on the four-slot scheme; dropping `start` would break parity with the pre-existing provisional registry and the sim's coin-start semantics.
+- Button value grammar is `{down, pressed}` per spine AD-7 (spine wins over this spec's "button booleans" shorthand per AGENTS.md); `ci/manifest-schema.json` notes and `conformance.ts` grammar checks carry it.
+- `no-game-statehash` binds the matrix's two planted forms (declaration, property key); a class-method shorthand is lexically identical to a legal wrapper call at scan depth — same disclosed evasion posture as the existing WebAudio/wall-clock rules, chased by the Epic 3 data-flow pass.
+
 ## Verification
 
 **Commands:**
@@ -111,7 +164,32 @@ Decided in-stage:
 
 Shared surfaces: `ci/lint-bans.mjs` rule set (its real-repo-green assertion now covers the extended set); `tools/registry-list.json` (unchanged; new parity leg reads it alongside the manifest); `generated/game-registry.ts` (must stay byte-identical). Every test added or changed passes on a fresh environment, in either order.
 
+**Matrix Test Audit (implement pass):** every I/O matrix row is covered by a test that ran and passed in the verification output — rows 1-4 by `ci/manifest-lint.test.ts` legs (valid-seeded green, id≠dir, unknown-key top+nested, `vocab: 2`); row 5 by the controls-declared red leg in `ci/lint-bans.test.ts`; row 6 by the stateHash red leg; row 7 by the storage/listener/fetch red legs (both halves, incl. bracket/receiver/alias/destructure forms); rows 8-9 by `core/contract/foreign-wrap-spike.test.ts` leg 1 and `core/contract/conformance.test.ts` wrapper-pin leg.
+
+**Review-pass hardening (2026-11-30, all green in the final verification run):** row 5 gains a renamed-cat-map-destructure red leg plus unanchored-cat-field green legs; row 6 gains const-binding and generator red legs plus a ternary-read green leg; row 7 gains optional-chain listener red legs; rows 1/4-class gate hardening gains assetPath-traversal, missing-`games/` (anti-vacuous-green), and `--root`-usage legs; the row-8 twin determinism pin now also compares the canonical end-event payload (new payload-drift leg). Final run: 116/116 loop tests, 589/589 full suite, all L0 scripts exit 0, registry byte-unchanged, build clean.
+
+**Mutations demonstrated (Rule 19; each applied → red → reverted byte-identical):**
+- mutation: remove `"matchesDir": true` from the `id` field in `ci/manifest-schema.json` → `id not equal to the directory name is red, citing the id field path` (`ci/manifest-lint.test.ts`) red (AC 1)
+- mutation: empty `FETCH_NAMES` in `ci/lint-bans.mjs` → `fetch forms go red in BOTH halves...` (`ci/lint-bans.test.ts`) red (AC 2)
+- mutation: disable the twin `stateHashes[t]` comparison in `core/contract/conformance.ts` → `twin nondeterminism reddens...` (`core/contract/conformance.test.ts`) red (AC 3)
+- mutation: make the embedded foreign module's `update()` a no-op in `core/contract/foreign-wrap-spike.test.ts` → `AD-2 spike: the foreign-wrapped game passes full contract conformance` red (Dead Machine throw) (AC 4)
+- mutation: rename `fire` to `zap` in `games/moon-patrol/manifest.json` controls → `parity: the moon-patrol manifest agrees with its tools/registry-list.json entry` (`ci/manifest-lint.test.ts`) red AND `node ci/lint-bans.mjs` exits 1 citing `controls.buttons.fire` undeclared (`games/moon-patrol/sim/index.js:75:19`) (AC 5, the parity + delivered-scheme witness)
+
+Review-pass mutations (against the patched code; each reverted byte-identical — verified by file compare against the pre-mutation copy):
+- mutation: drop the `!isMemberLink(prev)` guard from the statehash colon leg, disable the cat-map destructure binding in `controlsChainHeads` (`&& false`), and strip the optional-chain tolerance from `listenerHits` — one pass, three legs red at once, each attributable to its own fixture → `game-declared stateHash forms...` (green ternary leg), `sim-half controls reads...` (count 5→4), `addEventListener/removeEventListener...` (count 8→6) in `ci/lint-bans.test.ts` (AC 2)
+- mutation: remove the `..`-segment check and the missing-`games/` else-leg from `ci/manifest-lint.mjs` → `asset paths that traverse upward...` and `a root without a games/ directory...` (`ci/manifest-lint.test.ts`) red — the second shows the vacuous-green exit 0 the guard prevents (AC 1)
+- mutation: drop the `canonicalSerialize(payload)` term from the twin end comparison in `core/contract/conformance.ts` → `twin END-EVENT payload divergence reddens even when the hash sequences match` (`core/contract/conformance.test.ts`) green-passes and its `assert.throws` reddens (AC 3)
+- mutation: stub the wrapper's dt pin (`wrapper.ts:212` → `if (false)`) → `the wrapper pins the runner probes...` and every `runConformance` leg red (8/9 in `core/contract/conformance.test.ts`) — the runner probes the pin rather than reporting it (AC 3, AC 4)
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+Implemented on branch ARC-1-epic3 from baseline 8d9ccdd; one local finalize commit (no push — push is the lead's). All ACs landed: `ci/manifest-schema.json` + `ci/manifest-lint.mjs` + tests, the completed L0 ban set in `ci/lint-bans.mjs` (storage, listeners incl. optional-chain calls, fetch, game-declared stateHash incl. const/generator forms, manifest-anchored controls-declared), `core/contract/conformance.ts` (+ index re-export, tests incl. the real-Moon-Patrol end-state leg), the AD-2 foreign-wrap spike (4 legs), Moon Patrol's seeded `manifest.json` + `assets/rules.txt`, the package.json `manifest-lint` script, and the docs/game-authoring.md attractSoundPath correction (spine-wins).
+
+Findings breakdown: 37 review findings — high 0 / medium 16 / low 14 / false 7; routed patch 26 / defer 2 / reject 9. No intent_gap, no bad_spec, no HALT, no clarification escalation. `followup_review_recommended: true` (16 patched mediums ≥ 2): unverified risk named in the Review Triage Log — the controls matcher's disclosed one-hop aliasing escapes (multi-hop chains, computed member names) have no exercising game yet until 3.9/3.10; L1 grammar is the backstop.
+
+Verification outcomes (final pass, post-review): `npm run typecheck` exit 0; `node ci/lint-bans.mjs`, `node ci/depcheck.mjs`, `node ci/manifest-lint.mjs` exit 0 (real repo green); loop test command 116/116 pass; `node tools/gen-registry.mjs && git diff --exit-code -- generated/` byte-unchanged; `npm test` 589/589 pass; `npm run build` clean. Nine mutation demonstrations applied/reverted byte-identical (five implement-pass, four review-pass, listed under Verification).
+
+Residual risks: the recorded disclosed evasion posture (alias chains, computed members, class-method stateHash shorthand) rides the Epic 3 data-flow pass; the ~34s real-sim leg cost and the AGENTS.md command row are deferred (frontmatter `deferred:`) for the lead.

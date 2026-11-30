@@ -144,7 +144,7 @@ Written by the Registration skill against `ci/manifest-schema.json`; relevant to
 
 ### Attract-loop recipe (`assets/attract-sound.json`, Story 2.1, AD-7)
 
-The Core Audio Manager owns the one WebAudio graph; your Cabinet's attract sound is **plain data** the build inlines into the registry. The optional manifest field `attractSoundPath` points at the file; `tools/gen-registry.mjs` shape-validates it and embeds it (a bad recipe fails the build, never the browser). Shape and enforced bounds:
+The Core Audio Manager owns the one WebAudio graph; your Cabinet's attract sound is **plain data** the build inlines into the registry. The attract-sound path lives on the provisional registry entry (`tools/registry-list.json`) — it is NOT a manifest field (AD-12's field set has no `attractSoundPath`, and `ci/manifest-lint.mjs` rejects it as an unknown key; the field enters the manifest only when the spine's AD-12 list gains it); `tools/gen-registry.mjs` shape-validates it and embeds it (a bad recipe fails the build, never the browser). Shape and enforced bounds:
 
 ```json
 { "sampleRate": 22050, "loopSeconds": 1.6, "wave": "square", "gain": 0.45,

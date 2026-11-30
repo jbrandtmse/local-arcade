@@ -1,0 +1,8 @@
+Patrol the lunar surface from one edge of the section to the other.
+Jump every crater and obstacle in the buggy's path.
+Fire low for tanks, up for landers, mines and UFOs.
+Blow the fuel depots — their landers are the real danger.
+Refuel where you blow a depot; fuel drains all the way.
+Reach the far edge to clear the section and bank the time bonus.
+The section repeats until you clear it once — then Champion patrols.
+Run out of lives or fuel and the machine takes your credit.
