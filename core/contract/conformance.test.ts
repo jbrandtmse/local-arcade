@@ -10,6 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runConformance, type ButtonValue, type ConformanceOptions, type ControlsValue } from "./conformance.ts";
+import { runConformance as runConformanceViaSurface } from "./index.ts";
 import { createGameInstance, type GameControls, type SimContext, type SimEvent, type SimHooks } from "./wrapper.ts";
 import { gameRegistry } from "../../generated/game-registry.ts";
 
@@ -195,6 +196,20 @@ test("the wrapper pins the runner probes: wrong dt and an extra input field both
     TypeError,
     "tick input carries exactly one field: controls (mutation: revert the single-field input check in wrapper.ts and this assert loses its TypeError)",
   );
+});
+
+// QA (Story 3.1 gap-hunt): the spec lands the runner through the contract's
+// public surface ("core/contract/conformance.ts + core/contract/index.ts
+// re-export") and 3.2's gate imports it that way - like every other Core
+// consumer - yet no executed leg reached the runner through index.ts.
+test("QA: the public surface re-exports runConformance and drives the contract", () => {
+  assert.equal(runConformanceViaSurface, runConformance, "index.ts re-exports the runner itself, not a copy");
+  const report = runConformanceViaSurface(fixtureSim({ withAutoplay: false }), CONTROLS, 7, opts({ presentationOnly: true }));
+  assert.equal(report.attractHashes.length, 2, "driven through the surface: liveness legs run, autoplay legs skipped for museum class (AD-8)");
+  // (mutation: delete the runConformance re-export from core/contract/index.ts and
+  // this file fails at module load with a missing-named-export SyntaxError -
+  // every other file imports ./conformance.ts directly and stays green, which
+  // is exactly why the re-export line was unpinned)
 });
 
 test("the REAL Moon Patrol sim passes conformance headless to an end state within a generous cap", () => {

@@ -51,6 +51,19 @@ if (rootIdx >= 0 && args[rootIdx + 1] === undefined) {
 const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
 const gamesDir = path.join(root, "games");
 
+// Anti-vacuous-green law (shared with ci/manifest-lint.mjs): a --root whose
+// walk reaches no game directories must not exit 0 — an exit-0 here would
+// be a WRONG --root green-passing nothing (a mistyped flag consumed as the
+// value lands in the same red-cite path).
+if (!statSyncSafe(gamesDir).isDirectory()) {
+  console.error(`lint-bans: no games/ directory under ${root} (point --root at a repo root)`);
+  process.exit(1);
+}
+if (readdirSync(gamesDir).length === 0) {
+  console.error(`lint-bans: games/ under ${root} holds no game directories — the walk validated NOTHING`);
+  process.exit(1);
+}
+
 // Banned-API config: receiver object + property name.
 const TRANSCENDENTALS = ["sin", "cos", "tan", "asin", "acos", "atan2", "pow", "exp", "log"];
 const BANS = [
@@ -84,7 +97,6 @@ function listSourceFiles(dir) {
 }
 
 function halfFiles(half) {
-  if (!statSyncSafe(gamesDir).isDirectory()) return [];
   const files = [];
   for (const gameId of readdirSync(gamesDir)) {
     const dir = path.join(gamesDir, gameId, half);
@@ -506,9 +518,10 @@ const FETCH_NAMES = new Set(["fetch"]);
 // method-definition shorthand (`{ addEventListener() {} }` wires the same
 // listener machinery); the optional-chain call forms `el.addEventListener?.(`
 // and `window?.addEventListener(` ride the same law (the chain token does
-// not launder the call), as do the bracket-string call forms
-// `window["addEventListener"](` and `window?.["addEventListener"](`. A bare
-// colon-key (`{ addEventListener: fn }`) or a plain member READ names
+// not launder the call), as do the bracket-string call forms — plain,
+// `window?.["addEventListener"](`, and the optional-call-after-subscript
+// `window["addEventListener"]?.(` — on an identifier or `this` receiver. A
+// bare colon-key (`{ addEventListener: fn }`) or a plain member READ names
 // nothing at runtime and stays green — the Epic 3 data-flow pass chases a
 // handler stashed behind a key to a synthetic call.
 const NO_WINDOW_LISTENERS = "no-window-listeners (no input listeners in either half; the kernel maps devices onto declared control slots; AD-7)";
@@ -530,18 +543,20 @@ function listenerHits(toks) {
   }
   for (let i = 0; i + 4 < toks.length; i++) {
     const recv = toks[i];
-    if (recv.kind !== SyntaxKind.Identifier) continue;
+    if (recv.kind !== SyntaxKind.Identifier && recv.kind !== SyntaxKind.ThisKeyword) continue;
     let k = i + 1;
     if (toks[k]?.kind === SyntaxKind.QuestionDotToken) k++; // `recv?.["name"](`
     const open = toks[k];
     const str = toks[k + 1];
     const close = toks[k + 2];
+    const openCall = toks[k + 3];
     if (
       open?.kind === SyntaxKind.OpenBracketToken &&
       (str?.kind === SyntaxKind.StringLiteral || str?.kind === SyntaxKind.NoSubstitutionTemplateLiteral) &&
       close?.kind === SyntaxKind.CloseBracketToken &&
       LISTENER_NAMES.has(str.value) &&
-      toks[k + 3]?.kind === SyntaxKind.OpenParenToken
+      (openCall?.kind === SyntaxKind.OpenParenToken ||
+        (openCall?.kind === SyntaxKind.QuestionDotToken && toks[k + 4]?.kind === SyntaxKind.OpenParenToken))
     ) {
       hits.push({ rule: NO_WINDOW_LISTENERS, pos: recv.pos });
     }
@@ -614,6 +629,10 @@ function manifestControls(gameId) {
   return controls;
 }
 
+// Story 3.1 review: keyword-receiver roots (`this.controls.buttons.nuke`,
+// `const c = this.controls; c.buttons.nuke`) anchor like identifier roots —
+// an OO-wrapped vendored game stashes the controls object on `this`.
+
 // One member access opening at head position `i`: returns { idx, name } —
 // idx is the property-name token for dot/chain forms, the closing bracket
 // for subscript forms (chain walks re-enter there) — or null. Head-kind
@@ -654,7 +673,7 @@ function controlsChainHeads(toks) {
   for (let j = 1; j < toks.length; j++) {
     if (toks[j].kind !== SyntaxKind.EqualsToken) continue;
     let h = j + 1;
-    if (toks[h]?.kind !== SyntaxKind.Identifier) continue;
+    if (toks[h]?.kind !== SyntaxKind.Identifier && toks[h]?.kind !== SyntaxKind.ThisKeyword) continue;
     let last = null;
     for (;;) {
       const acc = propAccess(toks, h);
@@ -704,7 +723,7 @@ function controlsDeclaredHits(toks, gameId) {
   };
   for (let i = 0; i < toks.length; i++) {
     const head = toks[i];
-    if (head.kind !== SyntaxKind.Identifier) continue;
+    if (head.kind !== SyntaxKind.Identifier && head.kind !== SyntaxKind.ThisKeyword) continue;
     // Sole-owner posture: a walk starts only at a chain HEAD. `input`
     // already walks the whole `input.controls["buttons"]["fire"]` chain;
     // re-entering at the continuation `controls` would double-report the

@@ -427,6 +427,8 @@ test("addEventListener/removeEventListener call forms go red in BOTH halves; a c
       "const hub = { addEventListener(name, fn) { return fn; } };",
       'el.addEventListener?.("keydown", h);',
       'window?.["addEventListener"]("keydown", h);',
+      'w["addEventListener"]?.("keydown", h);', // bracket subscript + optional CALL
+      'this["addEventListener"]("keydown", h);', // keyword receiver, bracket form
       "const ref = el.addEventListener; export { hub, ref };", // member READ: no call, green
     ].join("\n") + "\n",
     "games/listenerspres/presentation/p.js": 'addEventListener("keydown", (e) => e); export const x = 1;\n',
@@ -437,14 +439,16 @@ test("addEventListener/removeEventListener call forms go red in BOTH halves; a c
   assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:3:/, "removeEventListener on an element is bound by the same law (line 3 citation)");
   assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:6:/, "the optional-chain call form is cited (line 6)");
   assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:7:/, "the composed ?.['\"name\"'](') subscript-call is cited (line 7)");
+  assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:8:/, "the bracket-subscript + optional-CALL form is cited (line 8)");
+  assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:9:/, "the keyword-receiver bracket form is cited (line 9)");
   assert.match(result.stderr, /games[/\\]listeners[/\\]sim[/\\]l\.js:/);
   assert.match(result.stderr, /games[/\\]listenerspres[/\\]presentation[/\\]p\.js:/, "a bare listener call in the presentation half is red too");
   const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
   assert.equal(summaries.length, 1);
   assert.equal(
     Number(summaries[0]![1]),
-    8,
-    "window dotted + document member + element member + bracket-call + method shorthand + optional-chain call + ?.['\"name\"'](' subscript-call + presentation bare = 8; the line-8 member READ contributes nothing (mutation: drop the optional-chain tolerances from listenerHits and lines 6-7 walk green — red here)",
+    10,
+    "window dotted + document member + element member + bracket-call + method shorthand + optional-chain call + ?.['\"name\"'](' subscript-call + bracket-subscript optional-CALL + this['\"name\"']( + presentation bare = 10; the line-10 member READ contributes nothing (mutation: drop the optional-chain tolerances from listenerHits and lines 6-7 walk green — red here; drop the bracket-leg ThisKeyword receiver and the optional-call-after-subscript tolerance and lines 8-9 walk green — red here)",
   );
 
   const green = fixtureGames({
@@ -553,7 +557,10 @@ test("sim-half controls reads outside the manifest's declared slots go red; decl
       "    const nuke2 = bmap.nuke.down; // undeclared slot through the renamed cat head",
       "    const tilt = c.aim.tilt; // aim declared empty",
       "    const fire = input.controls[\"buttons\"][\"fire\"]; // bracket chain, undeclared",
-      "    return { move, jump, nuke, nuke2, tilt, fire };",
+      "    const tc = this.controls; // keyword-root alias of the controls object",
+      "    const thisNuke = this.controls.buttons.nuke; // undeclared via keyword-root chain",
+      "    const thisNuke2 = tc.buttons.nuke; // undeclared via the keyword-root alias",
+      "    return { move, jump, nuke, nuke2, tilt, fire, thisNuke, thisNuke2 };",
       "  }, events: () => [], snapshot: () => ({}),",
       "}; }",
     ].join("\n") + "\n",
@@ -569,13 +576,15 @@ test("sim-half controls reads outside the manifest's declared slots go red; decl
   assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:7:/, "aliased head cited on the read's line (c.buttons.nuke)");
   assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:8:/, "the renamed cat-map head cited on its line (bmap.nuke)");
   assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:10:/, "the bracket/mixed chain cited");
+  assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:12:/, "the keyword-root chain cited (this.controls.buttons.nuke)");
+  assert.match(result.stderr, /games[/\\]mp[/\\]sim[/\\]index\.js:13:/, "the keyword-root alias cited (tc.buttons.nuke via const tc = this.controls)");
   assert.ok(!result.stderr.includes("adapter.js"), "presentation-half reads are outside the controls-declared rule");
   const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
   assert.equal(summaries.length, 1);
   assert.equal(
     Number(summaries[0]![1]),
-    5,
-    "aliased nuke + renamed-cat-head nuke + tilt + bracket-fire + nomanifest-warp = 5 (mutation: drop the cat-map destructure binding from controlsChainHeads and line 8 walks green — red here; add \"nuke\" to the fixture manifest's buttons and its citations disappear — the manifest IS the whitelist)",
+    7,
+    "aliased nuke + renamed-cat-head nuke + tilt + bracket-fire + this-rooted nuke + this-rooted alias + nomanifest-warp = 7 (mutation: drop the cat-map destructure binding from controlsChainHeads and line 8 walks green — red here; reject the ThisKeyword heads in controlsDeclaredHits/controlsChainHeads and lines 12-13 walk green — red here; add \"nuke\" to the fixture manifest's buttons and its citations disappear — the manifest IS the whitelist)",
   );
 
   const green = fixtureGames({
@@ -602,6 +611,43 @@ test("sim-half controls reads outside the manifest's declared slots go red; decl
   const okResult = run(green);
   assert.equal(okResult.ok, true, okResult.stderr + "unanchored cat reads (own.state.aim.target, own.save.buttons.reset) must not false-red — the walk anchors on the controls object");
   assert.equal(okResult.stderr, "");
+});
+
+// QA (Story 3.1 gap-hunt): the --root usage guard mirrored into lint-bans
+// for sibling posture (review pass E10) had no leg on THIS side - the
+// manifest-lint leg pins only its own script.
+test("QA: --root without a value exits 2 with a usage error, not a crash", () => {
+  let status = 0;
+  let stderr = "";
+  try {
+    execFileSync(process.execPath, [SCRIPT, "--root"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    status = e.status ?? 1;
+    stderr = e.stderr ?? "";
+  }
+  assert.equal(status, 2, `a usage error is a distinct exit from a rules red (mutation: delete the --root guard from lint-bans.mjs and the script dies on path.resolve(undefined) with a TypeError stack, exit 1):\n${stderr}`);
+  assert.match(stderr, /--root requires a value/, "the usage line is cited");
+});
+
+// Review (Story 3.1): the anti-vacuous-green law manifest-lint pinned (its
+// missing-games leg) was NOT mirrored to this gate — lint-bans exited 0 over
+// a mispointed --root having scanned NOTHING (3.2's L0 runs BOTH gates over
+// one root; the pair-level "red gate = game cannot be placed" witness leans
+// on this). The same walk is guarded against an existing-but-empty games/.
+test("a root without a games/ directory is red — this gate never green-passes nothing", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "lint-bans-nogames-"));
+  const result = run(root);
+  assert.equal(result.ok, false, "a walk that validated NOTHING must not exit 0 (mutation: delete the missing-games guard from lint-bans.mjs and this run exits 0 — a vacuous green)");
+  assert.match(result.stderr, /no games\/ directory under/, `the missing walk root is cited:\n${result.stderr}`);
+});
+
+test("a root whose games/ holds no game directories is red — the empty case of the same law", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "lint-bans-emptygames-"));
+  mkdirSync(path.join(root, "games"), { recursive: true });
+  const result = run(root);
+  assert.equal(result.ok, false, "an existing-but-empty games/ validated NOTHING either (mutation: delete the empty-games guard from lint-bans.mjs and this run exits 0)");
+  assert.match(result.stderr, /games\/ under .+ holds no game directories/, `the empty walk root is cited:\n${result.stderr}`);
 });
 
 // Real-repo witness (matrix row 4, the vendored-sim false-red guard): the

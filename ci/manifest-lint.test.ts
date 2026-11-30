@@ -163,6 +163,18 @@ test("a root without a games/ directory is red — the gate never green-passes n
   );
 });
 
+test("a root whose games/ exists but holds no game directories is red — the empty case of the anti-vacuous-green law", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "manifest-lint-emptygames-"));
+  mkdirSync(path.join(root, "games"), { recursive: true });
+  const res = runAt(root);
+  assert.equal(res.status, 1, "an existing-but-empty games/ validated NOTHING either");
+  assert.match(
+    res.stderr,
+    /games\/: no game directories under/,
+    `the empty walk root is cited (mutation: delete the empty-games push from manifest-lint.mjs and this run exits 0 — a vacuous green):\n${res.stderr}`,
+  );
+});
+
 test("--root without a value exits 2 with a usage error, not a crash", () => {
   let status = 0;
   let stderr = "";
@@ -175,6 +187,62 @@ test("--root without a value exits 2 with a usage error, not a crash", () => {
   }
   assert.equal(status, 2, "usage error, a distinct exit from a schema red (mutation: delete the --root guard and the script dies on path.resolve(undefined) with a stack trace, exit 1)");
   assert.match(stderr, /--root requires a value/, `usage line cited:\n${stderr}`);
+});
+
+// QA (Story 3.1 gap-hunt): five unpinned halves of the schema law. (1) The
+// one OPTIONAL field: no fixture carried presentationOnly, so the gate could
+// have reddened museum-class games (or accepted a mistyped flag) unnoticed.
+// (2) The nonEmpty law: no fixture carried an empty required string. (3) The
+// duplicate-slot law: the seen-set never ran. (4) The file-level JSON-shape
+// law: a half-written manifest and a JSON array manifest had no witness.
+// (5) rulesText existence + the <=10-line law: the gates validate the path
+// SHAPE only - no tier resolved the path against the filesystem.
+test("QA: presentationOnly is the one optional field - accepted when present, red when mistyped", () => {
+  const present = runAt(fixtureRoot({ "sample-game": { ...VALID, presentationOnly: true } }));
+  assert.equal(
+    present.status,
+    0,
+    `AD-8 museum-class games carry presentationOnly; the gate must accept it (mutation: delete presentationOnly from ci/manifest-schema.json fields and this fixture reddens as an unknown key - no other leg carries the field, so the optional-field branch walks free):\n${present.stderr}`,
+  );
+  const mistyped = runAt(fixtureRoot({ "sample-game": { ...VALID, presentationOnly: "yes" } }));
+  assert.equal(mistyped.status, 1);
+  assert.match(mistyped.stderr, /: presentationOnly: must be a boolean, got "yes"/, "an optional field's type law is as binding as a required one's");
+});
+
+test("QA: empty title/attribution trip the nonEmpty law, citing each field path", () => {
+  const res = runAt(fixtureRoot({ "sample-game": { ...VALID, title: "", attribution: "" } }));
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /: title: must not be empty/, "title nonEmpty citation");
+  assert.match(res.stderr, /: attribution: must not be empty/, "attribution nonEmpty citation (AD-12 provenance is required content, not just a key)");
+  assert.match(res.stderr, /manifest-lint: 2 manifest schema violation\(s\)/, "both citations count (mutation: delete the nonEmpty branch from checkScalar and this run exits 0 - no other leg carries an empty string)");
+});
+
+test("QA: a duplicate slot in a declared list is red, citing the duplicate's index", () => {
+  const res = runAt(fixtureRoot({ "sample-game": { ...VALID, controls: { ...VALID.controls, buttons: ["start", "fire", "fire"] } } }));
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /: controls\.buttons\[2\]: duplicate slot "fire"/, `a slot declared twice is a scheme that lies about its size (mutation: delete the seen-set check in checkStringArray and this run exits 0 - the duplicate law has no other witness)`);
+});
+
+test("QA: a manifest that is not valid JSON, and valid JSON that is not an object, are red at the file level", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "manifest-lint-badjson-"));
+  for (const [id, body] of [["broken", "{ oops"], ["shaped", "[]"]]) {
+    const dir = path.join(root, "games", id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "manifest.json"), body);
+  }
+  const res = runAt(root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /games[/\\]broken[/\\]manifest\.json: not valid JSON: /, "a half-written manifest cites the file and the parse failure (mutation: delete the try/catch and the script dies on a SyntaxError stack instead of citing - no citation, red)");
+  assert.match(res.stderr, /games[/\\]shaped[/\\]manifest\.json: manifest must be a JSON object/, "a JSON array is not a manifest (mutation: delete the isPlainObject guard and the array cascades eleven missing-required citations - this file-level citation is absent, red)");
+  assert.match(res.stderr, /manifest-lint: 2 manifest schema violation\(s\)/, "one violation per bad file, not a cascade");
+});
+
+test("QA: the manifest's rulesText asset exists on disk and stays within the 10-line law", () => {
+  const manifest = JSON.parse(readFileSync(path.join(REPO, "games", "moon-patrol", "manifest.json"), "utf8")) as { rulesText: string };
+  const asset = path.join(REPO, "games", "moon-patrol", manifest.rulesText);
+  const lines = readFileSync(asset, "utf8").split(/\r?\n/).filter((l) => l.trim() !== "");
+  assert.ok(lines.length > 0, "rulesText resolves to a non-empty asset (3.5's Instruction Cards read these bytes; 3.1 shipped them)");
+  assert.ok(lines.length <= 10, `the spec's law: at most 10 short diegetic lines, got ${lines.length} (mutation: rename the asset file and no shipped gate reddens - manifest-lint validates the path SHAPE only; this read is the existence witness)`);
 });
 
 test("parity: the moon-patrol manifest agrees with its tools/registry-list.json entry", () => {

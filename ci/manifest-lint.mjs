@@ -182,7 +182,13 @@ function checkFields(obj, node, prefix, errors) {
 
 const errors = [];
 if (statSyncSafe(gamesDir).isDirectory()) {
-  for (const gameId of readdirSync(gamesDir).sort()) {
+  const gameDirs = readdirSync(gamesDir).sort();
+  if (gameDirs.length === 0) {
+    // An existing-but-empty games/ validates NOTHING either — same
+    // anti-vacuous-green law as the missing-games else-leg below.
+    errors.push(`games/: no game directories under ${root} (the walk validated NOTHING; AD-12)`);
+  }
+  for (const gameId of gameDirs) {
     const gameDir = path.join(gamesDir, gameId);
     if (!statSyncSafe(gameDir).isDirectory()) continue;
     const manifestPath = path.join(gameDir, "manifest.json");
