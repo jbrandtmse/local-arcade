@@ -22,3 +22,5 @@
 2026-11-30T18:25:14Z	Epic 3	ledger_routed_planned	story=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil entries=1 excess=0 by=harvest
 2026-11-30T18:29:36Z	Story 3.1	adr_verifications_complete	tool=cli acs=AD-7,AD-12 result=pass evidence=ci/manifest-lint.mjs+games/moon-patrol/manifest.json mutations=AD-7:manifest_vocab_bump_to_2->red->reverted,AD-12:busy_1.5_out_of_range->red->reverted tree=identical
 2026-11-30T18:29:36Z	Story 3.1	stage_spawned	stage=qa spawn_at=2026-11-30T18:29:36Z agent_name=3-1-the-game-build-contract-finalized-harness-manifest-schema-l0-qa-1 cycle_iteration=1
+2026-11-30T19:03:42Z	Story 3.1	qa_complete	spawn_at=2026-11-30T18:29:36Z tests_added=9 mutations_demonstrated=9 first_run_failures=0 clarifications=0 closing_sections_present=true cycle_iteration=1
+2026-11-30T19:03:42Z	Story 3.1	stage_spawned	stage=code-review spawn_at=2026-11-30T19:03:42Z agent_name=3-1-the-game-build-contract-cr-1 cycle_iteration=1
