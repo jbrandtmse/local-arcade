@@ -6,6 +6,7 @@ status: 'done'
 review_loop_iteration: 0
 followup_review_recommended: true
 baseline_revision: 'b6da58d7c65ef53493b9eb4e85549a133b6b0166'
+baseline_commit: 'b6da58d7c65ef53493b9eb4e85549a133b6b0166'
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
