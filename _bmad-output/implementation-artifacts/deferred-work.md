@@ -492,6 +492,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-01T05:28:37Z note=CR-2 occurrence: this story lands .github/workflows/ci.yml, making the AGENTS.md line 'Still no CI workflow (lands Epic 3, stories 3.2/3.15)' false; loop row also omits l1-gate/sealed-check/touched-games + the registry-drift pair
 - 2026-12-01T10:03:43Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone note=build-chain now also runs ledger-validate; AGENTS.md loop-command row ages again
 - 2026-12-01T16:09:39Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=AGENTS.md still claims no CI workflow (ci.yml landed at 3.2); loop row lacks ledger-validate
+- 2026-12-01T20:59:21Z occurrence=loop list now also misses gen-placements drift verb + layout-lint leg (3.4 build chain grew); note=human stands
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
@@ -513,3 +514,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: tools/ledger-append.mjs ladder calls ci/l1-gate.mjs which reads generated/game-registry.ts; no ledger row => no entry => l1 red; moon-patrol bootstrapped pre-committed (3.3 Auto Run Result + triage log)
 - 2026-12-01T13:32:30Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=harvest note=second game never passed the real ladder end-to-end; 3.10 second consumer; followup_review_recommended=true on 3.3 points here
 - 2026-12-01T16:09:38Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=CR facets: DW-80 L1-budget pre-flight step unreachable pre-registration; post-append registry regen step unowned
+
+### DW-84: layout.ts envelope()/aisleClearance() assume axis-aligned SlotFacing (Math.abs(facing.x)===1 else z); a non-axis facing silently evaluates the wrong corridor — guard or literal-union the facing when Epic 4 grows the Pinball Slot config
+- source: 3-4 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic-next-epic
+- evidence: spec-3-4 deferred item 2; core/room/layout.ts envelope()/aisleClearance()
+- 2026-12-01T20:59:20Z status=routed owner=burndown by=harvest note=epic-4 story key not yet chartered; route at Epic 4 planning
+
+### DW-85: Non-pinball non-stand-up cabinetType (sit-down) fill-walls with cyan stand-up treatment — placement reads only the pinball branch; 3.6 must pin sit-down treatment or add an explicit branch
+- source: 3-4 spec frontmatter deferred | severity: med | fix-risk: low | footprint: in-epic
+- evidence: spec-3-4 deferred item 3; core/room/layout.ts fill branch
+- 2026-12-01T20:59:20Z status=routed owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=harvest note=3.6 shell selection pins per-cabinetType treatment
+
+### DW-86: refurbished row for an id not standing falls through to fill scan (claims fresh slot); validateLedger does not tie op history — 3.8 owns refuse-vs-replace semantics and pins it
+- source: 3-4 spec frontmatter deferred | severity: med | fix-risk: med | footprint: in-epic
+- evidence: spec-3-4 deferred item 4; layoutRoom replay + tools/ledger-validate.mjs op checks
+- 2026-12-01T20:59:20Z status=routed owner=3-8-lifecycle-refurbish-and-remove-never-move by=harvest note=3.8 append-flow story lands the op-history tie
+
+### DW-87: aisle-lint refusal never walked end-to-end through ci/layout-lint.mjs exit surface — tool lacks a slot-config override seam to feed red-aisle history; function tier pins reason/detail, room-full/pinball-full walked at tool
+- source: 3-4 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
+- evidence: spec-3-4 deferred item 5; ci/layout-lint.mjs --root has no config-override seam
+- 2026-12-01T20:59:20Z status=routed owner=burndown by=harvest note=cheap seam at the tool; closable in-epic at burndown
