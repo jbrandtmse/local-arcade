@@ -49,3 +49,4 @@
 2026-12-01T05:42:43Z	Story 3.2	smoke_complete	method=cli result=pass iterations=1 defects_caught=0 evidence=real-repo loop gates exit0 (typecheck/depcheck/lint-bans/manifest-lint), touched-games selection ALL-safe-side + moon-patrol scoped, l1-gate GREEN endTick 5843/budget 11686, registry no-drift, build->sealed-check dist GREEN x2 (2 files, vite-shim x1 enumerated)
 2026-12-01T05:42:43Z	Story 3.2	fresh_check	env=clean-checkout tests=6 result=fail order=forward,reverse failing=1(ci-config cadence-shape leg LF-assumption vs CRLF checkout) worktree=/tmp/fresh-32@35604ad
 2026-12-01T05:42:43Z	Story 3.2	rework_opened	cycle_iteration=2 iteration=1 trigger=smoke items=[Smoke]ci-config-LF-pin->line-ending-agnostic+audit-LF-assumptions
+2026-12-01T05:43:03Z	Story 3.2	stage_spawned	stage=implement spawn_at=2026-12-01T05:43:03Z agent_name=3-2-the-gate-goes-deterministic-implement-2 cycle_iteration=2 rework_iteration=1 story_base=13565a0
