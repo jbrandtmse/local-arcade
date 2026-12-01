@@ -34,6 +34,11 @@ const WORKFLOW = path.join(REPO, ".github", "workflows", "ci.yml");
 const PKG_JSON = path.join(REPO, "package.json");
 const SKILL = path.join(REPO, ".claude", "skills", "contract-test", "SKILL.md");
 
+// The cadence-shape law, single-sourced: BOTH the cadence-shape leg and
+// the CRLF witness leg pin these bytes, so the two pins can never drift
+// apart when the YAML's trigger shape evolves (Story 3.2 re-review).
+const CADENCE_SHAPE = /^on:\n\s+push:\n\s+pull_request:/m;
+
 // The single line-ending-normalizing reader for every checked-out repo
 // file this suite pins (see the header law): CRLF -> LF at the read
 // site; every read site passes ONE canonical absolute path so an
@@ -116,35 +121,47 @@ test("L1 selection skeleton: full history, safe-side run-all, deleted-game guard
 // CR pass: the pins above prove the YAML SAYS the pipeline; this leg
 // proves the pipeline WORKS end-to-end — real git output, the comma
 // conversion, real touched-games selection — in a self-created throwaway
-// repo (hermetic: own temp dir, own commits, -c identities, and
-// core.autocrlf=false so the scratch repo ignores a global line-ending
-// setting — the LF fixture bytes stay LF and no CRLF warnings leak into
-// the run; no repo history, no other global git config reaches it).
-// This is the script-side half no text pin can see (the YAML-side half
-// is pinned above).
+// repo. Hermeticity: own temp dir, own commits, -c identities,
+// core.autocrlf=false so a global line-ending setting cannot re-write the
+// LF fixture bytes or leak CRLF warnings into the run,
+// GIT_CONFIG_GLOBAL/GIT_CONFIG_SYSTEM pointed at a non-existent file so
+// no host global or system config (gpg signing, init.templatedir,
+// core.hooksPath) reaches the scratch repo, and the scratch dir holds no
+// git history. The pin set's law is the WORKING TREE's bytes, not a
+// checkout's — so the scratch repo's own EOL posture is irrelevant to the
+// assertion; it is neutralized only so the run stays quiet and
+// host-independent. This is the script-side half no text pin can see
+// (the YAML-side half is pinned above).
 test("executed glue: git diff BASE..HEAD, comma-joined, selects exactly the touched game through touched-games", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ci-glue-"));
-  const git = (...gitArgs: string[]) => execFileSync("git", ["-c", "core.autocrlf=false", "-C", dir, ...gitArgs], { encoding: "utf8" });
+  const noConfig = path.join(dir, "no-git-config");
+  const git = (...gitArgs: string[]) => execFileSync("git", ["-c", "core.autocrlf=false", "-C", dir, ...gitArgs], {
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: noConfig, GIT_CONFIG_SYSTEM: noConfig },
+  });
   const id = ["-c", "user.email=ci-pin@invalid", "-c", "user.name=ci-pin"];
-  mkdirSync(path.join(dir, "games", "alpha", "sim"), { recursive: true });
-  mkdirSync(path.join(dir, "games", "beta", "sim"), { recursive: true });
-  writeFileSync(path.join(dir, "games", "alpha", "sim", "index.js"), "export const v = 1;\n");
-  writeFileSync(path.join(dir, "games", "beta", "sim", "index.js"), "export const v = 1;\n");
-  git("init", "-q", "-b", "main");
-  git("add", "-A");
-  git(...id, "commit", "-qm", "seed both games");
-  const base = git("rev-parse", "HEAD").trim();
-  writeFileSync(path.join(dir, "games", "alpha", "sim", "index.js"), "export const v = 2;\n");
-  git("add", "-A");
-  git(...id, "commit", "-qm", "refurbish alpha");
-  // The YAML's exact conversion (`git diff --name-only "$BASE" HEAD | tr
-  // '\n' ','` — the tr bytes are pinned in the skeleton leg above) over
-  // real git output.
-  const files = git("diff", "--name-only", base, "HEAD").replace(/\n/g, ",");
-  assert.equal(files, "games/alpha/sim/index.js,", `real git output through the join:\n${files}`);
-  const touched = execFileSync(process.execPath, [path.join(REPO, "ci", "touched-games.mjs"), "--files", files], { encoding: "utf8" }).trim();
-  assert.equal(touched, "alpha", `the touched game is selected from real git output — beta stays unselected (mutation: change touched-games.mjs to expect newline-separated input and the joined blob maps to NOTHING — empty or ALL, red here)`);
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    mkdirSync(path.join(dir, "games", "alpha", "sim"), { recursive: true });
+    mkdirSync(path.join(dir, "games", "beta", "sim"), { recursive: true });
+    writeFileSync(path.join(dir, "games", "alpha", "sim", "index.js"), "export const v = 1;\n");
+    writeFileSync(path.join(dir, "games", "beta", "sim", "index.js"), "export const v = 1;\n");
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git(...id, "commit", "-qm", "seed both games");
+    const base = git("rev-parse", "HEAD").trim();
+    writeFileSync(path.join(dir, "games", "alpha", "sim", "index.js"), "export const v = 2;\n");
+    git("add", "-A");
+    git(...id, "commit", "-qm", "refurbish alpha");
+    // The YAML's exact conversion (`git diff --name-only "$BASE" HEAD | tr
+    // '\n' ','` — the tr bytes are pinned in the skeleton leg above) over
+    // real git output.
+    const files = git("diff", "--name-only", base, "HEAD").replace(/\n/g, ",");
+    assert.equal(files, "games/alpha/sim/index.js,", `real git output through the join:\n${files}`);
+    const touched = execFileSync(process.execPath, [path.join(REPO, "ci", "touched-games.mjs"), "--files", files], { encoding: "utf8" }).trim();
+    assert.equal(touched, "alpha", `the touched game is selected from real git output — beta stays unselected (mutation: change touched-games.mjs to expect newline-separated input and the joined blob maps to NOTHING — empty or ALL, red here)`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // The checkout-posture law (header) needs an EXECUTED witness: every
@@ -153,9 +170,12 @@ test("executed glue: git diff BASE..HEAD, comma-joined, selects exactly the touc
 // that blindness is exactly what let the CRLF fresh-checkout red survive
 // every other leg. This leg feeds the reader real CRLF bytes from a
 // self-created fixture, so the law is observed on every platform, LF
-// included, and any future raw-read bypass of the reader is caught the
-// same way.
-test("readRepoText faces CRLF: the /-spanning cadence pin holds on a CRLF checkout on every platform", () => {
+// included. The leg witnesses the normalizer law for THIS suite's pinned
+// cadence pattern; a future leg that raw-reads a subject file with a
+// multi-line pattern is caught only if IT routes through readRepoText —
+// the header law makes that the convention, and this fixture leg is what
+// keeps the convention's fix honest when a reader mutation lands.
+test("readRepoText faces CRLF: the /\\n/-spanning cadence pin holds on a CRLF checkout on every platform", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ci-crlf-"));
   try {
     const file = path.join(dir, "ci.yml");
@@ -164,10 +184,10 @@ test("readRepoText faces CRLF: the /-spanning cadence pin holds on a CRLF checko
     writeFileSync(file, readRepoText(WORKFLOW).replace(/\n/g, "\r\n"));
     const raw = readFileSync(file, "utf8");
     assert.ok(raw.includes("\r\n"), "the fixture really carries CRLF bytes");
-    assert.ok(!/^on:\n/m.test(raw), "raw CRLF bytes defeat the /-spanning cadence pattern — the fresh-checkout failure mode");
+    assert.ok(!/^on:\n/m.test(raw), "raw CRLF bytes defeat the /\\n/-spanning cadence pattern — the fresh-checkout failure mode");
     assert.match(
       readRepoText(file),
-      /^on:\n\s+push:\n\s+pull_request:/m,
+      CADENCE_SHAPE,
       "through the reader the cadence pin holds on CRLF exactly as on LF (mutation: drop the .replace() from readRepoText — this leg reddens on EVERY platform, LF included)",
     );
   } finally {
@@ -203,7 +223,7 @@ test("cadence shape: push + PR triggers, the full ladder, and nothing that pushe
   // This /\n/-spanning pattern faces the normalized text (workflowText),
   // so it holds under either checkout EOL posture; the branches:
   // mutation named below reddens it either way.
-  assert.match(text, /^on:\n\s+push:\n\s+pull_request:/m, "per-push + PR cadence (AD-20) (mutation: scope push: to a branches: filter and feature-branch pushes — the ARC-* epic branches — stop gating entirely, red here)");
+  assert.match(text, CADENCE_SHAPE, "per-push + PR cadence (AD-20) (mutation: scope push: to a branches: filter and feature-branch pushes — the ARC-* epic branches — stop gating entirely, red here)");
   assert.match(text, /npm run typecheck/);
   assert.match(text, /npm test/);
   assert.match(text, /npm run build/);
