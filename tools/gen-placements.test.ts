@@ -9,11 +9,12 @@
 // committed generated/game-placements.ts byte-for-byte.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import { spawnGate as spawnGateRetry } from "./spawn-retry.ts";
 
 const GENERATOR = path.resolve(import.meta.dirname, "gen-placements.mjs");
 const REPO = path.resolve(import.meta.dirname, "..");
@@ -80,21 +81,20 @@ function outPath(dir: string): string {
   return path.join(dir, "out", "game-placements.ts");
 }
 
-// Windows spawn-load law (same as ci/layout-lint.test.ts): a spawned node
-// process can abort AT STARTUP under test-runner load with an NTSTATUS
-// crash code (0xC0000000+) — the generator never ran, so that is not a
-// verdict. Retry the spawn; real gate codes propagate exactly.
+// Windows spawn-load law lives in tools/spawn-retry.ts (one owner): crash
+// codes (0xC0000000+) are retried and never verdicts. Green resolves to
+// stdout; any other live status throws with its exit code — this suite's
+// expectFailure contract.
 function runGenerator(root: string, out: string): string {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = spawnSync(process.execPath, [GENERATOR, "--root", root, "--out", out], { encoding: "utf8" });
-    if (res.status !== null && res.status >= 0xc0000000) continue;
-    if (res.status === 0) return res.stdout ?? "";
-    const err = new Error(`generator exited ${String(res.status)}`) as Error & { status: number | null; stderr: string };
-    err.status = res.status;
-    err.stderr = res.stderr ?? "";
-    throw err;
+  const res = spawnGateRetry(GENERATOR, ["--root", root, "--out", out]);
+  if (res.status !== null && res.status >= 0xc0000000) {
+    throw new Error("generator spawn crashed (NTSTATUS) three times in a row — environment, not a verdict");
   }
-  throw new Error("generator spawn crashed (NTSTATUS) three times in a row — environment, not a verdict");
+  if (res.status === 0) return res.stdout;
+  const err = new Error(`generator exited ${String(res.status)}`) as Error & { status: number | null; stderr: string };
+  err.status = res.status;
+  err.stderr = res.stderr;
+  throw err;
 }
 
 function expectFailure(root: string, out: string, expected: string, lawNote = ""): string {
@@ -216,16 +216,8 @@ test("missing ledger is RED for the generator (build tamper posture — the gene
 
 test("usage errors exit 2: --root and --out without values (the gate-script convention) (mutation: default silently to cwd when a flag dangles — a mistyped invocation writes into the wrong tree)", () => {
   for (const flag of ["--root", "--out"]) {
-    let status: number | null = null;
-    let stderr = "";
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const res = spawnSync(process.execPath, [GENERATOR, flag], { encoding: "utf8" });
-      if (res.status !== null && res.status >= 0xc0000000) continue; // startup crash: not a verdict
-      status = res.status;
-      stderr = res.stderr ?? "";
-      break;
-    }
-    assert.equal(status, 2, `${flag} usage exit`);
-    assert.ok(stderr.includes(`${flag} requires a value`));
+    const res = spawnGateRetry(GENERATOR, [flag]);
+    assert.equal(res.status, 2, `${flag} usage exit`);
+    assert.ok(res.stderr.includes(`${flag} requires a value`));
   }
 });

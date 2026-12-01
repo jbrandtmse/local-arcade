@@ -11,11 +11,12 @@
 // the placement law.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import { spawnGate as spawnGateRetry } from "../tools/spawn-retry.ts";
 
 const LINT = path.resolve(import.meta.dirname, "layout-lint.mjs");
 
@@ -75,21 +76,11 @@ interface LintRun {
   stdout: string;
   stderr: string;
 }
-// Windows spawn-load law: under test-runner load a spawned node process can
-// abort AT STARTUP with an NTSTATUS crash code (0xC0000000+ — 0xC0000409
-// seen on this box), i.e. the leg never RAN, so the code is not a verdict.
-// Retry the spawn (the leg is deterministic); an actual gate code (0/1/2)
-// is asserted exactly, and if every attempt crashes the crash status
-// surfaces into the assertion — never a silent pass.
+// Windows spawn-load law lives in tools/spawn-retry.ts (one owner): crash
+// codes (0xC0000000+) mean the leg never RAN and are retried; gate codes and
+// signal kills surface into the assertions exactly — never a silent pass.
 function spawnGate(args: readonly string[]): LintRun {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = spawnSync(process.execPath, [LINT, ...args], { encoding: "utf8" });
-    if (res.status === null || res.status < 0xc0000000) {
-      return { status: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
-    }
-  }
-  const res = spawnSync(process.execPath, [LINT, ...args], { encoding: "utf8" });
-  return { status: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+  return spawnGateRetry(LINT, args);
 }
 function runLint(root: string, args: readonly string[] = []): LintRun {
   return spawnGate(["--root", root, ...args]);
@@ -178,6 +169,25 @@ test("the candidate law is the ledger's own shape law plus the shared Manifest-v
   const res2 = runLint(dir2, ["--game", "blank"]);
   assert.equal(res2.status, 1, "an empty title is fatal for the candidate, not just for a history row");
   assert.match(res2.stderr, /title must be a non-empty string/, "the shared view law (collectManifestViews) owns the candidate's field law too (mutation: keep the old typeof-only check and this green-lights a Manifest the generator fatals on, red here)");
+});
+
+test("a row whose Manifest is gone is fatal at the VIEW law THROUGH THIS TOOL: a removed-winner history naming a deleted Manifest, and a candidate with no Manifest on disk, both exit 1 citing collectManifestViews (the generator walks this path in gen-placements.test.ts; the lint surface must walk the same law, not just the field variants — mutation: skip collectManifestViews in layout-lint and a missing-view row falls through to layoutRoom's defensive refusal, citing the WRONG law (room full) where 'no Manifest is on disk' belongs, red here)", () => {
+  const dir = fixtureRoot();
+  const man = plantManifest(dir, "gone");
+  const ref = refOf(man);
+  writeFileSync(path.join(dir, "arcade-ledger.json"), JSON.stringify([
+    { gameId: "gone", seq: 1, revision: 1, manifestRef: ref, op: "registered" },
+    { gameId: "gone", seq: 2, revision: 2, manifestRef: ref, op: "removed" },
+  ], null, 2) + "\n");
+  rmSync(path.join(dir, "games", "gone", "manifest.json"));
+  const res = runLint(dir);
+  assert.equal(res.status, 1, "a history row with no Manifest on disk is fatal before any replay (no live winner, so validateLedger passes and the view law owns this)");
+  assert.match(res.stderr, /no Manifest is on disk/, "the shared Manifest-view law (collectManifestViews) owns this leg at the lint tool too");
+  const dir2 = fixtureRoot();
+  mkdirSync(path.join(dir2, "games"), { recursive: true });
+  const res2 = runLint(dir2, ["--game", "ghost"]);
+  assert.equal(res2.status, 1, "a candidate with no Manifest on disk refuses at the view law, not at the fill scan");
+  assert.match(res2.stderr, /ghost.*no Manifest is on disk/, "the candidate is held to the one view law the generator will demand at build (mutation: drop the candidate row from collectManifestViews' row set and it PLACES with nothing to place, red)");
 });
 
 test("a tampered ledger is RED at exit 1 - layout-lint runs validateLedger first, the one validator (mutation: skip validateLedger in layout-lint and the replay proceeds over drift; ledger-append's tamper leg names THIS leg, red there and in the citation here)", () => {

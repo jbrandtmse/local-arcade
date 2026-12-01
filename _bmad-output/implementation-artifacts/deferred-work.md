@@ -272,6 +272,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: QA observation at story 1.10 qa_complete, confirmed valid by CR: core/room/cabinets.ts SHELL loop multiplies by cabinetPlacements.length; only one authored placement; no seam to plant two
 - 2026-11-26T00:46:06Z status=routed owner=3-4-the-layout-system-placement-is-a-pure-build-time-function by=lead note=adjudicated at story 1-10 ledger gate (not a 1.10 fix: 1.10 shipped the law for the authored single placement); the placement seam is 3.4's own ground — pin contour repetition at that story
 - 2026-11-26T06:12:28Z by=correct-course note=law unchanged; part names superseded by the Story 2.0 profile rebuild (3-4 AC bullet reworded to name SIDE_PROFILE/INNER_PROFILE panels + assemblies)
+- 2026-12-01T23:24:39Z status=resolved-by:3-4-the-layout-system-placement-is-a-pure-build-time-function by=lead note=core/room/scene.ts opts.placements seam + scene.test.ts DW-43 per-placement contour leg + gen-placements census; QA clone chain re-observed two placements end-to-end (tools/placement-e2e-qa.test.ts leg 2)
 
 ### DW-44: main.ts renderer posture (ACES, exposure 1.0, sRGB/anisotropy, cap-arg switch) has only a source-text-pin executed tier; a posture change or three.js version bump keeping the source text intact ships visually wrong with the suite green
 - source: story 2.0 implement self-review (verification-gap layer) deferred: | severity: low | fix-risk: med | footprint: cross-cutting
@@ -534,3 +535,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-4 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
 - evidence: spec-3-4 deferred item 5; ci/layout-lint.mjs --root has no config-override seam
 - 2026-12-01T20:59:20Z status=routed owner=burndown by=harvest note=cheap seam at the tool; closable in-epic at burndown
+
+### DW-88: layoutRoom missing-Manifest-view refusal is reason-coded room-full (headline misstates cause)
+- source: spec-3-4-the-layout-system-placement-is-a-pure-build-time-function | severity: low | fix-risk: low | footprint: in-story
+- evidence: unreachable through every tool: validateLedger + collectManifestViews gate before layoutRoom; a 4th reason token would fork the spec's fixed 3-term refusal vocabulary
+- 2026-12-01T23:24:21Z status=wontfix-theoretical owner=3-4-the-layout-system-placement-is-a-pure-build-time-function by=cr note=reopen_if: a caller reaches layoutRoom without gating manifest views first
+
+### DW-89: aisle-lint refusal detail names free-slot count but never the nearest blocking solid
+- source: spec-3-4-the-layout-system-placement-is-a-pure-build-time-function | severity: low | fix-risk: low | footprint: in-story
+- evidence: refusal is correct; only citation actionability lags; blocker ids exist in aisle machinery
+- 2026-12-01T23:24:21Z status=wontfix-theoretical owner=3-4-the-layout-system-placement-is-a-pure-build-time-function by=cr note=reopen_if: DW-87 tool-side aisle-exit seam lands — pin blocker-naming with it

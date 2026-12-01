@@ -53,7 +53,7 @@ export function collectManifestViews(root, rows) {
   const claimIds = [];
   for (const row of rows) {
     if (row.op === "registered" || row.op === "refurbished") {
-      if (typeof row.gameId === "string" && !views.has(row.gameId) && !claimIds.includes(row.gameId)) {
+      if (typeof row.gameId === "string" && !claimIds.includes(row.gameId)) {
         claimIds.push(row.gameId);
       }
     }

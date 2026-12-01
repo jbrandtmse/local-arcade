@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { GLOW_CYAN, GLOW_VIOLET } from "../core/room/tokens.ts";
+import { spawnGate as spawnGateRetry } from "./spawn-retry.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const GEN = path.join(REPO, "tools", "gen-placements.mjs");
@@ -36,22 +37,21 @@ const LAYOUT_LINT = path.join(REPO, "ci", "layout-lint.mjs");
 const APPEND = path.join(REPO, "tools", "ledger-append.mjs");
 const COMMITTED_PLACEMENTS = path.join(REPO, "generated", "game-placements.ts");
 
-// Windows spawn-load law (gen-placements.test.ts / layout-lint.test.ts): a
-// spawned node process can abort AT STARTUP under runner load with an
-// NTSTATUS crash code (0xC0000000+) -- the leg never RAN, so that is not a
-// verdict. Retry; real gate codes (0/1/2) propagate exactly.
+// Windows spawn-load law lives in tools/spawn-retry.ts (one owner, Story
+// 3.4 review): crash codes (0xC0000000+) are retried and never verdicts;
+// gate codes (0/1/2) and signal kills propagate exactly as spawned -- this
+// suite never coerces a kill into a refusal code.
 interface NodeRun {
-  status: number;
+  status: number | null;
   stdout: string;
   stderr: string;
 }
 function runNode(script: string, args: string[]): NodeRun {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
-    if (res.status !== null && res.status >= 0xc0000000) continue;
-    return { status: res.status ?? 1, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+  const res = spawnGateRetry(script, args);
+  if (res.status !== null && res.status >= 0xc0000000) {
+    throw new Error(`${path.basename(script)} spawn crashed (NTSTATUS) three times in a row -- environment, not a verdict`);
   }
-  throw new Error(`${path.basename(script)} spawn crashed (NTSTATUS) three times in a row -- environment, not a verdict`);
+  return res;
 }
 
 const scratchRoots: string[] = [];

@@ -168,6 +168,24 @@ test("aisle law, boundary: exactly 1.20 m of front-plane clearance PASSES (>= la
   assert.deepEqual(placements.map((p) => p.slotId), ["FA", "FB"]);
 });
 
+test("aisle law, behind the front plane: a standing cabinet BEHIND the candidate (same facing, same lateral band) never counts as its blocker — the candidate's facing corridor is clear, so it PLACES; the law reads free floor ALONG the facing only (the authored config can never present this pair — same-wall slots alternate 1.40 m apart, bands never overlap — so the fixture seam pins it for the config-growth path) (mutation: delete the wholly-behind skip in consider() — the candidate sees the standing cabinet behind at -3.60 m, clearance goes negative, and a clear slot REFUSES: red here)", () => {
+  const slots = [fxSlot("FA", 0, -8.0, 0, { x: 1, z: 0 }), fxSlot("FB", 1, -5.0, 0, { x: 1, z: 0 })];
+  const manifests = new Map([["one", man("One")], ["two", man("Two")]]);
+  const { placements, refusals } = layoutRoom([reg("one"), reg("two")], manifests, { wallSlots: slots, pinballSlots: [] });
+  assert.equal(refusals.length, 0, "FA (back) and FB (front, its corridor clear of the cabinet behind it) both place (mutation: behind-obstacle counted — refusal, red)");
+  assert.deepEqual(placements.map((p) => `${p.gameId}@${p.slotId}`), ["one@FA", "two@FB"]);
+});
+
+test("aisle law, arrival into a standing corridor: a candidate may NOT take a free slot that stands 0.20 m IN FRONT of an already-placed cabinet's front plane — the candidate's own corridor is clear, but the ARRIVAL would push the EARLIER plane under the law, and the room never enters lint-red: standing machines never move, so the arrival refuses aisle-lint (mutation: neuter arrivalBlocksStanding — two cabinets 0.20 m apart pass refusal-free and ci/layout-lint.mjs would print 'aisle law holds for every front plane' as a lie; red here)", () => {
+  const slots = [fxSlot("FA", 0, -8.0, 0, { x: 1, z: 0 }), fxSlot("FB", 1, -7.2, 0, { x: 1, z: 0 })];
+  const manifests = new Map([["one", man("One")], ["two", man("Two")]]);
+  const { placements, refusals } = layoutRoom([reg("one"), reg("two")], manifests, { wallSlots: slots, pinballSlots: [] });
+  assert.deepEqual(placements.map((p) => `${p.gameId}@${p.slotId}`), ["one@FA"], "only the back slot stands");
+  assert.equal(refusals.length, 1);
+  assert.equal(refusals[0]!.reason, "aisle-lint");
+  assert.match(refusals[0]!.detail, /^1 slot\(s\) free but NONE passes/, "the arrival refusal cites the same aisle-lint law (mutation: report it as room-full and the free slot contradicts the citation, red)");
+});
+
 test("aisle law, walls: the facing wall bounds a corridor — x 7.9 facing +x sees 1.30 m and places; x 8.05 sees 1.15 m and REFUSES aisle-lint (not room-full: the slot is free, it just fails the law) (mutation: drop the facing-wall slab from the obstacle set — an outward-facing cabinet could stand inside the wall and never refuse)", () => {
   const pass = layoutRoom([reg("a")], new Map([["a", man("A")]]), { wallSlots: [fxSlot("WA", 0, 7.9, 0, { x: 1, z: 0 })], pinballSlots: [] });
   assert.equal(pass.refusals.length, 0, "1.30 m to the facing wall clears (mutation: swap the far-wall slab for the back-wall one — red here)");

@@ -133,7 +133,7 @@ function main() {
   }
   const refusal = refusals.find((r) => r.gameId === game);
   if (refusal !== undefined) {
-    console.error(`layout-lint: ${game} REFUSED — ${REFUSAL_HEADLINE[refusal.reason]}: ${refusal.detail}`);
+    console.error(`layout-lint: ${game} REFUSED — ${REFUSAL_HEADLINE[refusal.reason] ?? refusal.reason}: ${refusal.detail}`);
     console.error(`layout-lint: ${game} cannot be placed — the append stops here and the ledger is never touched (red gate = game cannot be placed; FR-17)`);
     process.exit(1);
   }

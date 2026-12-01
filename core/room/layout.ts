@@ -22,7 +22,12 @@
 //   free floor between its body front plane (the slot FOOTPRINT envelope —
 //   the 0.70 x 0.60 authored contract, not the shell body) and the nearest
 //   blocking solid along its facing: the room walls, the pillars, and the
-//   footprint envelopes of other PLACED cabinets. Along-wall gaps between
+//   footprint envelopes of other PLACED cabinets. Only solids ALONG the
+//   facing count — an obstacle wholly behind the envelope never blocks the
+//   front corridor. Symmetrically, an arrival may not land inside a standing
+//   cabinet's front corridor: standing machines never move, so the arrival
+//   refuses — the law holds over the FINAL placement set, every front plane,
+//   not just each plane at its own claim moment. Along-wall gaps between
 //   adjacent filled slots (the authored 0.70 m between neighbours) are NOT
 //   aisles and never count as clearance.
 // - Refusal law (FR-17/AD-10): the room NEVER enters lint-red. A row whose
@@ -182,10 +187,14 @@ function aisleClearance(s: AnySlot, placed: readonly AnySlot[]): number {
     if (facingX) {
       // corridor along x: obstacle must overlap the envelope's z-band
       if (!(o.minZ < env.maxZ && env.minZ < o.maxZ)) return;
+      // wholly behind the back plane — not along the facing; counting it
+      // would drive the clearance negative and refuse a clear corridor
+      if (s.facing.x > 0 ? o.maxX <= env.minX : o.minX >= env.maxX) return;
       const dist = s.facing.x > 0 ? o.minX - env.maxX : env.minX - o.maxX;
       if (dist < best) best = dist;
     } else {
       if (!(o.minX < env.maxX && env.minX < o.maxX)) return;
+      if (s.facing.z > 0 ? o.maxZ <= env.minZ : o.minZ >= env.maxZ) return;
       const dist = s.facing.z > 0 ? o.minZ - env.maxZ : env.minZ - o.maxZ;
       if (dist < best) best = dist;
     }
@@ -201,6 +210,30 @@ function aisleClearance(s: AnySlot, placed: readonly AnySlot[]): number {
   for (const o of AISLE_OBSTACLES) consider(o);
   for (const p of placed) consider(envelope(p));
   return best;
+}
+
+/** The symmetric half of the aisle law: an arriving footprint must not land
+ * inside a STANDING cabinet's front corridor. Standing machines never move
+ * (FR-16), so an arrival that would clip an earlier plane is what refuses —
+ * this is what keeps "the room never enters lint-red" true over the FINAL
+ * placement set, every front plane, not only each plane at its own claim
+ * moment. A standing set that already satisfies the law only ever shrinks
+ * under a new arrival, so checking each arrival once is inductive. */
+function arrivalBlocksStanding(s: AnySlot, standing: readonly AnySlot[]): boolean {
+  const se = envelope(s);
+  for (const t of standing) {
+    const te = envelope(t);
+    if (Math.abs(t.facing.x) === 1) {
+      if (!(se.minZ < te.maxZ && te.minZ < se.maxZ)) continue;
+      const dist = t.facing.x > 0 ? se.minX - te.maxX : te.minX - se.maxX;
+      if (dist >= 0 && dist < AISLE_MIN_CLEARANCE) return true;
+    } else {
+      if (!(se.minX < te.maxX && te.minX < se.maxX)) continue;
+      const dist = t.facing.z > 0 ? se.minZ - te.maxZ : te.minZ - se.maxZ;
+      if (dist >= 0 && dist < AISLE_MIN_CLEARANCE) return true;
+    }
+  }
+  return false;
 }
 
 // --- The law ---------------------------------------------------------------
@@ -319,7 +352,7 @@ export function layoutRoom(
     for (const s of pool) {
       if (ownerBySlot.has(s.id)) continue;
       if (firstFree === undefined) firstFree = s;
-      if (aisleClearance(s, standing) >= AISLE_MIN_CLEARANCE) {
+      if (aisleClearance(s, standing) >= AISLE_MIN_CLEARANCE && !arrivalBlocksStanding(s, standing)) {
         chosen = s;
         break;
       }
