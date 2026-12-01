@@ -1,0 +1,11 @@
+{
+  "_law": "Measured per-game L1 tick budgets (DW-80): the end-state law and the cost law are one leg — an autoplay run that reaches no canonical gameEnded/roundBreak within autoplayCap is red, and the cap keeps each game's L1 seconds-cheap as the arcade grows. Every number names the interpreter it was measured on (measurements here: Node v24.16.0; the existing endTick*2 <= 30000 discipline from conformance.test.ts carries to each cap).",
+  "defaultAutoplayCap": 40000,
+  "games": {
+    "moon-patrol": {
+      "autoplayCap": 11686,
+      "measuredEndTick": 5843,
+      "measuredOn": "node v24.16.0"
+    }
+  }
+}

@@ -166,8 +166,8 @@ Run before asking for review — every line is a lint rule:
 
 - [ ] sim half imports nothing from `three`, WebAudio, DOM/window, or other games
 - [ ] neither half names `AudioContext`/`webkitAudioContext`/`OfflineAudioContext` (bare, `new`, on any global receiver — `globalThis`/`window`/`self`/`top`/`parent`/`global` — or destructured) — the Core Audio Manager owns the one graph; your attract sound is an `assets/attract-sound.json` recipe, never a node (Story 2.1, AD-7; `node ci/lint-bans.mjs` checks both halves)
-- [ ] no `Math.random`, `Date.now`, `performance.now` anywhere in the sim
-- [ ] no `Math.sin/cos/tan/asin/acos/atan2/pow/exp/log` in the sim — Core math module only
+- [ ] no wall-clock in EITHER half (AD-3 both-halves law, Story 3.2): every member of a `Date`/`performance` receiver is red — `Date.now`, `Date.parse`, `Date.UTC`, `performance.now`, `performance.timeOrigin`, bare `Date`/`performance`, `globalThis`/`window` spellings, bracket and optional-chain forms, destructures
+- [ ] no engine-variable math in the sim — the Core math module only (AD-4, DW-8 widened): `Math.random` plus the 22 transcendentals `sin/cos/tan/asin/acos/atan2/atan/pow/exp/log/log2/log10/hypot/cbrt/expm1/log1p/sinh/cosh/tanh/asinh/acosh/atanh`, and the exponent operator `**`/`**=` (the `Math.pow` equivalent — spell squares as plain products). The ban binds the sim half only: the presentation adapter legitimately uses engine Math
 - [ ] no timers/rAF/promises mutating state; all mutation inside `tick()`
 - [ ] rng calls only inside `tick()`; `rng.getState()` inside `snapshot()`
 - [ ] input read only via declared `controls` slots inside `tick()`; no listeners; no device knowledge
@@ -176,5 +176,8 @@ Run before asking for review — every line is a lint rule:
 - [ ] `snapshot()` is plain-serializable, no Map/Set/class/Date
 - [ ] no `fetch`, no `localStorage`, no self-logging, no custom `stateHash`
 - [ ] manifest: schema-valid, `controls` declared, attribution intact
+- [ ] `ci/l1-budgets.json`: record your game's measured L1 budget (DW-80) — run `node ci/l1-gate.mjs --game <id>`, read the citation's endTick, and add `"<id>": { "autoplayCap": <2x endTick>, "measuredEndTick": <endTick>, "measuredOn": "<node version>" }`; an unrecorded game falls back to the 40000 default cap
+
+The gate ladder (Story 3.2, the same one CI runs per push): `node ci/manifest-lint.mjs --game <id>`, `node ci/lint-bans.mjs --game <id>`, `node ci/depcheck.mjs` (repo-wide — the direction law has no per-game scope), then headless L1: `node ci/l1-gate.mjs --game <id>` runs the sim through the contract at dt 1/60 inside the recorded tick budget in `ci/l1-budgets.json` — cap overrun with no `gameEnded`/`roundBreak` is red, and every number there names the interpreter it was measured on. For a built bundle, `node ci/sealed-check.mjs` rides `npm run build`. The `contract-test` skill orchestrates the whole ladder and relays exit codes verbatim.
 
 When gates are green, the Registration skill appends the ledger line and the room places your cabinet. That's the install.

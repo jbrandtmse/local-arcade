@@ -44,7 +44,10 @@ test('max-size craters across the course are jumpable (generated)', () => {
 });
 
 test('jump physics: apex is under the UFO flight ceiling', () => {
-  const apex = (CFG.buggy.jumpV ** 2) / (2 * CFG.buggy.grav);
+  // Story 3.2 widened the sim-half ban to the `**` exponent operator (the
+  // Math.pow equivalent); sim-path TEST files ride the same walk, so the
+  // apex math spells the square as a plain product (identical arithmetic).
+  const apex = (CFG.buggy.jumpV * CFG.buggy.jumpV) / (2 * CFG.buggy.grav);
   assert.ok(CFG.view.GROUND_Y - apex > CFG.ufo.hoverYMax, 'buggy can never touch a UFO by jumping');
 });
 

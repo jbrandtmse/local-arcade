@@ -2,9 +2,10 @@
 title: 'The gate goes deterministic — L0/L1 scripts, contract-test skill, CI cadence'
 type: 'feature'
 created: '2026-11-30'
-status: 'ready-for-dev'
+status: 'done'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
+baseline_revision: 'b6da58d7c65ef53493b9eb4e85549a133b6b0166'
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
@@ -138,13 +139,100 @@ Decided in-stage:
 
 Shared surfaces: `ci/lint-bans.mjs` rule set (its real-repo-green leg + `ci/l0-gates-qa.test.ts` pair legs + the manifest parity leg all read it); `ci/scan-support.mjs` walk contract (consumers: `ci/depcheck.mjs`, `core/no-ui-dom.test.ts`, `core/site-page.test.ts`); `ci/depcheck.mjs` exit-code posture (`ci/depcheck.test.ts` byte-stability leg); `package.json` script list (`ci/ci-config.test.ts` reads it); `core/player.ts` teleport contract. Every test added or changed passes on a fresh environment, in either order.
 
+## Review Triage Log
+
+### 2026-11-30 — Review pass
+
+- verdicts: 33 findings — high 0, medium 11, low 14, false 8, maybe-false 0 (20 patched in-pass, 5 rejected, no deferrals)
+- layers: blind-hunter (8), edge-case-hunter (9), verification-gap (2 main + 5 others), intent-alignment (9 divergences)
+
+**blind-hunter:**
+- [patch] BH-1 (medium) DIVISION_PRECEDING omitted value-ending keywords — `return this / 2; import … from "../games/…"` mis-lexed the slash as a regex start and swallowed the `from`, so an AD-1 violation walked green. Fix: the five SyntaxKinds (This/Super/True/False/Null) added to both scanner copies (scan-support.mjs, lint-bans.mjs); legs in depcheck.test.ts + lint-bans.test.ts; mutation: keyword removal → only the kw legs red (26/1 and 29/1).
+- [patch] BH-2 (medium) ci.yml header claimed the "full local gate suite" but the registry-drift leg was missing. Fix: "Registry drift" step (gen-registry + `git diff --exit-code -- generated/`) added before the sealed build; pinned in ci-config.test.ts; mutation: step removal → pin leg red.
+- [reject] BH-3 (low) the DW-80 default cap 40000 is unmeasured. Reason: the spec's "Decided in-stage" sanctions the default as the labeled fallback tier — budgets make recorded games bounded, and only one game exists to measure. Reopen when game 2 lands (3.9/3.10).
+- [patch] BH-4 (low) builder-facing docs never told authors to record the L1 budget. Fix: docs/game-authoring.md §8 checklist line (run l1-gate, read the citation's endTick, record 2× cap + measuredOn).
+- [patch] BH-5 (medium) the `.ep` substring test was weaker than the "structural" claim — `e.epic` beside a planted fetch bought the pass. Fix: complete-token boundary `/\.ep(?![\w$])/` + epicSpoof sub-fixture (`if(e.epic)return;e.epic=!0;…fetch(e.href,n)`) red; mutation: substring revert → shim + epicSpoof legs red.
+- [reject] BH-6 (low) the regex-lex law is duplicated in scan-support.mjs and lint-bans.mjs. Reason: spec-mandated deliberate COPY ("Deliberate COPY with reason" — the 2.8 review refuted one-scanner-repo-wide; unifying mid-gate re-opens lint-bans' setText-re-anchored template posture).
+- [patch] BH-7 (medium) the BASE diff fallback under-selected on force-push/first-push (a parent-commit guess can resolve to the wrong or a missing base). Fix: fetch-depth 0 + `git cat-file -e` resolution; unresolvable → run L1 for every game (safe side); no parent guess. Skeleton pinned in ci-config.test.ts; mutation: parent-guess restore → skeleton legs red.
+- [patch] BH-8 (low) `--game` over an existing-but-sourceless game dir exited 0 — lint-bans was the quiet asymmetry (manifest-lint and l1-gate red that game via manifest checks). Fix: scoped-walk guard — zero sim+presentation files → exit 1 "the scoped walk validated NOTHING"; new leg; mutation: guard removal → exactly that leg red (30/1), restored byte-identically.
+
+**edge-case-hunter:**
+- [patch] EC-1 (low) a budgets JSON parsing to a non-object silently fell to the default cap. Fix: shape guard (array/scalar → exit 1, DW-80 message) + leg writing `"null"`; mutation: guard removal in the batch-1 run → targeted red.
+- [patch] EC-2 (medium) sealed shim recognition matched `.ep` as a substring in the 300-char window — same hole as BH-5; same fix, one commit.
+- [patch] EC-3 (low) listFiles excluded ANY file named `sealed-report.json`, so a planted `assets/sealed-report.json` was never scanned. Fix: exact-path exclusion `path.join(distDir, REPORT_NAME)`; leg plants the nested decoy with a `fetch(` and expects the red citation; mutation: name-exclusion revert → report + nested legs red.
+- [reject] EC-4 (low) asset-text scanning could false-red prose naming a primitive (a shipped rules.txt mentioning "WebSocket"). Reason: theoretical at this surface — the real dist scan measured 2 files, 0 unexcepted, and the byte-preserving scan is deliberate; reopen if pipeline-authored assets enter dist (3.9/3.10).
+- [reject] EC-5 (low) a file directly under games/ (`games/notes.txt`) maps to a `--game notes.txt` selection. Reason: loud-fail posture — l1-gate reds a game with no manifest dir (NOTHING-walk guard), so the stray file fails loudly, never silently green.
+- [patch] EC-6 (medium) first-push/force-push BASE fallback — same fix and pins as BH-7.
+- [patch] EC-7 (low) a PR deleting a touched game left CI permanently red (`--game <deleted>` reds forever). Fix: `[ -d "games/$g" ]` guard with an echo'd skip; pinned; mutation: guard removal → skeleton leg red.
+- [patch] EC-8 (medium) depcheck greened over a skeleton root (core/ and games/ present, zero source files). Fix: zero-source guard → exit 1; skeleton leg; mutation: guard removal → that leg red (26/1).
+- [patch] EC-9 (low) `teleport(null)`/non-object pose threw the raw "Cannot read properties" TypeError, not the DW-55 seam-named one. Fix: non-object guard in core/player.ts + non-object loop in player.test.ts; mutation: guard removal → DW-55 leg red (16/1).
+
+**verification-gap:**
+- [patch] VG-main1 (medium) the sealed real-dist witness leg was inert on every CI run — an early `return` tallied as a pass and CI has no dist/. Fix: honest `skip:` option (visible in the log) + the witness moved to the build chain (`npm run build` runs sealed-check; GREEN line measured); workflow not reordered (dist-before-suite would invert cadence cost).
+- [patch] VG-main2 (medium) the CI touched-game selection had no pin — an empty selection greened every push. Fix: skeleton pins (fetch-depth 0, cat-file resolution, two bare safe-side l1-gate runs, deleted-game guard, no parent guess) in ci-config.test.ts.
+- [patch] VG-O1 (low) pinning assertions without mutation lines (l1-gate ×4, depcheck import-after, touched-games ×2, ci-config invocation, sealed planted-halves, real-dist). Fix: mutation note on every named line; each demonstrated (ledger in Auto Run Result).
+- [patch] VG-O2 (medium) the contract-test skill's verdict relay has no executed test host this story (3.3's Registration is the first machine consumer of the verdict). Fix: text pins (SKILL.md exists, `name: contract-test`, all five gate-script paths, exit-code + "cannot be placed" relay phrasing); residual risk named in Auto Run Result — relay unexecuted until 3.3.
+- [false] VG-O3 (no defect) audit fact "No unfalsifiable assertions found" — informational, nothing to action.
+- [patch] VG-O4 (low) scan-support.mjs:105-109 garbled DW-73 comment (re-anchor order misstated). Fix: rewritten — the synthetic regex token is reported with the scanner already re-anchored past the literal.
+- [reject] VG-O5 (low) the recorded-budgets leg enforces the discipline for moon-patrol's entry only. Reason: forward-looking — one game exists; the BH-4 checklist line is the builder-facing half; reopen when game 2 lands.
+
+**intent-alignment:**
+- [false] IA-1 the seed-source witness row is satisfied at the gate surface — l1-gate's GREEN citation names the manifest seed and path (measured output); no separate runner is specced.
+- [false] IA-2 the twin-determinism bound is the autoplay budget itself (5844 per-tick hashes, measured); extending past it is a `core/contract` edit the Never-list bars.
+- [false] IA-3 registry-list drift is pinned by 3.1's parity leg exactly as the row says ("drift already reds the 3.1 parity leg"); the pin this story owes is which seed L1 consumed — and the citation names it.
+- [false] IA-4 the never-ending red citation already carries id + tick + budget (asserted in the l1-gate budget-overrun leg).
+- [patch] IA-5 (medium) the sealed exception is a positional adjacency heuristic and the real-bundle witness was conditional. Fix: full-token `.ep` + epicSpoof red + honest skip (BH-5/VG-main1); accepted residual recorded below — a planted fetch within the 300-char window of the real shim still passes adjacency.
+- [false] IA-6 the real-repo legs are explicitly specced (the matrix names them) and bounded (~35 s, the l1 line is documented as its own call).
+- [patch] IA-7 (low) Rule-19/anti-vacuous thinness at the two real-repo witness legs. Fix: mutation note on the real-repo l1 leg + the honest-skip conversion (E12/E13).
+- [false] IA-8 YAML purity held once the invocation + skeleton pins (E8) landed — the workflow still contains zero gate logic; the finding's looseness is closed, not a divergence.
+- [false] IA-9 the teleport render half is unwitnessed by design — the browser tier is excluded by the Never-list (DW-12/15/44 declined to 3.7/3.15); the headless seam law is executed.
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Plan-stage pass (2026-11-30): spec planned on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, halted after planning per the stage directive. Not implemented; spec left uncommitted for the lead's validation gate (no commit/push by this stage).
+Implemented on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, baseline `b6da58d`; all work committed locally on `ARC-1-epic3` in the finalize commit — not pushed (push is lead-owned).
+
+What landed (this story's 23 changed/added files):
+- `ci/scan-support.mjs` — DW-73 loud desync (ScannerDesyncError + desyncPos), regex-literal lexing, value-ending DIVISION_PRECEDING keywords.
+- `ci/lint-bans.mjs` + `.test.ts` (31 legs) — DW-8 widened transcendental + `**` set (sim-half only), DW-39 wall-clock both halves, own regex-lex copy, `--game` scoping + unknown-id + sourceless-scoped guards.
+- `ci/depcheck.mjs` + `.test.ts` (27 legs) — desync → per-file red citation, `--root` usage guard, zero-source skeleton guard.
+- `ci/manifest-lint.mjs` + `.test.ts` — `--game` scoping (3.1 script, conventions kept).
+- `ci/l1-gate.mjs` + `.test.ts` + `ci/l1-budgets.json` — DW-80 L1 runner: manifest seed (AD-9), sim factory via `generated/game-registry.ts`, attract-liveness, end-event inside the measured cap (moon-patrol cap 11686 = 2× endTick 5843), twin determinism, sandbox-clean; budgets non-object shape guard.
+- `ci/sealed-check.mjs` + `.test.ts` (9 legs) — ten-primitive dist scan, structural vite-shim recognition (full-token `.ep` + `fetch(<ident>.href,`), standing `/api/report` slot, machine report beside the bundle, missing/empty dist red.
+- `ci/touched-games.mjs` + `.test.ts` (5 legs) — diff→game selection, back-slash normalization, safe-side ALL.
+- `ci/ci-config.test.ts` — new: workflow invocation, SHA-pin cadence, L1-selection skeleton, skill-thinness pins.
+- `.claude/skills/contract-test/SKILL.md` — thin orchestrator over the five gate scripts, zero gate logic (AC6).
+- `.github/workflows/ci.yml` — AD-20 SHA-pinned per-push: typecheck + full suite + L0 gates, L1 for touched games (safe-side run-all, deleted-game guard), registry-drift leg, build + sealed-check.
+- `core/player.ts` + `core/player.test.ts` — DW-55 teleport seam guards (non-finite members, non-object pose), pose left whole.
+- `docs/game-authoring.md` §8 — per-game L1 budget recording checklist line.
+- `games/moon-patrol/sim/world_physics.test.js` — `**` → plain product (the widened walk covers sim-path tests; identical arithmetic).
+- `package.json` — `build` chains sealed-check after `vite build`.
+- this spec — triage log + this result.
+
+Review breakdown: 4 layers, 33 findings — 20 patched in-pass, 5 rejected (each with reason above), 8 intent-checks false; high 0. `followup_review_recommended: true` (7 medium patches) — named risk: the skill's verdict relay is text-pinned only until 3.3's Registration executes it.
+
+Verification on the final tree (each command once; suites one-per-call): `npm run typecheck` exit 0; `lint-bans`/`depcheck`/`manifest-lint` exit 0; `l1-gate` GREEN (seed 1982, gameEnded at tick 5843, budget 11686); `gen-registry + git diff --exit-code -- generated/` NO-DRIFT; sweep `node --test "ci/**/*.test.ts" "core/contract/**/*.test.ts" "core/player.test.ts"` 180/180 pass, 0 skipped; `npm test` 649/649, 0 skipped; `npm run build` vite clean + "sealed-check: dist GREEN — 2 built file(s) scanned, 0 unexcepted outbound primitives; machine-enumerated exceptions: vite-modulepreload-shim x1"; standalone `node ci/sealed-check.mjs` same.
+
+Rule-19 mutation ledger (each: apply → observe red → revert byte-identically via file copies; no MUTATION-DEMO markers left on disk):
+1. l1-gate: conformance-liveness + autoplay-absent + twin-compare removals, cap 11686→5000, shape-guard removal — exactly the 6 targeted reds.
+2. scan-support: keyword removal → kw leg only (26/1); regex-lex disable → 3 reds (DW-46x73, DW-73-after, real-tree).
+3. lint-bans: keyword removal → kwdiv red (29/1); scoped-sourceless guard removal → new leg red (30/1).
+4. touched-games: back-slash normalization removal + empty→ALL → 2 targeted reds.
+5. ci.yml: parent-guess restore + `[ -d ]` removal + registry-step removal + SKILL step-3 deletion → 3 legs red.
+6. sealed: substring revert + name-exclusion revert + fetch-primitive removal → 4 reds incl. epicSpoof.
+7. depcheck: zero-source guard removal → skeleton leg red (26/1).
+8. player: non-object guard removal → DW-55 leg red (16/1).
+
+Residual risks & forward notes:
+- Budgets measured on Node v24.16.0; CI runs Node 26 — tick counts are seed-deterministic, wall cost may shift; the 2× cap and the `measuredOn` label carry that.
+- When AD-26's kernel report lands, the literal `/api/report` in sealed-check's slot recognizer must survive — the exception is pre-authorized, not earned.
+- Accepted limitation (IA-5): sealed recognition is adjacency-windowed (300 chars, full-token `.ep`); a planted fetch beside the real shim still passes. Revisit at 3.15's final-bundle re-verify.
+- The contract-test skill's relay is unexecuted until 3.3's Registration (the first machine consumer of the gate verdict).
+
+Deferred: none (`deferred: []`).
 
 Ledger inbox (8 entries): addressed DW-8, DW-39 (owner-decided widen at the epic-2 decision sheet — the lead's bookkeeping commit needs the AD-4/AD-3 spine sync per Rule 20, flagged in Design Notes), DW-73, DW-80, DW-55; declined DW-12, DW-15, DW-44 (browser-harness tier belongs to 3.7's L2 audits / 3.15 — a headless-browser runner would be a new third-party CI dependency, an escalation class).
 
-Governing ADs recorded; Consumes/Consumed-by lists present; integration AC: CI consumes the gate scripts' exit codes this story, Registration (3.3) is the first ledger-gate consumer. Key measured numbers (Node v24.16.0): conformance.test.ts 34.4 s isolated / loop combo 37.5 s, moon-patrol endTick 5843, dist = single hashed chunk with exactly one outbound primitive (the vite modulepreload polyfill `fetch`); TS type-stripped imports from plain `.mjs` work out of the box. `oversized` warning set (spec exceeds the 1,600-token template target).
+Plan-stage pass (2026-11-30): spec planned on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, halted after planning per the stage directive; validated at 13565a0. Key measured numbers (Node v24.16.0): conformance.test.ts 34.4 s isolated / loop combo 37.5 s, moon-patrol endTick 5843, dist = single hashed chunk with exactly one outbound primitive (the vite modulepreload polyfill `fetch`); TS type-stripped imports from plain `.mjs` work out of the box. `oversized` warning set (spec exceeds the 1,600-token template target).

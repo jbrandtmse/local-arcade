@@ -59,6 +59,85 @@ test("all nine engine transcendentals are banned", () => {
   }
 });
 
+// DW-8 (Story 3.2): the transcendental ban set widened with the ECMA
+// implementation-approximated Math functions — atan/log2/log10/hypot/cbrt/
+// expm1/log1p/sinh/cosh/tanh/asinh/acosh/atanh join the nine spine-named
+// ones, one citation per use, sim half only (the shipped presentation
+// adapter legitimately uses engine Math — the widened both-halves posture
+// would red it, so the Math surface stays sim-scoped).
+test("DW-8: the 13 ECMA-approximated Math functions go red per use in the sim half; presentation Math stays green", () => {
+  const fns = ["atan", "log2", "log10", "hypot", "cbrt", "expm1", "log1p", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"];
+  const dir = fixtureGames({
+    "games/trig2/sim/all13.js": `const x = [${fns.map((f) => `Math.${f}`).join(", ")}];\nexport default x;\n`,
+    "games/trig2pres/presentation/ok.js": `const x = [${fns.map((f) => `Math.${f}`).join(", ")}];\nexport default x;\n`,
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  for (const fn of fns) {
+    assert.ok(result.stderr.includes(`no-engine-transcendental (Math.${fn}`), `missing ban: ${fn}`);
+  }
+  assert.ok(!result.stderr.includes("trig2pres"), "the widened set stays sim-only — presentation engine Math is legitimate (mutation: bind the Math keys to both halves and the shipped adapter false-reds — red here)");
+  assert.match(result.stderr, /games[/\\]trig2[/\\]sim[/\\]all13\.js:1:/, "location cited");
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(Number(summaries[0]![1]), 13, `thirteen uses, thirteen citations (mutation: drop one fn from TRANSCENDENTALS and its ban walks green — red here):\n${result.stderr}`);
+});
+
+// DW-8: the exponent operator is the Math.pow equivalent, same AD-4 law,
+// caught on the scanner's token walk. The matrix shape (Math.atan +
+// Math.hypot + x ** y in one sim file) is one leg; the presentation half and
+// plain `*`/`*=` arithmetic stay green.
+test("DW-8: x ** y and **= go red per use in the sim half; the presentation half and plain arithmetic stay green", () => {
+  const dir = fixtureGames({
+    "games/matrix8/sim/m.js": "const a = Math.atan(1); const b = Math.hypot(3, 4); const c = 2 ** 8; export { a, b, c };\n",
+    "games/expo/sim/e.js": "let b = 2; b **= 3; export { b };\n",
+    "games/expopres/presentation/p.js": "export const a = 2 ** 8;\n",
+    "games/arith/sim/ok.js": "const a = 2 * 8; let b = 2; b *= 3; const c = (a - b) / 2; const d = -a; const e = a * -b; export { a, b, c, d, e };\n",
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-exponent-operator"), "no-exponent-operator rule");
+  assert.match(result.stderr, /games[/\\]matrix8[/\\]sim[/\\]m\.js:1:\d+: no-engine-transcendental \(Math\.atan/, "matrix row: Math.atan cited at file:line:col");
+  assert.match(result.stderr, /games[/\\]matrix8[/\\]sim[/\\]m\.js:1:\d+: no-engine-transcendental \(Math\.hypot/, "matrix row: Math.hypot cited");
+  assert.match(result.stderr, /games[/\\]matrix8[/\\]sim[/\\]m\.js:1:\d+: no-exponent-operator/, "matrix row: x ** y cited per use on the same line");
+  assert.match(result.stderr, /games[/\\]expo[/\\]sim[/\\]e\.js:1:/, "the **= assignment form is the same law");
+  assert.ok(!result.stderr.includes("expopres"), "the exponent operator binds the sim half only (mutation: run exponentHits over both halves and the shipped-adapter posture false-reds — red here)");
+  assert.ok(!result.stderr.includes("arith"), "plain *, /, *= and unary minus are NOT the exponent operator (mutation: match AsteriskToken/AsteriskEqualsToken kinds too and this fixture reddens — red here)");
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(Number(summaries[0]![1]), 4, "atan + hypot + ** + **= = 4 citations, nothing from the arithmetic or presentation fixtures");
+});
+
+// DW-39 (Story 3.2): the wall-clock family is closed AND widened to both
+// halves (AD-3 both-halves law) — every member of a Date/performance
+// receiver goes red through dot, optional-chain and bracket spellings:
+// Date.parse, Date.UTC and performance.timeOrigin close the family; the two
+// .now members keep their specific rules for citation quality.
+test("DW-39: Date.parse/Date.UTC/performance.timeOrigin (dot, chain, bracket) go red in BOTH halves", () => {
+  const dir = fixtureGames({
+    "games/clocksim/sim/c.js": "const a = Date.parse('x'); const b = Date.UTC(1, 2, 3); const t = performance.timeOrigin; const p = Date['parse']; const q = Date?.UTC; const r = globalThis.Date.parse; export { a, b, t, p, q, r };\n",
+    "games/clockpres/presentation/p.js": "const a = Date.now(); const b = performance.timeOrigin; const d = Date; export { a, b, d };\n",
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false);
+  assert.ok(result.stderr.includes("no-date-use"), "Date.parse / Date.UTC / bracket / chain family rule");
+  assert.ok(result.stderr.includes("no-performance-use"), "performance.timeOrigin family rule");
+  assert.ok(result.stderr.includes("no-date-now"), "Date.now in the PRESENTATION half is red too (AD-3 both-halves law)");
+  assert.match(result.stderr, /games[/\\]clocksim[/\\]sim[/\\]c\.js:1:/);
+  assert.match(result.stderr, /games[/\\]clockpres[/\\]presentation[/\\]p\.js:1:/, "the wall-clock family binds the presentation half (mutation: keep bannedChains sim-gated and the whole presentation fixture walks green — red here)");
+  // sim: parse, UTC, timeOrigin, Date['parse'], Date?.UTC, globalThis.Date.parse = 6
+  // (the last cites the Date chain head under the family rule, sole-owner
+  // posture — the globalThis value-use leg defers to it); pres: now,
+  // timeOrigin, bare Date = 3.
+  const summaries = [...result.stderr.matchAll(/lint-bans: (\d+) banned-API use\(s\)/g)];
+  assert.equal(summaries.length, 1);
+  assert.equal(
+    Number(summaries[0]![1]),
+    9,
+    `six sim uses + three presentation uses, nine single hits (mutation: drop the wallclockFamilyRule fallback from chainRule and parse/UTC/timeOrigin/bracket/chain all walk green — red here; drop the family fallback from headsBannedAccess and globalThis.Date.parse double-reports — red here):\n${result.stderr}`,
+  );
+});
+
 test("clean sim sources pass, and the ban scope is sim-only", () => {
   const dir = fixtureGames({
     "games/clean/sim/ok.js":
@@ -168,6 +247,22 @@ test("compound one-liner: regex masking, the composed ?.['prop'] evasion, and di
     3,
     'exactly the three real references hit — Math?.["random"], Date?.["now"], and (single, not bare+bracket double) Date["now"]; the /Date.now/ body and the division slashes contribute nothing',
   );
+});
+
+// Story 3.2 review (E1): DIVISION_PRECEDING must include the value-ending
+// KEYWORDS, not just identifiers/literals/closers. Without ThisKeyword the
+// walk reads `this / 2` as a REGEX OPENER, swallows the span through the
+// next slash on the line (here: the `//` comment opener), and the planted
+// Math.random inside that span walks the ban GREEN — the silent-miss class,
+// restated at the keyword door. Same law twin in ci/depcheck.test.ts.
+test("the value-ending keywords keep division division: a slash after this/true/null never opens a span-eating regex", () => {
+  const dir = fixtureGames({
+    "games/kwdiv/sim/k.js": "const scale = this / 2; const r = Math.random; // done / ok\nexport { scale, r };\n",
+  });
+  const result = run(dir);
+  assert.equal(result.ok, false, "the slash after a value-ending keyword reads as DIVISION (mutation: drop ThisKeyword from DIVISION_PRECEDING in ci/lint-bans.mjs and the walk lexes `/ 2; const r = Math.random; //` as one regex literal — the planted Math.random is never seen and this fixture greens, red here)");
+  assert.ok(result.stderr.includes("no-math-random"), `Math.random after the division stays visible:\n${result.stderr}`);
+  assert.match(result.stderr, /games[/\\]kwdiv[/\\]sim[/\\]k\.js:1:/);
 });
 
 // QA (Story 1.10, DW-1 gap): the destructure leg's receiver spellings
@@ -648,6 +743,62 @@ test("a root whose games/ holds no game directories is red — the empty case of
   const result = run(root);
   assert.equal(result.ok, false, "an existing-but-empty games/ validated NOTHING either (mutation: delete the empty-games guard from lint-bans.mjs and this run exits 0)");
   assert.match(result.stderr, /games\/ under .+ holds no game directories/, `the empty walk root is cited:\n${result.stderr}`);
+});
+
+// Story 3.2 L0 scoping: CI runs this gate over just the games a commit
+// touched (--game <id>). The scope must actually narrow (a clean game green
+// even while its sibling is red), a --game naming no game is a red NOTHING
+// walk (exit 1, same anti-vacuous law), and --game without a value is a
+// usage error (exit 2).
+function runArgs(rootDir: string, extraArgs: string[]): { ok: boolean; status: number; stderr: string } {
+  try {
+    execFileSync(process.execPath, [SCRIPT, "--root", rootDir, ...extraArgs], { encoding: "utf8" });
+    return { ok: true, status: 0, stderr: "" };
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    return { ok: false, status: e.status ?? 1, stderr: e.stderr ?? "" };
+  }
+}
+
+test("--game <id> narrows the walk to one game: clean game green while its sibling is red; unknown id and missing value are their own exits", () => {
+  const dir = fixtureGames({
+    "games/dirty/sim/r.js": "export function createSim() { return Math.random(); }\n",
+    "games/clean/sim/c.js": "export function createSim() { return 0; }\n",
+    "games/clean/presentation/p.js": "export const x = Math.random();\n",
+  });
+  const unscoped = runArgs(dir, []);
+  assert.equal(unscoped.status, 1, "the unscoped walk sees the dirty game");
+  const scopedClean = runArgs(dir, ["--game", "clean"]);
+  assert.equal(scopedClean.ok, true, `--game clean must NOT scan games/dirty (mutation: ignore onlyGame in halfFiles and the dirty Math.random reddens this run — red here):\n${scopedClean.stderr}`);
+  assert.equal(scopedClean.stderr, "");
+  const scopedDirty = runArgs(dir, ["--game", "dirty"]);
+  assert.equal(scopedDirty.status, 1);
+  assert.ok(scopedDirty.stderr.includes("no-math-random"), "--game dirty still finds its own violation");
+  assert.ok(!scopedDirty.stderr.includes("clean"), "--game dirty must NOT scan the sibling (mutation: drop the --game continue in halfFiles — red here)");
+  const unknown = runArgs(dir, ["--game", "nosuch"]);
+  assert.equal(unknown.status, 1, `a --game naming no game validated NOTHING — red, not green (mutation: treat a missing game dir as an empty scope and this exits 0):\n${unknown.stderr}`);
+  assert.match(unknown.stderr, /no games\/nosuch\//, "the unknown game id is cited");
+  let missingValueStatus = 0;
+  let missingValueStderr = "";
+  try {
+    execFileSync(process.execPath, [SCRIPT, "--root", dir, "--game"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    missingValueStatus = e.status ?? 1;
+    missingValueStderr = e.stderr ?? "";
+  }
+  assert.equal(missingValueStatus, 2, `--game without a value is a usage error, distinct from a rules red (mutation: default onlyGame to undefined past the missing value and the whole tree is scanned unscoped, exit 1):\n${missingValueStderr}`);
+  assert.match(missingValueStderr, /--game requires a value/, "the usage line is cited");
+});
+
+test("a --game whose directory exists but holds no sim/presentation half is red — the scoped empty walk (Story 3.2 review)", () => {
+  const dir = fixtureGames({
+    "games/scaffold/manifest.json": JSON.stringify({ id: "scaffold" }),
+    "games/real/sim/r.js": "export function createSim() { return 0; }\n",
+  });
+  const scoped = runArgs(dir, ["--game", "scaffold"]);
+  assert.equal(scoped.status, 1, `games/scaffold/ exists but the scoped walk collected no file: a green here passes while every sibling goes unscanned (mutation: delete the scoped-halfFiles guard above the walk and this run exits 0):\n${scoped.stderr}`);
+  assert.match(scoped.stderr, /games\/scaffold\/ holds no sim or presentation source file/, `the source-less game is cited by name:\n${scoped.stderr}`);
 });
 
 // Real-repo witness (matrix row 4, the vendored-sim false-red guard): the

@@ -10,17 +10,26 @@
 // manifest.json slot lists (no-undeclared-controls-read, AD-7). All new
 // rules bind both halves except controls-declared (sim-only — the declared
 // scheme is the sim's contract surface).
-// games/<game-id>/sim/** gets the nondeterminism bans: Math.random,
-// Date.now, performance.now, and engine-variable Math transcendentals
-// (sin/cos/tan/asin/acos/atan2/pow/exp/log — replace with the core/contract
-// math module).
+// games/<game-id>/sim/** gets the nondeterminism bans: Math.random, the
+// engine-variable Math transcendentals (DW-8 widened the set to 22:
+// sin/cos/tan/asin/acos/atan2/pow/exp/log plus the ECMA implementation-
+// approximated atan/log2/log10/hypot/cbrt/expm1/log1p/sinh/cosh/tanh/
+// asinh/acosh/atanh — replace with the core/contract math module), and the
+// `**`/`**=` exponent operator (the Math.pow equivalent, DW-8). The
+// wall-clock family (DW-39) binds BOTH halves: every member of a Date or
+// performance receiver — Date.now/parse/UTC, performance.now/timeOrigin,
+// any other member — plus bare identifiers, globalThis./window. spellings,
+// bracket access, and destructure sources; only the Math-family rules stay
+// sim-only (the render half is outside the replay law).
 // The WebAudio graph family (Story 2.1, AD-7): any AudioContext/
 // webkitAudioContext/OfflineAudioContext reference (bare, new, dotted or
 // bracket on a global receiver (globalThis/window/self/top/parent/global),
 // or destructured out of one) is red in BOTH halves: the Core Audio Manager
 // owns the one graph; games supply assets and requests, never nodes. The
-// wall-clock rules stay sim-only (presentation halves may use Math.random —
-// the render half is outside the replay law).
+// wall-clock family binds BOTH halves (DW-39, AD-3 both-halves law); the
+// Math-family rules stay sim-only (presentation halves may use Math.random —
+// the render half is outside the replay law; the shipped adapter's engine
+// Math is legitimate).
 // The rules bind FORMS, not spellings: member chains (dot and
 // optional-chain), bracket-string access, destructured-global binding sources
 // (renaming the binding does not launder the source name), and bare
@@ -50,6 +59,16 @@ if (rootIdx >= 0 && args[rootIdx + 1] === undefined) {
 }
 const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
 const gamesDir = path.join(root, "games");
+// Story 3.2 L0 scoping: `--game <id>` narrows the walk to one game directory
+// (the touched-game CI runs); everything else is unchanged. A --game naming
+// no game directory is the anti-vacuous-green case: a walk that validates
+// NOTHING must not exit 0 (guard after the games/ walk guard below).
+const gameIdx = args.indexOf("--game");
+if (gameIdx >= 0 && args[gameIdx + 1] === undefined) {
+  console.error("lint-bans: --game requires a value (the game id to scope the walk to)");
+  process.exit(2);
+}
+const onlyGame = gameIdx >= 0 ? args[gameIdx + 1] : undefined;
 
 // Anti-vacuous-green law (shared with ci/manifest-lint.mjs): a --root whose
 // walk reaches no game directories must not exit 0 — an exit-0 here would
@@ -63,9 +82,30 @@ if (readdirSync(gamesDir).length === 0) {
   console.error(`lint-bans: games/ under ${root} holds no game directories — the walk validated NOTHING`);
   process.exit(1);
 }
+if (onlyGame !== undefined && !statSyncSafe(path.join(gamesDir, onlyGame)).isDirectory()) {
+  console.error(`lint-bans: no games/${onlyGame}/ under ${root} (--game named no game — the walk validated NOTHING)`);
+  process.exit(1);
+}
+// The same law one level in: `games/<id>/` may EXIST as a scaffold (manifest
+// only, no sim or presentation half). The scoped walk over it collects no
+// file and green-passes while every sibling stays unscanned — manifest-lint
+// and l1-gate both red such a game through their manifest checks, so
+// lint-bans must not be the quiet asymmetry.
+if (onlyGame !== undefined && halfFiles("sim").length + halfFiles("presentation").length === 0) {
+  console.error(`lint-bans: games/${onlyGame}/ holds no sim or presentation source file — the scoped walk validated NOTHING`);
+  process.exit(1);
+}
 
-// Banned-API config: receiver object + property name.
-const TRANSCENDENTALS = ["sin", "cos", "tan", "asin", "acos", "atan2", "pow", "exp", "log"];
+// Banned-API config: receiver object + property name. DW-8 (Story 3.2)
+// widened the transcendental set to the ECMA implementation-approximated
+// Math functions on top of the nine spine-named ones — all engine-variable
+// across browsers/Node, so a sim that replays bit-identically in CI must not
+// touch any of them (core/contract math module only).
+const TRANSCENDENTALS = [
+  "sin", "cos", "tan", "asin", "acos", "atan2", "pow", "exp", "log",
+  "atan", "log2", "log10", "hypot", "cbrt", "expm1", "log1p",
+  "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+];
 const BANS = [
   { receiver: "Math", prop: "random", rule: "no-math-random (rng is injected by the kernel; AD-4)" },
   { receiver: "Date", prop: "now", rule: "no-date-now (sim time = tick count; AD-3)" },
@@ -99,6 +139,7 @@ function listSourceFiles(dir) {
 function halfFiles(half) {
   const files = [];
   for (const gameId of readdirSync(gamesDir)) {
+    if (onlyGame !== undefined && gameId !== onlyGame) continue; // --game scoping
     const dir = path.join(gamesDir, gameId, half);
     if (statSyncSafe(dir).isDirectory()) files.push(...listSourceFiles(dir));
   }
@@ -131,6 +172,19 @@ const GLOBAL_CLOCK = new Map([
   ["globalThis.performance", NO_PERFORMANCE_USE],
   ["window.performance", NO_PERFORMANCE_USE],
 ]);
+// DW-39 (Story 3.2): the wall-clock FAMILY is closed — every member of a
+// Date/performance receiver is a wall-clock value (Date.parse/Date.UTC and
+// performance.timeOrigin join the .now members; an invented member would
+// hit the same rule). The two .now spellings keep their specific rules
+// (citation quality); everything else on those receivers cites the family
+// rule. DW-39 widens the whole family to BOTH halves per AD-3's both-halves
+// law — the render half may not read wall-clock either (games/*/presentation
+// measured zero hits; the shipped adapter proves it).
+const wallclockFamilyRule = (receiver) =>
+  receiver === "Date" ? NO_DATE_USE : receiver === "performance" ? NO_PERFORMANCE_USE : undefined;
+// Is `${receiver}.${name}` an owned wall-clock/banned member access?
+const bannedAccessKey = (receiver, name) =>
+  BAN_LOOKUP.has(`${receiver}.${name}`) || wallclockFamilyRule(receiver) !== undefined;
 
 // Materialize the non-trivia token stream once: comment text never
 // tokenizes, so prose or strings mentioning Math.random or "new Date"
@@ -140,12 +194,18 @@ const GLOBAL_CLOCK = new Map([
 // wise and the scanner re-anchors after it — the body becomes one opaque
 // token. A slash after a value-ish token is division: it stays in the
 // stream, and division operands of banned globals stay banned uses.
+// Value-ending KEYWORDS ride too (`return this / 2`, `return null / x`):
+// without them the slash reads as a regex opener, the regex lexer swallows
+// code to the next slash on the line, and a banned member chain in that
+// span is never seen — silent-miss, the one shape a ban gate cannot have.
 const DIVISION_PRECEDING = new Set([
   SyntaxKind.Identifier, SyntaxKind.NumericLiteral, SyntaxKind.BigIntLiteral,
   SyntaxKind.StringLiteral, SyntaxKind.NoSubstitutionTemplateLiteral,
   SyntaxKind.RegularExpressionLiteral, SyntaxKind.CloseParenToken,
   SyntaxKind.CloseBracketToken, SyntaxKind.CloseBraceToken,
   SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken,
+  SyntaxKind.ThisKeyword, SyntaxKind.SuperKeyword, SyntaxKind.TrueKeyword,
+  SyntaxKind.FalseKeyword, SyntaxKind.NullKeyword,
 ]);
 
 // Exclusive end (past trailing flags) of the regex literal opening at
@@ -264,17 +324,28 @@ function headsBannedAccess(toks, i) {
     (str?.kind === SyntaxKind.StringLiteral || str?.kind === SyntaxKind.NoSubstitutionTemplateLiteral) &&
     close?.kind === SyntaxKind.CloseBracketToken
   ) {
-    return BAN_LOOKUP.has(`${t.value}.${str.value}`);
+    return bannedAccessKey(t.value, str.value);
   }
   const nx = toks[i + 1];
   const prop = toks[i + 2];
   if (isMemberLink(nx) && prop?.kind === SyntaxKind.Identifier) {
-    return BAN_LOOKUP.has(`${t.value}.${prop.value}`);
+    return bannedAccessKey(t.value, prop.value);
   }
   return false;
 }
 
-function accessHits(toks) {
+// Chain/bracket rule lookup (DW-39 widened): specific BAN_LOOKUP rules, then
+// the value-receiver spellings, then the wall-clock family. Math-receiver
+// keys bind the sim half only (presentation halves may use engine Math —
+// Math-as-value is sanctioned and the render half is outside the replay
+// law); the Date/performance family binds both halves.
+function chainRule(key, receiver, sim) {
+  const rule = BAN_LOOKUP.get(key) ?? GLOBAL_CLOCK.get(key) ?? wallclockFamilyRule(receiver);
+  if (rule !== undefined && receiver === "Math" && !sim) return undefined;
+  return rule;
+}
+
+function accessHits(toks, sim) {
   const hits = [];
   let receiver = "";
   let receiverPos = -1;
@@ -288,7 +359,7 @@ function accessHits(toks) {
     if (t.kind === SyntaxKind.Identifier) {
       if (sawMemberLink && receiver) {
         const key = `${receiver}.${t.value}`;
-        const rule = BAN_LOOKUP.get(key) ?? GLOBAL_CLOCK.get(key);
+        const rule = chainRule(key, receiver, sim);
         // L4 sole-owner posture, mirrored on the value receivers:
         // `globalThis.Date.now()` is ONE no-date-now hit (the chain leg);
         // `globalThis.Date` on its own is the wall-clock-use hit.
@@ -306,7 +377,7 @@ function accessHits(toks) {
         // getTokenValue() on a string/plain-template token is the string
         // CONTENT (delimiters already stripped), so it concatenates directly.
         const key = `${t.value}.${str.value}`;
-        const rule = BAN_LOOKUP.get(key) ?? GLOBAL_CLOCK.get(key);
+        const rule = chainRule(key, t.value, sim);
         if (rule) hits.push({ rule, pos: t.pos });
       }
       receiver = t.value;
@@ -325,12 +396,16 @@ function accessHits(toks) {
 // (the SOURCE-side key/shorthand names are checked, so renaming the binding
 // to `r` or `t` does not launder it). The walk-back is deliberately coarse
 // at direct-member level; deeper laundering is the Epic 3 data-flow pass.
-function destructureHits(toks) {
+function destructureHits(toks, sim) {
   const hits = [];
   const sourceRule = (source, name) => {
-    if (source === "Math" || source === "Date" || source === "performance") {
-      return BAN_LOOKUP.get(`${source}.${name}`) ?? null;
+    if (source === "Date" || source === "performance") {
+      // DW-39 family: pulling ANY member out of a wall-clock constructor is
+      // aliasing the wall-clock substance itself; .now keeps its specific
+      // rule for citation quality.
+      return BAN_LOOKUP.get(`${source}.${name}`) ?? wallclockFamilyRule(source) ?? null;
     }
+    if (source === "Math") return sim ? BAN_LOOKUP.get(`${source}.${name}`) ?? null : null;
     if (WALLCLOCK_SOURCES.has(source)) {
       // Math-as-value stays sanctioned even through globalThis/window;
       // pulling the wall-clock globals out is aliasing itself.
@@ -398,6 +473,22 @@ function bareWallclockHits(toks) {
     if (nx?.kind === SyntaxKind.ColonToken) continue; // property key or label, not a value reference
     if (nx?.kind === SyntaxKind.OpenBracketToken) continue; // subscript access: chain/bracket rules own it
     hits.push({ rule: t.value === "Date" ? NO_DATE_USE : NO_PERFORMANCE_USE, pos: t.pos });
+  }
+  return hits;
+}
+
+// DW-8 (Story 3.2): the exponent operator `**` (and `**=`) is the Math.pow
+// equivalent — the same engine-variability law as the transcendental set,
+// caught on the scanner's token walk (`**`/`**=` are single tokens, so this
+// leg is a straight kind scan; a `*` multiplication or `*=` never matches).
+// Sim-only like the rest of the AD-4 determinism surface.
+const NO_EXPONENT = "no-exponent-operator (x ** y is Math.pow-equivalent — engine-variable; use the core/contract math module; AD-4)";
+function exponentHits(toks) {
+  const hits = [];
+  for (const t of toks) {
+    if (t.kind === SyntaxKind.AsteriskAsteriskToken || t.kind === SyntaxKind.AsteriskAsteriskEqualsToken) {
+      hits.push({ rule: NO_EXPONENT, pos: t.pos });
+    }
   }
   return hits;
 }
@@ -758,8 +849,8 @@ function controlsDeclaredHits(toks, gameId) {
 // shorthand re-export adds a third) — the per-file report dedupes an
 // identical file:line:col:rule to a single violation, so counts stay
 // honest while the position sort still owns the order.
-function bannedChains(toks) {
-  return [...accessHits(toks), ...destructureHits(toks), ...bareWallclockHits(toks)];
+function bannedChains(toks, sim) {
+  return [...accessHits(toks, sim), ...destructureHits(toks, sim), ...bareWallclockHits(toks)];
 }
 
 const violations = [];
@@ -772,9 +863,10 @@ for (const { file, sim, gameId } of halves) {
   const text = readFileSync(file, "utf8");
   const lineStarts = computeLineStarts(text);
   const toks = scanTokens(text);
-  // The wall-clock/transcendental rules bind the sim half only, as does
-  // controls-declared; the graph/storage/fetch/listener/stateHash-family
-  // rules bind BOTH halves (Story 3.1 completed set).
+  // The Math/transcendental/exponent rules bind the sim half only, as does
+  // controls-declared; the wall-clock family (DW-39) and the
+  // graph/storage/fetch/listener/stateHash-family rules bind BOTH halves
+  // (Story 3.1 completed set + Story 3.2 widening).
   const familyLegs = [
     ...webaudioHits(toks),
     ...webaudioDestructureHits(toks),
@@ -785,7 +877,12 @@ for (const { file, sim, gameId } of halves) {
     ...listenerHits(toks),
     ...statehashDeclarationHits(toks),
   ];
-  const legs = sim ? [...bannedChains(toks), ...familyLegs, ...controlsDeclaredHits(toks, gameId)] : familyLegs;
+  // bannedChains runs over BOTH halves (chainRule reddens the
+  // Date/performance family everywhere and stays Math-silent in
+  // presentation); the exponent operator and the controls-declared anchor
+  // stay sim-only.
+  const simLegs = sim ? [...exponentHits(toks), ...controlsDeclaredHits(toks, gameId)] : [];
+  const legs = [...bannedChains(toks, sim), ...familyLegs, ...simLegs];
   for (const { rule, pos } of legs.sort((a, b) => a.pos - b.pos)) {
     const { line, col } = lineAndCol(lineStarts, pos);
     const message = `${path.relative(root, file)}:${line}:${col}: ${rule}`;

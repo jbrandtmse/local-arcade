@@ -1,0 +1,71 @@
+# AD-20 cadence (Story 3.2): every push and PR runs the full local gate
+# suite — typecheck, unit tests, the three L0 scripts, registry drift,
+# per-touched-game L1, and the sealed build. Actions are pinned to commit
+# SHAs resolved at
+# authoring (tag-pinning is the mutable-footprint shape AD-20 bans); Node
+# per package.json engines. Zero gate logic lives here: the YAML only
+# invokes ci/ scripts and package.json scripts and relays their exit codes
+# (red game = red push). No publish step — deploy is Story 3.15, and
+# pushing stays lead-owned.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0 # full history so the touched-game diff base always resolves
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: L0 manifest schema (AD-12)
+        run: node ci/manifest-lint.mjs
+      - name: L0 sim-path bans (AD-3/AD-4/AD-7)
+        run: node ci/lint-bans.mjs
+      - name: AD-1/AD-2 dependency direction
+        run: node ci/depcheck.mjs
+      - name: L1 for the touched game(s) (AD-8/DW-80)
+        run: |
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            # First push / force-push past the recorded base: the diff base
+            # is unresolvable and a parent-commit guess UNDER-selects games.
+            # The safe side is every game — minutes of gate time versus a
+            # bad cabinet in the sealed bundle.
+            echo "L1 diff base unresolvable — running L1 for every game (safe side)"
+            node ci/l1-gate.mjs
+          else
+            FILES="$(git diff --name-only "$BASE" HEAD | tr '\n' ',')"
+            TOUCHED="$(node ci/touched-games.mjs --files "$FILES")"
+            if [ -z "$TOUCHED" ]; then
+              echo "no game-affecting paths in this change; L1 selection empty"
+            elif echo "$TOUCHED" | grep -qx ALL; then
+              node ci/l1-gate.mjs
+            else
+              for g in $TOUCHED; do
+                if [ -d "games/$g" ]; then
+                  node ci/l1-gate.mjs --game "$g"
+                else
+                  echo "games/$g no longer exists (the change deleted it) — L1 skipped for it"
+                fi
+              done
+            fi
+          fi
+      - name: Registry drift (generated/ must match its generators)
+        run: |
+          node tools/gen-registry.mjs
+          git diff --exit-code -- generated/
+      - name: Sealed build (AD-18/AD-26)
+        run: npm run build

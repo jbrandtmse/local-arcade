@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { forEachToken } from "./scan-support.mjs";
+import { forEachToken, ScannerDesyncError } from "./scan-support.mjs";
 
 const SCRIPT = path.resolve(import.meta.dirname, "depcheck.mjs");
 const REPO = path.resolve(import.meta.dirname, "..");
@@ -27,6 +27,11 @@ function run(rootDir: string): { ok: boolean; stderr: string } {
 
 function fixtureCore(files: Record<string, string>): string {
   const dir = mkdtempSync(path.join(tmpdir(), "depcheck-"));
+  // Story 3.2's anti-vacuous-green guard demands BOTH walked trees exist at
+  // the root (the legs below plant under core/; games/ stays an empty sibling
+  // the AD-2 legs simply see nothing in).
+  mkdirSync(path.join(dir, "core"), { recursive: true });
+  mkdirSync(path.join(dir, "games"), { recursive: true });
   for (const [rel, text] of Object.entries(files)) {
     const full = path.join(dir, "core", rel);
     mkdirSync(path.dirname(full), { recursive: true });
@@ -79,6 +84,9 @@ test("a clean core fixture passes", () => {
 
 function fixtureTree(files: Record<string, string>): string {
   const dir = mkdtempSync(path.join(tmpdir(), "depcheck-"));
+  // Story 3.2 guard: both walked trees must exist at the root (see fixtureCore).
+  mkdirSync(path.join(dir, "core"), { recursive: true });
+  mkdirSync(path.join(dir, "games"), { recursive: true });
   for (const [rel, text] of Object.entries(files)) {
     const full = path.join(dir, rel);
     mkdirSync(path.dirname(full), { recursive: true });
@@ -182,10 +190,25 @@ test("DW-46: a presentation source with a ${} template then a banned engine impo
   assert.ok(r.stderr.includes('"phaser"'), r.stderr);
 });
 
-test("DW-46: nested substitutions and object literals inside ${} end balanced (frame depth 0) and draw no false citation — only the following import is cited", () => {
+// DW-46's frame-depth law, made load-bearing by DW-73 (Story 3.2): the old
+// walk RETURNED the final frame depth and every consumer discarded it —
+// balanced source returned 0 and desynced source returned 1, green either
+// way. The walk now RETURNS 0 only for balanced source and THROWS
+// ScannerDesyncError otherwise, so this pin is a loud-desync pin: mutating
+// the frame stack (or the regex lexing that keeps the DW-73 witness
+// balanced) either false-throws on a green source or throws-no-more on a
+// desynced one — both reddening here.
+test("DW-46 x DW-73: balanced walks end at depth 0; a desynced walk throws LOUD (never a depth nobody reads) and draws no false citation", () => {
   const nested =
     'const a = `${ {c:1} }`;\nconst b = `${ `${ {d:2} }` }`;\nconst c = `${ f({e: [3, {g: 4}]}) }`;\nimport { anything } from "../games";\nvoid anything;\n';
   assert.equal(forEachToken(nested, () => {}), 0, "the substitution-frame stack ends at depth 0 — no frame is left open");
+  const dw73witness = 'const probe = `${/x{2/.test(s)}`;\nimport { createSim } from "../games/x/sim/index.js";\nvoid createSim;\n';
+  assert.equal(forEachToken(dw73witness, () => {}), 0, "the DW-73 witness (regex literal inside a substitution) no longer desyncs the frame stack — regex bodies lex as one opaque token (mutation: drop the regex-literal lexing from forEachToken and this source desyncs to an unclosed frame — red here)");
+  assert.throws(
+    () => forEachToken('const s = `${ {a:1 `;\nimport { anything } from "../games";\n', () => {}),
+    (err: unknown) => err instanceof ScannerDesyncError && typeof err.desyncPos === "number",
+    "an unclosed substitution frame at EOF throws ScannerDesyncError citing the frame's opening position (mutation: return frames.length instead of throwing and this assert dies — the silent-discarnation DW-73 reds here)",
+  );
   const dir = fixtureCore({ "nested.ts": nested });
   const r = run(dir);
   assert.equal(r.ok, false);
@@ -193,10 +216,100 @@ test("DW-46: nested substitutions and object literals inside ${} end balanced (f
   assert.equal((r.stderr.match(/Core imports/g) ?? []).length, 1, `exactly one citation — no false red on braces or template parts:\n${r.stderr}`);
 });
 
+// DW-73 (Story 3.2): the regex-in-substitution source used to blind the walk
+// — moduleSpecifiers returned [] and the planted AD-1 import passed green.
+// With regex-aware lexing the token after the desync point is SEEN, and the
+// gate reds it at its own position.
+test("DW-73: an import AFTER the regex-in-substitution desync shape is cited, never silently dropped", () => {
+  const dir = fixtureCore({
+    "dw73.ts": 'const probe = `${/x{2/.test(s)}`;\nimport { createSim } from "../games/x/sim/index.js";\nvoid createSim;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false, "the after-desync import must NOT pass green (DW-73) (mutation: disable the regex-literal lexing branch in forEachToken and this witness desyncs — the :2:27 import citation is replaced by a desync citation and the line:col match dies here; the balanced-walk pin above throws with it)");
+  assert.match(r.stderr, /core[/\\]dw73\.ts:2:27:/, r.stderr); // the citation sits at the SPECIFIER string, after the former desync point
+  assert.ok(r.stderr.includes("games/x/sim"), r.stderr);
+});
+
+// Story 3.2 review (E1): DIVISION_PRECEDING's keyword half. `this / 2;
+// import ... from "../games/..."` on ONE line — without ThisKeyword the
+// slash opens a mis-lexed regex that swallows the span through the
+// specifier's first slash, EATING the `from` keyword: the AD-1 violation
+// walks green. Same law twin in ci/lint-bans.test.ts.
+test("a value-ending keyword before a slash keeps the rest of the line's import visible (DIVISION_PRECEDING keywords)", () => {
+  const dir = fixtureCore({
+    "kw.ts": 'export const scale = this / 2; import { createSim } from "../games/x/sim/index.js";\nvoid createSim;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false, "the after-division import must NOT be swallowed by a mis-lexed regex (mutation: drop ThisKeyword from DIVISION_PRECEDING in ci/scan-support.mjs and the span `/ 2; import { createSim } from \"../` lexes as one opaque regex literal — the specifier is never seen, this fixture greens, red here)");
+  assert.ok(r.stderr.includes("games/x/sim"), r.stderr);
+});
+
+// DW-73: when lexing cannot recover (unbalanced substitution generally), the
+// propagated desync becomes a per-file red citation at the frame's opening
+// position — depcheck never scans on past a desync, and never green-passes
+// one.
+test("DW-73: an unrecoverable token-walk desync is red-cited per file at the unclosed frame's position, exit 1", () => {
+  const dir = fixtureCore({
+    "desync.ts": 'const s = `${ {a:1 `;\nimport { createSim } from "../games/x/sim/index.js";\nvoid createSim;\n',
+  });
+  const r = run(dir);
+  assert.equal(r.ok, false, "a desynced walk must go LOUD, never return a partial specifier list (mutation: swallow the desync in depcheck.mjs's specHits and the planted games import walks green — red here)");
+  assert.match(r.stderr, /desync\.ts:1:11: token-walk desync \(DW-73\)/, r.stderr); // cites the TemplateHead position of the unclosed frame
+  assert.ok(r.stderr.includes("scan-support: token walk desynced"), r.stderr);
+  assert.equal((r.stderr.match(/Core imports/g) ?? []).length, 0, "no specifier scan past the desync — the import is NOT cited from a partial walk; the desync citation owns the file");
+});
+
+// Story 3.2 sibling guards (the posture manifest-lint and lint-bans already
+// pinned; depcheck was the outlier with neither).
+test("Story 3.2: --root without a value exits 2 with a usage error", () => {
+  let status = 0;
+  let stderr = "";
+  try {
+    execFileSync(process.execPath, [SCRIPT, "--root"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    status = e.status ?? 1;
+    stderr = e.stderr ?? "";
+  }
+  assert.equal(status, 2, `usage is a distinct exit from a rules red (mutation: delete the --root guard and the script dies on path.resolve(undefined) with a TypeError, exit 1):\n${stderr}`);
+  assert.match(stderr, /--root requires a value/, "the usage line is cited");
+});
+
+test("Story 3.2: a root without a core/ directory is red — this gate never green-passes nothing", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "depcheck-nocore-"));
+  mkdirSync(path.join(root, "games"), { recursive: true });
+  const r = run(root);
+  assert.equal(r.ok, false, "a walk that validated NOTHING must not exit 0 (mutation: delete the anti-vacuous-green guard and this run exits 0 — a vacuous green)");
+  assert.match(r.stderr, /no core\/ directory under/, `the missing tree is cited:\n${r.stderr}`);
+});
+
+test("Story 3.2: a root without a games/ directory is red — the guard's other half (AD-2 legs would scan nothing)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "depcheck-nogames-"));
+  mkdirSync(path.join(root, "core"), { recursive: true });
+  const r = run(root);
+  assert.equal(r.ok, false, "a half-walk is not a pass: the AD-2 purity legs validated NOTHING (mutation: gate the guard on core/ only and this run exits 0 with only the AD-1 leg scanned)");
+  assert.match(r.stderr, /no games\/ directory under/, `the missing tree is cited:\n${r.stderr}`);
+});
+
+// Story 3.2 review (E9): the directory guards' empty-skeleton case — both
+// trees EXIST but hold no source file, and the walk has still validated
+// NOTHING.
+test("Story 3.2: a root whose core/ and games/ hold no source files is red — the empty-skeleton case of the same law", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "depcheck-skeleton-"));
+  mkdirSync(path.join(root, "core"), { recursive: true });
+  mkdirSync(path.join(root, "games"), { recursive: true });
+  const r = run(root);
+  assert.equal(r.ok, false, "both trees existed and the walk still validated NOTHING (mutation: delete the zero-source guard in ci/depcheck.mjs and this run exits 0 — an empty skeleton greens the AD-1/AD-2 gate)");
+  assert.match(r.stderr, /no non-test source file under/, `the empty walk root is cited:\n${r.stderr}`);
+});
+
 test("DW-46: a compliant template-heavy core file stays green (templates before and after imports, nested substitutions, template-form dynamic import)", () => {
   const dir = fixtureCore({
     "heavy.ts":
-      'import { createRng } from "./contract/rng.ts";\nconst a = `${1}`;\nconst b = `x${ {o: {p: 1}} }y${ `${ {q: 2}` }z`;\nexport const r = createRng;\nexport const paint = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;\nconst dyn = await import(`./contract/rng.ts`);\nvoid dyn;\n',
+      // (DW-73 fix: the nested substitution here used to read `${ {q: 2}` —
+      // an UNTERMINATED template the old depth-discarding walk tolerated.
+      // A compliant fixture must be balanced source: `${ {q: 2} }`.)
+      'import { createRng } from "./contract/rng.ts";\nconst a = `${1}`;\nconst b = `x${ {o: {p: 1}} }y${ `${ {q: 2} }` }z`;\nexport const r = createRng;\nexport const paint = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;\nconst dyn = await import(`./contract/rng.ts`);\nvoid dyn;\n',
   });
   const r = run(dir);
   assert.equal(r.ok, true, r.stderr);

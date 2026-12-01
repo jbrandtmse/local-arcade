@@ -10,7 +10,8 @@
 // Citation shape: manifest-lint: <repo-rel path>: <field.path>: <message>
 // (missing-manifest cites the game directory). Exit 0 green / non-zero red;
 // `--root <dir>` points the walk at a fixture tree (the lint-bans/depcheck
-// fixture convention). Deterministic script (AD-18), zero LLM.
+// fixture convention) and `--game <id>` narrows it to one game (Story 3.2
+// touched-game CI). Deterministic script (AD-18), zero LLM.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,17 @@ if (rootIdx >= 0 && args[rootIdx + 1] === undefined) {
 }
 const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
 const gamesDir = path.join(root, "games");
+
+// Story 3.2 L0 scoping: `--game <id>` narrows the walk to one game directory
+// (the touched-game CI runs) — same usage-error and anti-vacuous posture as
+// ci/lint-bans.mjs's --game: a missing value is a usage error (exit 2), a
+// --game naming no game validated NOTHING and is red (exit 1).
+const gameIdx = args.indexOf("--game");
+if (gameIdx >= 0 && args[gameIdx + 1] === undefined) {
+  console.error("manifest-lint: --game requires a value (the game id to scope the walk to)");
+  process.exit(2);
+}
+const onlyGame = gameIdx >= 0 ? args[gameIdx + 1] : undefined;
 
 // The schema ships beside this script (the validator has no other input).
 const schema = JSON.parse(readFileSync(path.join(import.meta.dirname, "manifest-schema.json"), "utf8"));
@@ -183,12 +195,19 @@ function checkFields(obj, node, prefix, errors) {
 const errors = [];
 if (statSyncSafe(gamesDir).isDirectory()) {
   const gameDirs = readdirSync(gamesDir).sort();
+  if (onlyGame !== undefined && !statSyncSafe(path.join(gamesDir, onlyGame)).isDirectory()) {
+    // The --game red-NOTHING sibling of the missing-games law: a scope
+    // naming no game validated nothing, and an exit-0 would be a vacuous
+    // green for the touched-game CI leg.
+    errors.push(`games/${onlyGame}: no games/${onlyGame}/ under ${root} (--game named no game — the walk validated NOTHING; AD-12)`);
+  }
   if (gameDirs.length === 0) {
     // An existing-but-empty games/ validates NOTHING either — same
     // anti-vacuous-green law as the missing-games else-leg below.
     errors.push(`games/: no game directories under ${root} (the walk validated NOTHING; AD-12)`);
   }
   for (const gameId of gameDirs) {
+    if (onlyGame !== undefined && gameId !== onlyGame) continue; // --game scoping
     const gameDir = path.join(gamesDir, gameId);
     if (!statSyncSafe(gameDir).isDirectory()) continue;
     const manifestPath = path.join(gameDir, "manifest.json");

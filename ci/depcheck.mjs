@@ -19,18 +19,48 @@
 // template-substitution-frame tracking, so a `${}`-bearing template can no
 // longer swallow the rest of the file and blind every gate to the specifiers
 // after it.
+// DW-73 (Story 3.2): the shared walk is regex-aware and fails LOUD when it
+// still desyncs (unclosed substitution frame at EOF); this gate turns that
+// propagated desync into a per-file red citation at the desynced frame's
+// opening position and exits 1 — a desynced scan never green-passes. The
+// gate also carries the sibling guards its peers (manifest-lint, lint-bans)
+// already own: `--root` without a value is a usage error (exit 2), and a
+// walk root without BOTH core/ and games/ is red — an exit-0 over a
+// mispointed root would be a vacuous green.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { computeLineStarts } from "typescript/unstable/ast";
-import { moduleSpecifiers } from "./scan-support.mjs";
+import { moduleSpecifiers, ScannerDesyncError } from "./scan-support.mjs";
 
 const args = process.argv.slice(2);
 const rootIdx = args.indexOf("--root");
+if (rootIdx >= 0 && args[rootIdx + 1] === undefined) {
+  console.error("depcheck: --root requires a value (the repo root to walk)");
+  process.exit(2);
+}
 const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
 const coreDir = path.join(root, "core");
 const gamesDir = path.join(root, "games");
+
+// Anti-vacuous-green law (shared with ci/manifest-lint.mjs and
+// ci/lint-bans.mjs): a --root whose walk reaches neither of the two trees it
+// gates must not exit 0 — a mistyped root green-passing NOTHING is the same
+// failure this suite reddens in its siblings.
+function statSyncSafe(p) {
+  try {
+    return statSync(p);
+  } catch {
+    return { isDirectory: () => false };
+  }
+}
+for (const [name, dir] of [["core/", coreDir], ["games/", gamesDir]]) {
+  if (!statSyncSafe(dir).isDirectory()) {
+    console.error(`depcheck: no ${name} directory under ${root} (point --root at a repo root; AD-1/AD-2 gate NOTHING here)`);
+    process.exit(1);
+  }
+}
 
 // A specifier touches the games tree when it has a `games` path segment
 // ("games/x/sim", "../games/x/sim", "./games/...", "...\\games\\...").
@@ -39,6 +69,18 @@ const GAMES_SPEC = /(?:^|[\\/])games(?:[\\/]|$)/;
 // Test files are never shipped in the sealed bundle; the matrix demands sim
 // tests wire the REAL core wrapper, so the AD-2 purity leg skips them.
 const TEST_FILE = /\.test\.(?:ts|mts|cts|js|mjs|cjs)$/;
+
+// The directory guards' other half: both trees may EXIST as empty
+// skeletons, and a walk over empty trees has still validated NOTHING — the
+// same vacuous-green shape one level in. (Placed after TEST_FILE: the list
+// helpers are hoisted but read it; the three legs consume these lists.)
+const coreFiles = listSourceFiles(coreDir);
+const simFiles = simSourceFiles(gamesDir);
+const presFiles = presSourceFiles(gamesDir);
+if (coreFiles.length + simFiles.length + presFiles.length === 0) {
+  console.error(`depcheck: no non-test source file under ${root}'s core/ or games/** sim|presentation trees — the walk validated NOTHING (AD-1/AD-2)`);
+  process.exit(1);
+}
 
 function listSourceFiles(dir) {
   const found = [];
@@ -50,11 +92,25 @@ function listSourceFiles(dir) {
   return found;
 }
 
-// One file's import specifiers + line/col, shared by both gates.
+// One file's import specifiers + line/col, shared by both gates. A DW-73
+// token-walk desync becomes a per-file red citation (at the unclosed
+// substitution frame's opening position) instead of a silent partial scan —
+// the caller treats it as a violation and never scans a desynced file's
+// specifiers.
 function specHits(file) {
   const text = readFileSync(file, "utf8");
   const lineStarts = computeLineStarts(text);
-  return moduleSpecifiers(text).map(({ spec, pos }) => ({ spec, ...lineAndCol(lineStarts, pos) }));
+  let specs;
+  try {
+    specs = moduleSpecifiers(text);
+  } catch (err) {
+    if (err instanceof ScannerDesyncError) {
+      const { line, col } = lineAndCol(lineStarts, err.desyncPos);
+      return { hits: [], desync: `${path.relative(root, file)}:${line}:${col}: token-walk desync (DW-73): ${err.message}` };
+    }
+    throw err;
+  }
+  return { hits: specs.map(({ spec, pos }) => ({ spec, ...lineAndCol(lineStarts, pos) })), desync: null };
 }
 
 function lineAndCol(lineStarts, pos) {
@@ -69,8 +125,13 @@ function lineAndCol(lineStarts, pos) {
 }
 
 const violations = [];
-for (const file of existsSync(coreDir) ? listSourceFiles(coreDir) : []) {
-  for (const { spec, line, col } of specHits(file)) {
+for (const file of coreFiles) {
+  const { hits, desync } = specHits(file);
+  if (desync) {
+    violations.push(desync);
+    continue;
+  }
+  for (const { spec, line, col } of hits) {
     if (GAMES_SPEC.test(spec)) {
       violations.push(`${path.relative(root, file)}:${line}:${col}: Core imports games/**: "${spec}"`);
     }
@@ -92,9 +153,14 @@ function simRootOf(file) {
   return parts.slice(0, parts.indexOf("sim") + 1).join(path.sep);
 }
 
-for (const file of simSourceFiles(gamesDir)) {
+for (const file of simFiles) {
   const simRoot = simRootOf(file);
-  for (const { spec, line, col } of specHits(file)) {
+  const { hits, desync } = specHits(file);
+  if (desync) {
+    violations.push(desync);
+    continue;
+  }
+  for (const { spec, line, col } of hits) {
     const escaped =
       !spec.startsWith(".") ||
       path.isAbsolute(spec) ||
@@ -125,9 +191,14 @@ function gameRootOf(file) {
   return sepIdx < 0 ? gamesDir : path.join(gamesDir, rel.slice(0, sepIdx));
 }
 
-for (const file of presSourceFiles(gamesDir)) {
+for (const file of presFiles) {
   const gameRoot = gameRootOf(file);
-  for (const { spec, line, col } of specHits(file)) {
+  const { hits, desync } = specHits(file);
+  if (desync) {
+    violations.push(desync);
+    continue;
+  }
+  for (const { spec, line, col } of hits) {
     let allowed = spec === "three";
     if (!allowed && spec.startsWith(".") && !path.isAbsolute(spec)) {
       const target = path.resolve(path.dirname(file), spec);

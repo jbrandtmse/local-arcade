@@ -256,6 +256,26 @@ export function createPlayerController(
       interactables.set(volumeId, handler);
     },
     teleport(pose) {
+      // DW-55 (Story 3.2): the console debug seam is JS — the TS interface
+      // cannot see a {x, z, yaw} call, and an undefined/NaN member would
+      // NaN the camera (black render, observed 2026-11-27 smoke). Loud
+      // seam law: the first bad member throws a TypeError naming it, and
+      // the guard runs BEFORE any assignment — the pose is left whole.
+      // A non-object pose (null, undefined, a bare number) is the same
+      // seam fault one level up: it gets the same loud named TypeError
+      // instead of the raw "Cannot read properties" one.
+      if (pose === null || typeof pose !== "object") {
+        throw new TypeError(
+          `player.teleport: pose must be an object with finite x/z/yaw/pitch members, got ${pose === null ? "null" : typeof pose} (DW-55: the pose is left whole)`,
+        );
+      }
+      for (const member of ["x", "z", "yaw", "pitch"] as const) {
+        if (typeof pose[member] !== "number" || !Number.isFinite(pose[member])) {
+          throw new TypeError(
+            `player.teleport: pose.${member} must be a finite number, got ${pose[member] === undefined ? "undefined" : String(pose[member])} (DW-55: a non-finite seam value NaNs the render view; the pose is left whole)`,
+          );
+        }
+      }
       state.x = pose.x;
       state.z = pose.z;
       state.yaw = pose.yaw;

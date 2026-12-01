@@ -189,6 +189,49 @@ test("--root without a value exits 2 with a usage error, not a crash", () => {
   assert.match(stderr, /--root requires a value/, `usage line cited:\n${stderr}`);
 });
 
+// Story 3.2: --game narrows the walk to one game directory (the touched-game
+// CI leg). A --game naming no game validated NOTHING — the same anti-vacuous
+// law as a missing games/ root (red, exit 1, not green); a --game with no
+// value is a usage error (exit 2). Mirrors ci/lint-bans.mjs's posture.
+function runAtArgs(rootDir: string, extraArgs: string[]): RunResult {
+  try {
+    execFileSync(process.execPath, [SCRIPT, "--root", rootDir, ...extraArgs], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { status: 0, stderr: "" };
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    return { status: e.status ?? 1, stderr: e.stderr ?? "" };
+  }
+}
+
+test("--game <id> scopes the walk to one game; unknown id is red NOTHING; missing value exits 2", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "manifest-lint-game-"));
+  mkdirSync(path.join(dir, "games", "alpha"), { recursive: true });
+  writeFileSync(path.join(dir, "games", "alpha", "manifest.json"), JSON.stringify({ ...VALID, id: "alpha" }, null, 2));
+  mkdirSync(path.join(dir, "games", "beta"), { recursive: true });
+  writeFileSync(path.join(dir, "games", "beta", "manifest.json"), JSON.stringify({ ...VALID, id: "WRONG-ID" }, null, 2));
+  // scoped run over the good game is green (mutation: drop the --game continue
+  // in manifest-lint.mjs and the bad sibling id≠dir manifest reddens — red here):
+  const scoped = runAtArgs(dir, ["--game", "alpha"]);
+  assert.equal(scoped.status, 0, `--game alpha must skip the bad sibling:\n${scoped.stderr}`);
+  const scopedBad = runAtArgs(dir, ["--game", "beta"]);
+  assert.equal(scopedBad.status, 1);
+  assert.match(scopedBad.stderr, /games[/\\]beta[/\\]manifest\.json.*id/, "the bad game's id is cited");
+  const unknown = runAtArgs(dir, ["--game", "nosuch"]);
+  assert.equal(unknown.status, 1, `a --game naming no game validated NOTHING — red (mutation: treat a missing game dir as an empty scope and this exits 0):\n${unknown.stderr}`);
+  assert.match(unknown.stderr, /no games\/nosuch\//, "the unknown game id is cited");
+  let usage = 0;
+  let usageErr = "";
+  try {
+    execFileSync(process.execPath, [SCRIPT, "--root", dir, "--game"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    usage = e.status ?? 1;
+    usageErr = e.stderr ?? "";
+  }
+  assert.equal(usage, 2, `--game without a value is a usage error, distinct from a schema red (mutation: default onlyGame past the missing value and the whole tree is scanned unscoped, exit 1):\n${usageErr}`);
+  assert.match(usageErr, /--game requires a value/, "the usage line is cited");
+});
+
 // QA (Story 3.1 gap-hunt): five unpinned halves of the schema law. (1) The
 // one OPTIONAL field: no fixture carried presentationOnly, so the gate could
 // have reddened museum-class games (or accepted a mistyped flag) unnoticed.

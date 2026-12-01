@@ -428,3 +428,43 @@ test("Backgrounded-tab resume: player advances at most MAX_CATCHUP_STEPS ticks i
   wall += 17;
   assert.equal(loop.step(), 1); // clean resume, leftover delta dropped
 });
+
+// DW-55 (Story 3.2): the teleport seam guard. The console debug handle is
+// JS — a {x, z, yaw} call (missing/non-finite pitch) would NaN the camera
+// (black render, observed 2026-11-27 smoke). Executed Node tier pins:
+// TypeError naming the bad member, and the pose LEFT WHOLE.
+test("teleport DW-55: missing/non-finite members throw TypeError naming the member, pose left whole", () => {
+  const p = createPlayerController(collisionVolumes, { x: 3, z: 0 });
+  p.teleport({ x: 1, z: -2, yaw: 0.5, pitch: -0.25 }); // the sanctioned four-field call still moves
+  assert.deepEqual({ x: p.state.x, z: p.state.z, yaw: p.state.yaw, pitch: p.state.pitch }, { x: 1, z: -2, yaw: 0.5, pitch: -0.25 });
+  const seam = p.teleport as (pose: unknown) => void; // the JS debug seam bypasses the TS interface
+  const before = { x: p.state.x, z: p.state.z, yaw: p.state.yaw, pitch: p.state.pitch };
+  const badPoses: unknown[] = [
+    { x: 5, z: 5, yaw: 1 }, // the console misuse row: pitch missing
+    { x: 5, z: 5, yaw: 1, pitch: NaN },
+    { x: 5, z: 5, yaw: 1, pitch: Number.POSITIVE_INFINITY },
+    { x: NaN, z: 5, yaw: 1, pitch: 0 }, // any member, not just pitch
+    { x: 5, z: "5", yaw: 1, pitch: 0 }, // string seam value
+  ];
+  for (const pose of badPoses) {
+    assert.throws(
+      () => seam(pose),
+      (err: unknown) => err instanceof TypeError && /player\.teleport: pose\.[a-z]+ must be a finite number/.test((err as Error).message),
+      `pose ${JSON.stringify(pose, (_k, v) => (typeof v === "number" && !Number.isFinite(v) ? String(v) : v)) ?? String(pose)} must throw (mutation: drop the guard loop and the members assign straight through into a NaN camera — red here)`,
+    );
+    assert.deepEqual({ x: p.state.x, z: p.state.z, yaw: p.state.yaw, pitch: p.state.pitch }, before, "pose left whole: the guard runs BEFORE any assignment (mutation: guard pitch AFTER assigning x/z/yaw and a half-moved pose survives here — red here)");
+  }
+  // Story 3.2 review (E10): the one-level-up seam fault — a NON-OBJECT pose
+  // (null, undefined, a number, a string) gets the same loud named
+  // TypeError, not the raw "Cannot read properties" one.
+  for (const bad of [null, undefined, 7, "pose"]) {
+    assert.throws(
+      () => seam(bad),
+      (err: unknown) => err instanceof TypeError && /player\.teleport: pose must be an object with finite x\/z\/yaw\/pitch members/.test((err as Error).message),
+      `pose ${String(bad)} must throw a NAMED TypeError (mutation: delete the non-object guard in core/player.ts and null dies in the member loop as a raw "Cannot read properties of null" TypeError — the naming regex fails, red here)`,
+    );
+  }
+  assert.deepEqual({ x: p.state.x, z: p.state.z, yaw: p.state.yaw, pitch: p.state.pitch }, before, "the pose is still whole after the non-object refusals");
+  // The citation names the first offender: pitch in the {x,z,yaw} shape.
+  assert.throws(() => seam({ x: 5, z: 5, yaw: 1 }), /pose\.pitch must be a finite number, got undefined/);
+});
