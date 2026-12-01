@@ -9,6 +9,10 @@
 // manifest seed runs, the registry entry's drifted copy is ignored). The
 // real-repo leg runs moon-patrol green inside its recorded budget, and a
 // budgets-file leg pins the recorded numbers and their interpreter label.
+// The sandbox leg traps all five poisoned globals (fetch, XMLHttpRequest,
+// WebSocket, EventSource, sendBeacon), and a default-cap leg pins that a
+// game WITHOUT a recorded budget entry runs under the budgets file's
+// defaultAutoplayCap — never the hard 40000 fallback. (QA pass 2026-11-30.)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -47,6 +51,9 @@ function simSource(kind = "green"): string {
   const autoplayHook = kind === "noautoplay" || kind === "presentationOnly" ? "" : "    autoplay() { mode = \"autoplay\"; },\n";
   const poisonCall =
     kind === "poison-fetch" ? "globalThis.fetch(\"http://l1-poison.invalid/\"); "
+    : kind === "poison-xhr" ? "new XMLHttpRequest(); "
+    : kind === "poison-ws" ? "new WebSocket(\"ws://l1-poison.invalid/\"); "
+    : kind === "poison-es" ? "new EventSource(\"http://l1-poison.invalid/\"); "
     : kind === "poison-beacon" ? "navigator.sendBeacon(\"/l1-poison\"); "
     : "";
   const shared = kind === "twin" ? "let shared = { n: 0 };\n" : "";
@@ -169,13 +176,20 @@ test("presentationOnly skips the autoplay legs only — liveness and sandbox sti
 // AD-8 sandbox law: the gate poisons fetch/XMLHttpRequest/WebSocket/
 // EventSource/sendBeacon BEFORE the registry import, so any contact — even
 // from module-init or tick code — is a red, never a silent outbound call.
-test("poisoned-network sims red the sandbox law: fetch and navigator.sendBeacon are both booby-trapped", () => {
-  const fetchRes = runAt(fixtureTree("poison-fetch"), ["--game", "mini"]);
-  assert.equal(fetchRes.status, 1, "a sim calling globalThis.fetch must red (mutation: drop the fetch entry from the poison list and this call returns a rejected promise the sim ignores — the tick passes — red here):\n" + fetchRes.stdout + fetchRes.stderr);
-  assert.match(fetchRes.stderr, /sandbox-clean broken.*poisoned global fetch/, "the poisoned global is named (AD-8/AD-16/AD-26):\n" + fetchRes.stderr);
-  const beaconRes = runAt(fixtureTree("poison-beacon"), ["--game", "mini"]);
-  assert.equal(beaconRes.status, 1);
-  assert.match(beaconRes.stderr, /sandbox-clean broken.*poisoned global navigator\.sendBeacon/, "sendBeacon is poisoned too:\n" + beaconRes.stderr);
+// All five traps are pinned: the spec's Always-clause names the whole list.
+const POISON_TRAPS: [string, RegExp][] = [
+  ["poison-fetch", /sandbox-clean broken.*poisoned global fetch/],
+  ["poison-xhr", /sandbox-clean broken.*poisoned global XMLHttpRequest/],
+  ["poison-ws", /sandbox-clean broken.*poisoned global WebSocket/],
+  ["poison-es", /sandbox-clean broken.*poisoned global EventSource/],
+  ["poison-beacon", /sandbox-clean broken.*poisoned global navigator\.sendBeacon/],
+];
+test("poisoned-network sims red the sandbox law: all five poisoned globals are booby-trapped (QA)", () => {
+  for (const [kind, citation] of POISON_TRAPS) {
+    const res = runAt(fixtureTree(kind), ["--game", "mini"]);
+    assert.equal(res.status, 1, `${kind}: the sim reached a network global and the gate stayed green (mutation: neuter the poison thrower in ci/l1-gate.mjs — the contact passes untrapped, no citation — every trap's leg reddens):\n` + res.stdout + res.stderr);
+    assert.match(res.stderr, citation, `${kind}: the poisoned global must be named by citation (AD-8/AD-16/AD-26):\n${res.stderr}`);
+  }
 });
 
 // Sibling guard conventions (lint-bans/manifest-lint posture).
@@ -226,6 +240,21 @@ test("a budgets file that parses to a non-object is red, not a silent default", 
   const res = runAt(dir, ["--game", "mini"]);
   assert.equal(res.status, 1, "JSON-valid but shape-wrong budgets must red (mutation: delete the non-object guard in ci/l1-gate.mjs — `null` parses clean, the optional chain falls to the 40000 default, and this fixture greens with unbounded legs — red here)");
   assert.match(res.stderr, /l1-budgets\.json must be a JSON object with defaultAutoplayCap\/games/);
+});
+
+// Default-cap law (the task's "default cap = the current 40000"): a game
+// WITHOUT a games/ entry in ci/l1-budgets.json runs under the budgets file's
+// defaultAutoplayCap — the file's number, not the hard 40000 fallback. The
+// red-citation side is the falsifier: an unrecorded game under a tiny
+// default cap reddens citing THAT cap, so a fall-through to 40000 breaks
+// the citation, not just an unused number. (QA pass.)
+test("a game without a budget entry runs under the budgets file's defaultAutoplayCap (QA)", () => {
+  const greenRoot = fixtureTree("never", {}, 10);
+  writeFileSync(path.join(greenRoot, "ci", "l1-budgets.json"), JSON.stringify({ defaultAutoplayCap: 10, games: {} }, null, 2));
+  const red = runAt(greenRoot, ["--game", "mini"]);
+  assert.equal(red.status, 1, "an unrecorded game must still be bounded (mutation: delete the `?? budgets?.defaultAutoplayCap` clause in ci/l1-gate.mjs and the 40000 fallback answers instead of 10 — the budget citation here reddens)");
+  assert.match(red.stderr, /no canonical gameEnded\/roundBreak within 10 ticks/, "the DEFAULT cap is the bound cited:\n" + red.stderr);
+  assert.ok(red.stderr.includes("game mini, tick budget 10"), "the citation names the default cap as this game's budget:\n" + red.stderr);
 });
 
 // Recorded-number law (DW-80): every budget entry names the interpreter it

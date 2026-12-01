@@ -42,3 +42,5 @@
 2026-12-01T02:21:52Z	Story 3.2	adr_verifications_complete	tool=cli acs=AD-1,AD-3,AD-4,AD-8,AD-9,AD-12,AD-18,AD-20,AD-26 result=pass mutations=stage-rule19-ledger-8-batches(applied->red-at-targeted-legs->reverted-byte-identical;ledger-in-spec-triage) ci_legs=awaiting-run-on-d7a9c23 tree=clean
 2026-12-01T02:23:15Z	Story 3.2	ci_resolved	sha=d7a9c23 runs=46560408684 result=success failed=none via=none note=first_gh_run_green_on_story_build
 2026-12-01T02:23:15Z	Story 3.2	stage_spawned	stage=qa spawn_at=2026-12-01T02:23:15Z agent_name=3-2-the-gate-goes-deterministic-qa-1 cycle_iteration=1
+2026-12-01T02:59:44Z	Story 3.2	qa_complete	spawn_at=2026-12-01T02:23:15Z tests_added=3_legs_in_2_suites mutations_demonstrated=7 gaps_closed=4 suite=651/651 sweep=181/181 typecheck=0 deferred=0 note=AC2_reds_closed(13fns,**,wallclock)+default-cap+5-trap-sandbox+stripComments-desync
+2026-12-01T02:59:44Z	Story 3.2	stage_spawned	stage=code-review spawn_at=2026-12-01T02:59:44Z agent_name=3-2-the-gate-goes-deterministic-cr-1 cycle_iteration=1

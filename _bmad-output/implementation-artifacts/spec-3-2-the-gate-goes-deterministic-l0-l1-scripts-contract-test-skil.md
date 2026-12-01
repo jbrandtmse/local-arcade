@@ -140,6 +140,21 @@ Decided in-stage:
 
 Shared surfaces: `ci/lint-bans.mjs` rule set (its real-repo-green leg + `ci/l0-gates-qa.test.ts` pair legs + the manifest parity leg all read it); `ci/scan-support.mjs` walk contract (consumers: `ci/depcheck.mjs`, `core/no-ui-dom.test.ts`, `core/site-page.test.ts`); `ci/depcheck.mjs` exit-code posture (`ci/depcheck.test.ts` byte-stability leg); `package.json` script list (`ci/ci-config.test.ts` reads it); `core/player.ts` teleport contract. Every test added or changed passes on a fresh environment, in either order.
 
+**QA pass (2026-11-30 — gap hunt on the implement diff, no re-implementation):**
+- `ci/l1-gate.test.ts` (QA, legs appended to the implement suite) — new leg "a game without a budget entry runs under the budgets file's defaultAutoplayCap"; the poisoned-network leg widened from 2 globals to all 5 named by the task (fetch, XMLHttpRequest, WebSocket, EventSource, navigator.sendBeacon).
+  - mutation: drop the `?? budgets?.defaultAutoplayCap` fallback in `ci/l1-gate.mjs` → the default-cap leg red (13/1).
+  - mutation: neuter the `poison()` thrower in `ci/l1-gate.mjs` (return instead of throw) → the five-trap sandbox leg red (13/1).
+  - mutation: read the seed from the registry entry first in `ci/l1-gate.mjs` (AD-9 violation) → the manifest-seed-witness leg red (13/1).
+- `core/no-ui-dom.test.ts` (QA, one leg appended) — pins DW-73's loud desync through the SECOND scan-support consumer (`stripComments`): the moduleSpecifiers side was already pinned in `ci/depcheck.test.ts`; the strip side had no leg of its own.
+  - mutation: replace the unclosed-frame EOF throw in `ci/scan-support.mjs` `forEachToken` with `return frames.length` (the pre-DW-73 silent posture) → the stripComments desync leg red (14/1).
+- lint-bans AC-rule mutations demonstrated this pass (the implement ledger's batch 3 demonstrated only the kw-div and scoped-sourceless mutations; the widened-set legs had no demonstrated red):
+  - mutation: drop `cbrt`/`expm1`/`atanh` from `TRANSCENDENTALS` in `ci/lint-bans.mjs` → the DW-8-13-functions leg red (30/1, targeted).
+  - mutation: `exponentHits` loops over nothing in `ci/lint-bans.mjs` → the DW-8 `**`/`**=` leg red (30/1, targeted).
+  - mutation: drop the `?? wallclockFamilyRule(receiver)` fallback from `chainRule` in `ci/lint-bans.mjs` → the DW-39 both-halves family leg red (30/1, targeted).
+- AC6: the `contract-test` skill relay pins were already mutation-demonstrated by the implement ledger (batch 5: SKILL step-3 deletion → thinness legs red); QA does not re-mutate an agent-instruction deliverable.
+- AC7: teleport guard mutation already demonstrated (implement batch 8: non-object guard removal → DW-55 leg red); the executed pins cover missing/NaN/Infinity/string members and pose-whole.
+- Tree discipline: every mutation reverted from md5-verified backups; `git diff --exit-code` clean for `ci/lint-bans.mjs`, `ci/l1-gate.mjs`, `ci/scan-support.mjs` after each. Final tree: loop sweep `node --test "ci/**/*.test.ts" "core/contract/**/*.test.ts" "core/player.test.ts"` 181/181 pass, 0 skipped; `npm test` 651/651, 0 skipped; `npm run typecheck` exit 0.
+
 ## Review Triage Log
 
 ### 2026-11-30 — Review pass

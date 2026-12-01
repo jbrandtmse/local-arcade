@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createServer } from "vite";
-import { stripComments } from "../ci/scan-support.mjs";
+import { ScannerDesyncError, stripComments } from "../ci/scan-support.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const CONFIG = path.join(REPO, "vite.config.ts");
@@ -466,4 +466,21 @@ test("QA (DW-66 x DW-46): the strip stays correct AFTER ${}-bearing templates �
     "the comment after the `${}` templates is still REMOVED — comment detection rides the substitution-frame walk (the DW-46 law)",
   );
   assert.equal(out.split("\n").length, planted.split("\n").length, "line layout survives — citing scans keep their positions");
+});
+
+// QA (Story 3.2, DW-73): the matrix says the desync goes loud through
+// EITHER scan-support consumer — ci/depcheck.test.ts pins the
+// moduleSpecifiers side; the stripComments side had no pin of its own (the
+// strip legs above all walk sources that stay balanced). An unclosed
+// substitution frame must throw through stripComments — a strip over a
+// silently truncated token stream would hide planted tokens from every
+// strip-CONSUMING census in this file (mutation: return frames.length at
+// EOF in ci/scan-support.mjs's forEachToken instead of throwing and this
+// strip returns the truncated output instead of throwing — red here).
+test("QA (DW-73): stripComments fails LOUD on an unclosed substitution frame (the second consumer)", () => {
+  assert.throws(
+    () => strip("const s = `${ {a:1 `;\n// localStorage after the desync\n"),
+    (err: unknown) => err instanceof ScannerDesyncError && typeof err.desyncPos === "number",
+    "ScannerDesyncError citing the unclosed frame's position (matrix: the scan never silently drops tokens after the desync)",
+  );
 });
