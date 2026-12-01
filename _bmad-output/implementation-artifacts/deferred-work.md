@@ -504,3 +504,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil | severity: med | fix-risk: med | footprint: in-story
 - evidence: tightened Rules-section pins redden on softening the relay law (M5), but no tier in this story EXECUTES the skill; AC6 names 3.3's Registration as the first ledger-checking consumer and CI as this story's consumer
 - 2026-12-01T05:28:37Z status=by-design owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=cr note=by-design: spec-sanctioned text-pin tier; the pin-anchoring half of the finding was patched in-review (CR-9); first executed host is 3.3 Registration's red-gate refusal
+
+### DW-83: registration ladder circular for second game: l1-gate needs a generated-registry entry the ledger-only generator emits only after append; bootstrap rode a pre-committed entry under the byte-unchanged law — settle the second-game admission path (bootstrap leg or pre-registration L1 tier) when proof-game admission lands
+- source: spec-3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: tools/ledger-append.mjs ladder calls ci/l1-gate.mjs which reads generated/game-registry.ts; no ledger row => no entry => l1 red; moon-patrol bootstrapped pre-committed (3.3 Auto Run Result + triage log)
+- 2026-12-01T13:32:30Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=harvest note=second game never passed the real ladder end-to-end; 3.10 second consumer; followup_review_recommended=true on 3.3 points here
