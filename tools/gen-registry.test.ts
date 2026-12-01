@@ -303,7 +303,7 @@ test("a missing arcade-ledger.json dies with the tamper-posture citation and emi
   const dir = fixtureRoot();
   plantGame(dir, "alpha");
   // no plantLedger: the root has no arcade-ledger.json
-  expectFailure(dir, "no ledger file at the repo root", "mutation: treat a missing file as the empty bootstrap ledger and a DELETED history boots an empty arcade silently — AD-9's tamper posture dies, red here");
+  expectFailure(dir, "no ledger file at the repo root", "QA mutation: delete the existsSync tamper-posture guard in validateLedger so a missing ledger falls into the JSON reader and dies with a parse-error citation instead — this leg's citation match reddens (14/15, the validator's own missing-ledger leg reddening too); observed red here, reverted, tree byte-identical");
   assert.ok(!existsSync(path.join(dir, "out", "game-registry.ts")), "a missing ledger emits nothing (build tamper posture)");
 });
 
@@ -404,7 +404,7 @@ test("the highest revision wins: a planted refurbished rev2 supplies the entry's
   const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
   assert.ok(
     text.includes('{ id: "alpha", seed: 4242, createSim: gAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["jump","fire"],"aim":[]} },'),
-    `the entry reflects rev2's Manifest bytes, not rev1's (mutation: take the FIRST row per id as the winner and seed 7 rides the emission — red here):\n${text}`,
+    `the entry reflects rev2's Manifest bytes, not rev1's (QA mutation: drop the winner-replacement in validateLedger's higher-revision branch so the FIRST row per id wins — rev2's ref stops matching the on-disk manifest and the tamper law reddens before emission; observed red here: 13/15 with this leg + the removed-winner leg, the validator's own highest-wins leg reddening too; reverted, tree byte-identical):\n${text}`,
   );
 });
 

@@ -256,7 +256,7 @@ test("the highest revision wins at validation: a stale rev1 row hash is not chec
   );
   const res = runAt(root);
   assert.equal(res.status, 0, `only the winner row carries a manifest obligation (mutation: hash-check EVERY row and a refurbish history reds on its historical rows — red here):\n${res.stderr}`);
-  assert.match(res.stdout, /mini rev 2/, "the winner is the highest revision:\n" + res.stdout);
+  assert.match(res.stdout, /mini rev 2/, "the winner is the highest revision (QA mutation: drop the winner-replacement in validateLedger's higher-revision branch so the FIRST row wins — the stale rev1 row's planted bogus ref becomes the winner and its manifest hash fails, this leg reds, and the gen-registry highest-wins emission leg reddens with it; observed red here, reverted, tree byte-identical):\n" + res.stdout);
 });
 
 // The 3.2 fresh-check lesson made executable at the ledger seam: the hash is
@@ -275,7 +275,7 @@ test("a missing ledger is RED with a citation — build tamper posture, never a 
   mkdirSync(path.join(root, "games", "mini"), { recursive: true });
   writeFileSync(path.join(root, "games", "mini", "manifest.json"), JSON.stringify(manifestJson("mini"), null, 2));
   const res = runAt(root);
-  assert.equal(res.status, 1, "a root with no arcade-ledger.json validated NOTHING — exit-0 would be vacuous green (mutation: treat a missing file as an empty ledger and a deleted history greens — the tamper posture dies, red here)");
+  assert.equal(res.status, 1, "a root with no arcade-ledger.json validated NOTHING — exit-0 would be vacuous green (QA mutation: delete the existsSync tamper-posture guard so a missing file falls through to the JSON reader — the citation loses its tamper wording and this leg's citation match reddens (the gen-registry missing-ledger leg reddens too); observed red here, reverted, tree byte-identical)");
   assert.match(res.stderr, /arcade-ledger\.json: no ledger file at the repo root/);
 });
 

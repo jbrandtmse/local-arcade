@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -314,4 +314,36 @@ test("parity: the moon-patrol manifest agrees with its generated/game-registry.t
     "15749fb2b81e4bc33df8577a6ed1af08d393ec1c",
     "buildRef is the introducing commit of games/moon-patrol/ (AD-11; derived via `git log --reverse -- games/moon-patrol/` at authoring time — mutation: change this constant or the manifest and they drift apart)",
   );
+});
+
+// QA (Story 3.3) — the metadata skill's acceptance step, executed: the skill
+// is text-tier until an executed host drives it (3.9), but its acceptance
+// command is a machine artifact. Extracted from SKILL.md verbatim and run
+// from the authored root (no --root — the skill's cwd posture), it pins the
+// skill↔gate CLI contract: the quoted script exists, the quoted flags are
+// sufficient, and a valid authored Manifest greens it. Hermetic: own temp
+// tree, removed in finally.
+test("QA: the metadata skill's acceptance command is an executable invocation of this gate from the authored root", () => {
+  const skill = readFileSync(path.join(REPO, ".claude", "skills", "metadata", "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+  const m = /`node\s+(\S+)\s+(--\S+)\s+(<game-id>)`/.exec(skill);
+  assert.ok(m, "the skill quotes its acceptance command as `node <script> --<flag> <game-id>` (mutation: restyle the acceptance line and the host-facing contract becomes unextractable — red here)");
+  const [, scriptRel, flag, placeholder] = m;
+  assert.equal(scriptRel, "ci/manifest-lint.mjs", "the acceptance step names THIS gate, path verbatim (mutation: rename the script in the skill and the acceptance becomes a wish — this pin reddens, red here)");
+  assert.equal(flag, "--game", "the acceptance scopes to the authored game via --game (mutation: drop the scoping flag and acceptance silently walks (and reddens on) other games' manifests — red here)");
+  assert.equal(placeholder, "<game-id>", "the placeholder is the game id — the skill authors for one game (mutation: hardcode an id and the skill stops being a thin per-game orchestrator, red here)");
+  const root = fixtureRoot({ [VALID.id as string]: VALID });
+  try {
+    let status = 0;
+    let stderr = "";
+    try {
+      execFileSync(process.execPath, [path.join(REPO, scriptRel), flag, VALID.id as string], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      const e = err as { status?: number; stderr?: string };
+      status = e.status ?? 1;
+      stderr = e.stderr ?? "";
+    }
+    assert.equal(status, 0, `the skill's acceptance command, run from the authored root, must green a valid Manifest:\n${stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  }
 });

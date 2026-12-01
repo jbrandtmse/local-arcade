@@ -4,6 +4,7 @@ type: 'feature'
 created: '2026-12-01'
 status: 'done'
 baseline_revision: '47e5d1bf845ec533d4c30141a9ab65ef57f9d31d'
+baseline_commit: '47e5d1bf845ec533d4c30141a9ab65ef57f9d31d'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:
@@ -183,6 +184,23 @@ Shared surfaces: `tools/registry-list.json` DELETED — readers `ci/manifest-lin
 - Review-pass ladder witnesses: mutation: drop BOTH the `ci/manifest-lint.mjs` and the `ci/depcheck.mjs` steps from the ladder in `tools/ledger-append.mjs` → exactly the two new per-step refusal legs green-fail (10 pass / 2 red: with the steps gone the ladders GREEN and both fixtures' rows land) — `git restore`d, suite 12/12.
 - Review-pass validator guard: mutation: delete the `typeof row.gameId !== "string"` guard in `tools/ledger-validate.mjs`'s winner-obligation loop → the row-shape leg's non-string claim reds (12/13 pass) with the TypeError stack replacing the citation — guard re-applied byte-identically, suite 13/13.
 - Tree discipline (post-review, final): loop sweep 71/71 pass, 0 skipped; `ci/ci-config.test.ts` 10/10; `node tools/ledger-validate.mjs` GREEN (1 winner, moon-patrol rev 1); drift gate byte-identical; `ci/l1-gate.mjs` GREEN (endTick 5843 / budget 11686); `npm run typecheck` exit 0; `npm test` 689/689 pass 0 fail; `npm run build` chain GREEN (ledger-validate → vite → sealed-check dist GREEN).
+
+**QA-pass additions (2026-12-01 — (QA); gap hunt on the implement ledger's unverified risks — no re-implementation):**
+
+Files extended (legs added to existing siblings, no new suites):
+- `tools/ledger-append.test.ts` (QA): +2 legs — (a) the DW-83 boundary witness: a green-shaped fixture whose committed `generated/game-registry.ts` does NOT carry the game is refused at the l1-gate step (`generated/game-registry.ts has no entry for this game`), ledger never created — the honest evidence of the circularity today, for 3.9/3.10's admission design to start from (does NOT fix the deferral); (b) the registration skill's quoted command extracted verbatim from `.claude/skills/registration/SKILL.md` and EXECUTED with cwd = a scratch fixture root (the skill's own no-`--root` posture): exit 0, row lands, the success verdict the skill promises to relay is the tool's actual stdout — the headless limit of the skill probe (host judgment — ordering, verbatim quoting — stays unproven until an executed host, 3.9's).
+- `ci/manifest-lint.test.ts` (QA): +1 leg — the metadata skill's acceptance command extracted verbatim from `.claude/skills/metadata/SKILL.md` and EXECUTED from the authored root (same posture): a valid Manifest greens the exact invocation the skill shows. Same headless-limit note.
+- Mutation-comment honest updates (no behavior change): `tools/gen-registry.test.ts` and `tools/ledger-validate.test.ts` highest-wins and missing-ledger pins gained QA mutation clauses (see ledger) — their lines were present but the red had never been observed.
+
+QA-pass mutation ledger (each applied → observed red → `git restore` → `git diff --exit-code` byte-identical to the QA baseline; none repeats an implement-pass mutation):
+- QA-DW-83 leg: mutation: delete the `red.push` in `ci/l1-gate.mjs`'s no-registry-entry branch (the walk vacuous-greens the unregistered game) → the ladder completes, the row lands, the leg greens-open → leg red (13/1 pass). Reverted.
+- Registration-skill-command leg: mutation: drift the quoted flag in `.claude/skills/registration/SKILL.md` `--game` → `--id` → the flag-equality pin reddens (the tool would answer its own skill's command with a usage exit 2) → leg red (13/1). Reverted.
+- Metadata-skill-acceptance leg: mutation: rename the quoted script in `.claude/skills/metadata/SKILL.md` `ci/manifest-lint.mjs` → `ci/manifest-check.mjs` → the path-verbatim pin reddens → leg red (18/19). Reverted.
+- Highest-wins at validation (line existed, red never observed): mutation: drop `winners.set` in `validateLedger`'s higher-revision branch (first row wins) → the validator highest-wins leg + the removed-winner collateral + the gen-registry emission highest-wins leg reddened (11/13 validator, 13/15 gen-registry). Reverted.
+- Missing-ledger tamper posture (line existed, red never observed): mutation: delete the `existsSync` guard in `validateLedger` (missing ledger falls into the JSON reader, citation loses its tamper wording) → validator missing-ledger leg 12/13 + gen-registry missing-ledger leg 14/15 red. Reverted.
+- Build-chain shape (line existed, red never observed): mutation: drop the `node tools/ledger-validate.mjs` lead from `package.json` `build` → `ci/ci-config.test.ts` build-shape leg red (9/10). Reverted.
+
+Tree discipline (QA final): forward + reverse sweep of the seven touched suites 82/82 both orders, 0 skipped; `npm test` 692/692 (689 implement + 3 QA legs — all discovered by the default `node --test` glob, Rule 8); `node tools/ledger-validate.mjs` GREEN (1 winner, moon-patrol rev 1); depcheck / lint-bans / manifest-lint exit 0; drift gate `gen-registry && git diff --exit-code -- generated/` byte-identical; `npm run typecheck` exit 0; every mutation reverted, `git diff --exit-code` confirmed byte-identical against the QA baseline; real-repo `node ci/l1-gate.mjs` GREEN (moon-patrol endTick 5843 / budget 11686, seed 1982 from the Manifest). Not re-run (owned by the lead's once-per-story per the dispatch): `npm run build`.
 
 ## Auto Run Result
 

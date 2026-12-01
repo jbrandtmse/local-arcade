@@ -11,7 +11,11 @@
 // absent or byte-identical — red gate = game cannot be placed. Appending
 // onto a tampered history is refused (shared validator). The end-to-end leg
 // runs in a scratch GIT repo: registration changes ONLY arcade-ledger.json
-// (+ games/<id>/) — zero Core files (FR-8) — with depcheck green.
+// (+ games/<id>/) — zero Core files (FR-8) — with depcheck green. QA legs:
+// the DW-83 boundary (a game the root's generated registry lacks is refused
+// at L1, ledger untouched — pinned, not fixed) and the registration skill's
+// quoted command executed verbatim from the registration root (the headless
+// limit of the skill probe; host judgment stays 3.9's).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -100,7 +104,12 @@ function simSource(kind = "green"): string {
   );
 }
 
-function fixtureTree(simKind = "green", manifest: Record<string, unknown> = {}, cap = 50): string {
+// registryEntry=false plants a generated registry WITHOUT the game's entry —
+// the DW-83 boundary shape (QA): today l1-gate needs a committed registry
+// entry, and the entry derives only from ledger winners, which the append
+// can only emit after a green gate. Every other fixture here pre-plants the
+// entry (the bootstrap's posture); this switch exposes the seam.
+function fixtureTree(simKind = "green", manifest: Record<string, unknown> = {}, cap = 50, registryEntry = true): string {
   const root = mkdtempSync(path.join(tmpdir(), "ledger-append-"));
   // ESM marker: the fixture registry imports the .js sim; without it Node
   // parses the sim as CommonJS and the registry import dies.
@@ -116,8 +125,10 @@ function fixtureTree(simKind = "green", manifest: Record<string, unknown> = {}, 
   mkdirSync(path.join(root, "generated"), { recursive: true });
   writeFileSync(
     path.join(root, "generated", "game-registry.ts"),
-    "import { createSim as mini } from \"../games/mini/sim/index.js\";\n" +
-      "export const gameRegistry = [{ id: \"mini\", seed: 4242, createSim: mini }];\n",
+    registryEntry
+      ? "import { createSim as mini } from \"../games/mini/sim/index.js\";\n" +
+        "export const gameRegistry = [{ id: \"mini\", seed: 4242, createSim: mini }];\n"
+      : "export const gameRegistry = [];\n",
   );
   mkdirSync(path.join(root, "ci"), { recursive: true });
   writeFileSync(
@@ -319,6 +330,65 @@ test("sealed-check legs: absent dist skips it silently; a planted dist makes it 
   const skipped = runAppend(noDist);
   assert.equal(skipped.status, 0);
   assert.ok(!skipped.stdout.includes("sealed-check"), "no dist/ = the step is skipped, not run-and-red (mutation: run sealed-check unconditionally and pre-build registrations all die — red here):\n" + skipped.stdout);
+});
+
+// QA (Story 3.3) — the DW-83 boundary, pinned not fixed: today a game the
+// root's committed generated/game-registry.ts does not carry can NEVER pass
+// the ladder — l1-gate reds for want of a registry entry, and the entry
+// derives only from ledger winners the append can emit only after a green
+// gate. The bootstrap passed on a pre-planted entry; this leg pins the
+// honest refusal so 3.9's admission design starts from evidence.
+test("QA DW-83 boundary: a game the root's generated registry lacks is refused at L1 — ledger untouched (today: no un-pre-planted game can be placed)", () => {
+  const root = fixtureTree("green", {}, 50, false); // registry present, entry NOT planted
+  const res = runAppend(root);
+  assert.equal(
+    res.status,
+    1,
+    "the un-pre-planted game must NOT be placeable today (mutation: delete the no-registry-entry red.push in ci/l1-gate.mjs — the walk vacuous-greens the unregistered game, the ladder completes, the row lands, and this leg greens open the seam 3.9 must close honestly)",
+  );
+  assert.match(res.stderr, /ledger-append: ci\/l1-gate\.mjs exited 1/, "the L1 step is the one that refuses — the seam is exactly there:\n" + res.stderr);
+  assert.match(res.stderr, /generated\/game-registry\.ts has no entry for this game/, "l1-gate's own missing-entry citation relayed verbatim (the 3.2 script, unchanged):\n" + res.stderr);
+  assert.equal(readFileSyncOrAbsent(root), false, "red gate = ledger never created — the refusal is mechanical at the tool tier");
+});
+
+// QA (Story 3.3) — the spec-named skill residual, probed as far as a headless
+// leg honestly goes: no executed host drives the skills until 3.9, but the
+// command the registration skill quotes IS a machine artifact. Extracting it
+// from SKILL.md and running it verbatim (cwd = the registration root — the
+// skill's own posture) pins that the skill's ONE invocation names a real
+// script with the real flag set, and that the tool's success verdict the
+// skill promises to relay is what it actually prints. The host's judgment
+// (ordering, verbatim quoting, never re-running steps) stays unproven text-
+// tier until an executed host — that boundary is 3.9's, and this leg stops
+// exactly at it.
+test("QA: the registration skill's quoted command is an executable invocation of the real tool from the registration root", () => {
+  const skill = readFileSync(path.join(REPO, ".claude", "skills", "registration", "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+  const cmd = skill
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => /^node\s+tools\/\S+\.mjs\s+--\S+\s+<game-id>$/.test(l));
+  assert.ok(cmd, "the skill body quotes exactly one indented one-line node command (mutation: restyle it out of the one-line shape and the host-facing contract becomes unextractable — red here)");
+  const [, scriptRel, flag, placeholder] = /^node\s+(tools\/\S+)\s+(--\S+)\s+(<game-id>)$/.exec(cmd)!;
+  assert.equal(scriptRel, "tools/ledger-append.mjs", "the skill's one command names the append tool, path verbatim (mutation: rename the script in the command and this pin reddens — the skill would send the host to a nonexistent tool while every text pin stays green)");
+  assert.equal(flag, "--game", "the flag the skill shows IS the tool's required flag (mutation: drift the skill's flag to --id and this reddens; the tool would answer the skill's own command with a usage exit 2)");
+  assert.equal(placeholder, "<game-id>", "the placeholder is the game id (mutation: silently hardcode an id into the quoted command and the skill stops being a thin orchestrator — red here)");
+  const root = fixtureTree();
+  let status = 0;
+  let stdout = "";
+  try {
+    // NO --root: the skill says run from the repo root; default-root-cwd is
+    // the posture being pinned. cwd = a scratch registration root.
+    stdout = execFileSync(process.execPath, [path.join(REPO, scriptRel), flag, "mini"], { cwd: root, encoding: "utf8" });
+  } catch (err) {
+    const e = err as { status?: number; stdout?: string };
+    status = e.status ?? 1;
+    stdout = e.stdout ?? "";
+  }
+  assert.equal(status, 0, `the skill's command, run from the registration root, must green:\n${stdout}`);
+  assert.match(stdout, /mini rev 1 registered/, "the success verdict the skill promises to relay verbatim is the tool's actual output:\n" + stdout);
+  const rows = JSON.parse(readFileSync(path.join(root, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
+  assert.equal(rows.length, 1, "one row landed");
+  assert.equal(rows[0].gameId, "mini", "the row is the placeholder game");
 });
 
 // Matrix row "end-to-end zero-Core" (FR-8): a scratch GIT repo; the
