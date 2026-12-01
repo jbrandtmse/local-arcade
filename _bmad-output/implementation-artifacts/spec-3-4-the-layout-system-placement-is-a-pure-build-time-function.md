@@ -4,6 +4,7 @@ type: 'feature'
 created: '2026-12-01'
 status: 'done'
 baseline_revision: '9826a0ccf1651144f65b7e089357a0ffc013eb38'
+baseline_commit: '9826a0ccf1651144f65b7e089357a0ffc013eb38'
 review_loop_iteration: 1
 followup_review_recommended: true
 context:
@@ -159,7 +160,7 @@ Decided in-stage:
 - `node tools/ledger-validate.mjs` -- (loop) exit 0
 - `node ci/layout-lint.mjs` -- (loop) exit 0: the shipped room replays lint-green
 - `node tools/gen-registry.mjs && node tools/gen-placements.mjs && git diff --exit-code -- generated/` -- (loop) both generated artifacts byte-stable across the cutover
-- `node --test "core/room/layout.test.ts" "core/room/cabinets.test.ts" "core/room/scene.test.ts" "core/room/scene-qa.test.ts" "tools/gen-placements.test.ts" "tools/ledger-append.test.ts" "ci/ci-config.test.ts" "ci/layout-lint.test.ts"` -- (loop) new + re-anchored suites pass
+- `node --test "core/room/layout.test.ts" "core/room/cabinets.test.ts" "core/room/scene.test.ts" "core/room/scene-qa.test.ts" "tools/gen-placements.test.ts" "tools/ledger-append.test.ts" "ci/ci-config.test.ts" "ci/layout-lint.test.ts" "tools/placement-e2e-qa.test.ts"` -- (loop) new + re-anchored suites + QA e2e pass
 - `node --test "core/room/room.test.ts" "core/audio/manager.test.ts" "core/containment.test.ts"` -- (loop) shared-surface witnesses green unchanged (volume-per-placement law lives in cabinets.test.ts:102)
 - `npm test` -- (once) full suite green (~3–4 min measured at 3.3)
 - `npm run build` -- (once) chain green: ledger-validate → layout-lint → vite → sealed-check
@@ -182,6 +183,13 @@ Decided in-stage:
 - mutation: `core/room/layout.ts` the `removed`-for-a-not-standing branch pushes `{ outcome: "released", slotId: "B9" }` → `core/room/layout.test.ts` 16/17 (the rowOutcomes deep-equal leg) [triage 4]
 - mutation: step 4 deleted from `.claude/skills/contract-test/SKILL.md` → `ci/ci-config.test.ts` 9/10 (the MUST-list pin) [triage 5]
 - Environment note (not a law weakening): `ci/layout-lint.test.ts` and `tools/gen-placements.test.ts` gained a spawn-crash retry — a spawned node process can abort AT STARTUP under runner load with an NTSTATUS code (0xC0000000+, 0xC0000409 observed); such a code means the leg never RAN, so it is retried and a repeated crash surfaces the status into the assertion, never a silent pass. Gate codes (0/1/2) propagate exactly. Six consecutive clean runs and a 215/215 combined run confirm the previous reds were spawn-load flakes, not verdicts.
+
+**QA witnesses (stage qa 2026-12-01 — same discipline: mutation applied to source, the named leg observed red, reverted, `git status --short`/`git diff --stat` byte-identical after; 3 demonstrated, none duplicating the 13 above):**
+- `tools/placement-e2e-qa.test.ts` (QA, NEW, 2 legs) — the chain tiers the unit suites left open: (1) the real generator run TWICE at repo scale is byte-identical (AC1's twice-half was pinned only at the fixture tier) and the shipped census carries zero pinball placements (AC4's shipped half had no dedicated witness — fixture binds did); (2) a Game #2 registration walked end-to-end in a scratch `git clone` of the real repo: layout-lint candidate verdict ("PLACES at B1"), the real append ladder, regeneration — the clone's uncommitted changes are exactly `arcade-ledger.json` + `generated/game-placements.ts`, zero `core/` (FR-8/AC6 at real-repo scale; the ledger-append.test.ts twin runs the minimal fixture tree) — and the emitted module `import()`s with moon-patrol unmoved at B0 and fake-game at B1 carrying `cabinet-B1` (the collision one-source law's input id; its per-placement derivation is pinned at cabinets.test.ts:104 — the volume entry itself needs a full `core/room` import graph, not reproducible over a scratch tree; the composition is pinned in-repo at unit tier).
+- mutation: `tools/gen-placements.mjs` stamps `new Date().toISOString()` into the emitted template → `tools/placement-e2e-qa.test.ts` "QA repo double-emit…" red (run-2 bytes differ from run-1 — the double-emit clause) [AC1]
+- mutation: `games/moon-patrol/manifest.json` cabinetType → "pinball" + `arcade-ledger.json` manifestRef recomputed (so the validateLedger death cannot mask the law red) → same leg red at "no Pinball Corner slot appears in the shipped census" (the census binds P0/GLOW_VIOLET) [AC4]
+- mutation: `tools/gen-placements.mjs` gains a `writeFileSync(path.join(root, "core", "probe-qa.ts"))` beside the emission → "QA scratch clone Game #2…" red (`core/probe-qa.ts` appears in the changed set — the full-scale zero-Core claim dies) [AC6/FR-8]
+- QA hermeticity/targets: emissions write to temp paths only; the clone flow is a REPO-at-HEAD clone under os.tmpdir() gated by the repo's own scripts with explicit `--root` (Rule 13); trees removed at process exit; the real repo tree untouched (clone reads committed HEAD only — the stage's uncommitted files never enter it). Forward + reverse with the eight story suites: 115/115 both orders. Full `npm test` 731/731 (729 at dev finalize + 2 QA); `npm run typecheck`, `node ci/depcheck.mjs`, `node ci/lint-bans.mjs` exit 0; drift gate green. `mutations_demonstrated=3`.
 
 Shared surfaces: `CabinetPlacement` record shape (additive `cabinetType` field; consumers import the type through cabinets.ts — unchanged names); `cabinetPlacements` source authored → generated (contents value-identical: census stays exactly 1 at B0 — the audio reopen-probe leg at manager.test.ts:821, scene count formulas, collision entries all ride `cabinetPlacements.length` and stay green); `placementGeometry` lookup (now resolves pinball zone slots too); `package.json` build chain shape + ci.yml drift step (ci-config pins); `tools/ledger-append.mjs` ladder length (append-suite step-witness legs re-count); `generated/` now two artifacts (drift law); `core/room/slot-config.ts` gains a separate export (wallSlots 20-slot pins untouched). Every test added or changed passes on a fresh environment, in either order.
 
