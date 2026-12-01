@@ -95,3 +95,4 @@
 2026-12-01T23:30:55Z	Story 3.4	fresh_check	env=clean-checkout tests=173 result=pass order=forward,reverse env_path=/tmp/fresh-34@580e6d8 suites=12 note=node24_runner_reporter_ℹ_prefix
 2026-12-01T23:30:55Z	Story 3.4	committed	sha=580e6d8 submodules= ci=gh runs=46769610566 result=success intermediates=d5739f2:46753135878:success,149974d:46743767726:success
 2026-12-01T23:30:55Z	Story 3.4	story_cycle	plan_to_commit_min=~411 implement_passes=1 reviews=1 rework_iterations=0 ci_runs=3 ci_green=3 fresh_caught=0 smoke_caught=0 cr_entries=8_high0_med2_low6_all_resolved
+2026-12-01T23:32:57Z	Story 3.5	stage_spawned	stage=plan spawn_at=2026-12-01T23:32:57Z agent_name=3-5-instruction-cards-plan-1 cycle_iteration=1
