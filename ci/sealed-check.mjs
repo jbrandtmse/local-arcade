@@ -58,7 +58,14 @@ const PRIMITIVES = [
 // nine primitives have NO exception — the /api/report law is POST-via-
 // fetch; anything else reaching them crossed the kernel boundary).
 const VITE_PRELOAD_FETCH = /\bfetch\(\s*[A-Za-z_$][\w$]*\.href\s*,/;
-const REPORT_SLOT_FETCH = /\bfetch\(\s*["']\/api\/report["']/;
+// The standing exception is the report POST — AD-18's one exception and
+// the spec's "exactly the /api/report POST" (AD-26). A GET/DELETE to the
+// same URL is a different outbound call and gets NO exception: the
+// recognizer is method-aware, structural like the shim rule (measured
+// minified shape `fetch("/api/report",{method:"POST",...})`). If AD-26's
+// kernel POST lands in a shape this literal window cannot see, the gate
+// reddens LOUD and the recognizer updates then — never a silent widening.
+const REPORT_SLOT_FETCH = /\bfetch\(\s*["']\/api\/report["']\s*,\s*\{[^}]*method:\s*["']POST["']/;
 function classifyFetch(text, at) {
   if (VITE_PRELOAD_FETCH.test(text.slice(at, at + 64))) {
     // The shim's own guard flag sits beside the call: `if (e.ep) return;
@@ -71,7 +78,7 @@ function classifyFetch(text, at) {
     // buy the shim's pass.
     if (/\.ep(?![\w$])/.test(window)) return "vite-modulepreload-shim";
   }
-  if (REPORT_SLOT_FETCH.test(text.slice(at, at + 48))) return "standing-exception:/api/report";
+  if (REPORT_SLOT_FETCH.test(text.slice(at, at + 64))) return "standing-exception:/api/report";
   return null;
 }
 

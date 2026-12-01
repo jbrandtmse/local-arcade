@@ -137,6 +137,10 @@ if (existsSync(budgetsPath)) {
     console.error(`l1-gate: ${path.relative(root, budgetsPath)} must be a JSON object with defaultAutoplayCap/games — got ${Array.isArray(budgets) ? "an array" : String(budgets)} (DW-80)`);
     process.exit(1);
   }
+  if (budgets.games !== undefined && (budgets.games === null || typeof budgets.games !== "object" || Array.isArray(budgets.games))) {
+    console.error(`l1-gate: ${path.relative(root, budgetsPath)} "games" must be a JSON object mapping game ids to budget entries — got ${Array.isArray(budgets.games) ? "an array" : String(budgets.games)} (DW-80)`);
+    process.exit(1);
+  }
 }
 
 for (const gameId of gameIds) {
@@ -175,7 +179,23 @@ for (const gameId of gameIds) {
     red.push(`l1-gate: ${gameId}: L1 red — the registry entry's createSim is not a function (AD-9)`);
     continue;
   }
-  const budget = budgets?.games?.[gameId]?.autoplayCap ?? budgets?.defaultAutoplayCap ?? 40000;
+  // DW-80 entry-shape law (CR pass): an entry that is PRESENT must be an
+  // object with a positive-integer autoplayCap. A scalar entry — the bare
+  // `"mini": 11686` typo — would chain ?.autoplayCap to undefined and
+  // fall back to the default cap in silence, the exact unbounded-cost
+  // failure the guards above exist to close. Entry ABSENT stays legal:
+  // that is the spec's "an unrecorded game falls to the default cap".
+  const entryBudget = budgets?.games?.[gameId];
+  let budget;
+  if (entryBudget !== undefined) {
+    if (entryBudget === null || typeof entryBudget !== "object" || Array.isArray(entryBudget)) {
+      red.push(`l1-gate: ${gameId}: L1 red — the ci/l1-budgets.json entry for this game must be an object with an autoplayCap (got ${JSON.stringify(entryBudget)}); a scalar entry would fall to the default cap in silence (DW-80)`);
+      continue;
+    }
+    budget = entryBudget.autoplayCap;
+  } else {
+    budget = budgets?.defaultAutoplayCap ?? 40000;
+  }
   if (!Number.isInteger(budget) || budget <= 0) {
     red.push(`l1-gate: ${gameId}: L1 red — the recorded tick budget is not a positive integer (got ${JSON.stringify(budget)}); fix ci/l1-budgets.json (DW-80)`);
     continue;

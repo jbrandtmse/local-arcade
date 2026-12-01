@@ -83,6 +83,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-24T06:44:33Z occurrence=1-6-one-busy-machine-a-patron-actually-plays
 - 2026-11-24T14:40:31Z occurrence=1-7-fault-containment-a-broken-game-never-kills-the-room
 - 2026-11-25T10:56:59Z owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=burndown note=browser-harness_tier_is_planned_Epic_3_scope_executed-host_tests_need_it;bullet_in_epics.md_3.2
+- 2026-12-01T05:32:17Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note="declined at Story 3.2 CR: browser-executed tier belongs to 3.7 L2 audits (3.15 re-verify); headless-browser runner would be a new third-party CI dep"
 
 ### DW-13: requestPointerLock synchronous throw escapes the promise catch, logging to console and breaking AC3 silent denial; no target engine throws synchronously
 - source: _bmad-output/implementation-artifacts/spec-1-2-first-person-walk-look-and-move-no-prompts.md | severity: low | fix-risk: low | footprint: in-story
@@ -103,6 +104,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-25T10:56:59Z owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=burndown note=same_browser-harness_tier_as_DW-12;bullet_in_epics.md_3.2
 - 2026-11-27T08:07:29Z occurrence=2-1-core-audio-manager-attract-sound-that-occludes-and-swells by=lead note=audio-glue legs (AudioContext construction, gesture-resume, live param actuation) pinned only at source/fake tier; lead smoke walk is this story's runtime check
 - 2026-11-27T18:46:13Z occurrence=2-2-the-proximity-ladder-and-the-seated-focus-mix-tuned-in by=lead note=by-ear read-claims (doorway ladder ordering, approach swell, seated collapse tuned-in) pinned only at param/fake tier; same browser/audio-runtime tier; DW-52 dropped as this occurrence's duplicate
+- 2026-12-01T05:32:18Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note="declined at Story 3.2 CR: browser-executed tier belongs to 3.7 L2 audits (3.15 re-verify); headless-browser runner would be a new third-party CI dep"
 
 ### DW-16: Front wall open above the door head: no lintel volume over the door gap (visible see-through band y 2.1-3.0 when looking up at the door; 13cm recess behind the panel)
 - source: spec-1-3-the-arcade-room-slots-pillars-zones-and-the-roadmap-wall.md | severity: med | fix-risk: med | footprint: in-story
@@ -273,6 +275,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: story 2.0 implement self-review (verification-gap layer) deferred: | severity: low | fix-risk: med | footprint: cross-cutting
 - evidence: spec-2-0 frontmatter deferred: #1; core/main-glue.test.ts:126-140 pins + executed-tier-waits note; same tier as DW-15/DW-12
 - 2026-11-26T15:34:55Z status=routed owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=harvest note=same browser-harness tier as DW-15; Epic-3 3.2/3.15 harness closes it; pre-existing posture, not caused by 2.0
+- 2026-12-01T05:32:18Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note="declined at Story 3.2 CR: browser-executed tier belongs to 3.7 L2 audits (3.15 re-verify); headless-browser runner would be a new third-party CI dep"
 
 ### DW-45: Owner-authored contradiction: screen-brightest law cannot hold literally against the brief's fixed emissive pair - marquee 1.2 tone-maps to 0.804 above screen 1.0 at 0.763 under the measured ACES curve; literal screen-brightest needs a brief amendment
 - source: story 2.0 implement deferred: | severity: low | fix-risk: low | footprint: small
@@ -483,6 +486,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: low | footprint: agent-instructions
 - evidence: Story 3.1 added ci/manifest-lint.mjs (package.json script manifest-lint) to the local suite; AGENTS.md loop-command row predates it. Agent instruction files are an explicit owner_only policy category - the lead must not edit; the one-line addition is an owner action.
 - 2026-11-30T18:24:22Z status=routed owner=burndown by=harvest note=human:owner_only(AGENTS.md);add node ci/manifest-lint.mjs to the loop-command row at the decision sheet
+- 2026-12-01T05:28:06Z occurrence=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil
+- 2026-12-01T05:28:37Z note=CR-2 occurrence: this story lands .github/workflows/ci.yml, making the AGENTS.md line 'Still no CI workflow (lands Epic 3, stories 3.2/3.15)' false; loop row also omits l1-gate/sealed-check/touched-games + the registry-drift pair
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
@@ -493,3 +498,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (### Review Findings) | severity: low | fix-risk: low | footprint: spec-text
 - evidence: Code-review pass (cr-1) closed these two lows at emission as rejected: the sole fix is an edit to the spec's own frozen text / AC wording; with milestones empty AC-wording moves are owner_only - route to decision sheet for the owner Rule-5 path.
 - 2026-11-30T20:48:31Z status=routed owner=burndown by=cr note=human:owner_only(AC-wording);decision_sheet:reconcile_ac_3-slot_wording_and_E4_misquote
+
+### DW-82: contract-test skill relay has no executed host - AC6 pinned by text assertions only until 3.3 Registration invokes the skill
+- source: spec-3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil | severity: med | fix-risk: med | footprint: in-story
+- evidence: tightened Rules-section pins redden on softening the relay law (M5), but no tier in this story EXECUTES the skill; AC6 names 3.3's Registration as the first ledger-checking consumer and CI as this story's consumer
+- 2026-12-01T05:28:37Z status=by-design owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=cr note=by-design: spec-sanctioned text-pin tier; the pin-anchoring half of the finding was patched in-review (CR-9); first executed host is 3.3 Registration's red-gate refusal

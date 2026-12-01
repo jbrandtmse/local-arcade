@@ -77,6 +77,20 @@ test("the pre-enumerated /api/report standing exception is GREEN (AD-16/AD-26 ke
   assert.deepEqual(report.exceptions.map((e) => e.exception), ["vite-modulepreload-shim", "standing-exception:/api/report"]);
 });
 
+// CR pass (AD-18/AD-26): the standing exception is the report POST, not
+// ANY method against the /api/report URL — the pre-CR recognizer matched
+// the URL literal alone, so a planted GET took the exception while the
+// spec's Always clause ("exactly the ... /api/report POST") says no.
+test("a non-POST call to the /api/report slot is red — the exception is the POST, not the URL", () => {
+  const root = fixtureDist({
+    "assets/chunk-get.js":
+      VITE_SHIM + "function pingReport(){return fetch(\"/api/report\",{method:\"GET\"})}\n",
+  });
+  const res = runAt(root);
+  assert.equal(res.status, 1, `a GET to the report slot is a different outbound call and crosses the sealed law (mutation: relax REPORT_SLOT_FETCH in ci/sealed-check.mjs back to the URL-literal-alone pre-CR shape and this GET takes the standing exception and greens — red here):\n${res.stdout + res.stderr}`);
+  assert.match(res.stderr, /assets\/chunk-get\.js:2:\d+: outbound primitive fetch/);
+});
+
 // I/O matrix row: a dist built from app source planted with a fetch( call
 // is red citing the chunk + site (file:line:col).
 test("a planted app fetch goes red citing chunk + site; a fetch(x.href,y) WITHOUT the shim's .ep guard reds too", () => {

@@ -264,8 +264,12 @@ function scanTokens(text) {
     if (kind === SyntaxKind.SlashToken && !DIVISION_PRECEDING.has(prevCode)) {
       const end = regexEnd(text, pos);
       if (end > pos) {
-        // One opaque token stands for the whole literal: its body can
-        // never form a member chain or a bare-identifier reference.
+        // A literal recognized in REGEX position becomes one opaque
+        // token: its body never forms a member chain or a bare-identifier
+        // reference. A statement-position regex after a value-ish closer
+        // (if (c) /re/.test(s)) lexes as division instead and its body
+        // flows on as code tokens — a banned chain inside such a body
+        // reddens loudly, the conservative side of this law.
         toks.push({ kind: SyntaxKind.RegularExpressionLiteral, value: text.slice(pos, end), pos });
         prevCode = SyntaxKind.RegularExpressionLiteral;
         scanner.setText(text, end);

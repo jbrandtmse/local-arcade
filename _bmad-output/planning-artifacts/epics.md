@@ -675,6 +675,9 @@ So that new work surfaces old regressions, the acceptance laws stop being prose,
 - DW-67 (browser tier): the wait-claim's AT-visible semantics (announcement of claim held/released through the canvas) is settled at the L2 browser tier beside DW-63/DW-65 — the in-room diegetic cue ships at Story 2.6; the assistive-tech announcement leg is what awaits the harness (ledger; routed by correct-course 2026-11-28)
 - DW-69: the forever-loop wait-cue confirms at arbitrary loop phase — the 0.75s gain window over the 0.9s one-pair buffer can clip or delay the blip pair by up to ~0.7s for late claims; settle the cue timing in this story's one-config numbers pass, where the provisional audio numbers already live (ledger; routed by adjudication 2026-11-29)
 - DW-75: mouse-look sensitivity too high for flicks — whipping the mouse spins multiple turns and lands on the ceiling; settle the final look-sensitivity number in this story's one-config pass (beside DW-60's provisional comfort numbers) and add the sensitivity setting on the settings surface (ledger; routed by x0 2026-11-30; owner walk-through request, decided at X.0)
+- DW-12: `core/main.ts` executed-host tier (page walk executed in a real browser, not source-text pins) has no executed tier — carry it at this story's L2 browser audits (3.15 re-verify) (ledger; routed by adjudication 2026-12-01, declined at 3.2: headless-Node gate tier by AC, a browser runner would be a new third-party CI dep)
+- DW-15: browser-tier gap in the same executed-host family as DW-12 — settle at this story's L2 audits (ledger; routed by adjudication 2026-12-01, declined at 3.2)
+- DW-44: renderer-posture pins need the executed browser tier (its own evidence names the DW-15 harness tier) — settle at this story's L2 audits (ledger; routed by adjudication 2026-12-01, declined at 3.2)
 
 ### Story 3.8: Lifecycle — refurbish and remove, never move
 

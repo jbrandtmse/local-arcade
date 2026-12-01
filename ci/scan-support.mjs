@@ -108,12 +108,13 @@ function regexEnd(text, open) {
 // opaque token. Throws ScannerDesyncError when the walk ends desynced.
 // Returns 0 for balanced source.
 //
-// Note: the synthetic regex token is reported as RegularExpressionLiteral
-// with the scanner already re-anchored past the literal (setText(text,
-// end)); consumers that read scanner state (getTokenValue/getTokenStart)
-// do so only for comment/string/template kinds (the DW-66/moduleSpecifiers
-// shapes), exactly like ci/lint-bans.mjs pushes its synthetic regex token
-// with an explicit slice instead.
+// Note: the synthetic regex token is reported while the scanner is STILL
+// anchored at the literal's opening slash — setText(text, end) re-anchors
+// past the literal right after the report, before the next scan. Consumers
+// must NOT read scanner state (getTokenValue/getTokenStart) for the
+// synthetic token; they read it only for comment/string/template kinds
+// (the DW-66/moduleSpecifiers shapes), exactly like ci/lint-bans.mjs
+// pushes its synthetic regex token with an explicit slice instead.
 export function forEachToken(text, onToken) {
   const scanner = createScanner();
   scanner.setText(text);
@@ -127,8 +128,13 @@ export function forEachToken(text, onToken) {
       if (token === SyntaxKind.SlashToken && !DIVISION_PRECEDING.has(prevCode)) {
         const end = regexEnd(text, pos);
         if (end > pos) {
-          // One opaque token stands for the whole literal: its body can
-          // never inflate a frame or form a member chain.
+          // A literal recognized in REGEX position becomes one opaque
+          // token: its body never inflates a frame or forms a member
+          // chain. (Division side of the law above: a statement-position
+          // regex after a value-ish closer lexes as division, and its
+          // body then flows on as ordinary tokens — loud-side residue
+          // (a banned chain or an unbalanced brace inside such a body
+          // reddens its consumer), never a silent miss.)
           onToken(SyntaxKind.RegularExpressionLiteral, scanner);
           prevCode = SyntaxKind.RegularExpressionLiteral;
           scanner.setText(text, end);

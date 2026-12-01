@@ -16,7 +16,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -270,6 +270,70 @@ test("the real ci/l1-budgets.json records moon-patrol honestly (numbers label th
   assert.ok(mp!.autoplayCap <= 30000, `cap stays seconds-cheap (${mp!.autoplayCap})`);
   assert.match(mp!.measuredOn, /node v\d/, "every number names the interpreter it was measured on");
   assert.ok(Number.isInteger(budgets.defaultAutoplayCap) && budgets.defaultAutoplayCap > 0);
+});
+
+// CR pass: the guard branches between the green path and the run
+// (manifest JSON/seed/controls, registry presence/shape/entry/createSim)
+// had no legs — the sibling gates pin every guard, one leg each now.
+test("L1 reds an invalid-JSON manifest, a non-finite seed, and a controls block without the slot arrays (AD-9/AD-7)", () => {
+  const badJson = fixtureTree();
+  writeFileSync(path.join(badJson, "games", "mini", "manifest.json"), "{ not json");
+  const r1 = runAt(badJson, ["--game", "mini"]);
+  assert.equal(r1.status, 1, "a manifest that will not parse must red, not crash (mutation: delete the manifest parse guard in ci/l1-gate.mjs and JSON.parse throws inside the loop — exit 1 with a stack, no citation — red here)");
+  assert.match(r1.stderr, /manifest\.json is not valid JSON/);
+  const badSeed = fixtureTree("green", { seed: "4242" });
+  const r2 = runAt(badSeed, ["--game", "mini"]);
+  assert.equal(r2.status, 1, "a string seed must red — L1 never coerces or invents a seed (mutation: drop the finite-number check and \"4242\" becomes a seed via the registry's own number math — the AD-9 citation disappears and this fixture greens, red here)");
+  assert.match(r2.stderr, /seed is not a finite number/);
+  const badControls = fixtureTree("green", { controls: { vocab: 1 } });
+  const r3 = runAt(badControls, ["--game", "mini"]);
+  assert.equal(r3.status, 1, "controls without axes/buttons/aim arrays must red (mutation: drop the controls guard and the seat maps no slots — the fixture sim ignores input and greens, red here)");
+  assert.match(r3.stderr, /controls must carry axes\/buttons\/aim arrays/);
+});
+
+test("L1 reds a missing generated registry, a non-array gameRegistry, a registry without the game's entry, and a non-callable createSim (AD-1/AD-9)", () => {
+  const noReg = fixtureTree();
+  rmSync(path.join(noReg, "generated", "game-registry.ts"));
+  const r1 = runAt(noReg, ["--game", "mini"]);
+  assert.equal(r1.status, 1, "no registry means no createSim surface — the run validated NOTHING (mutation: delete the existsSync guard and the dynamic import dies with an ERR_MODULE_NOT_FOUND stack — exit 1 as a crash, not the citation, red here)");
+  assert.match(r1.stderr, /no generated\/game-registry\.ts under/);
+  const badExport = fixtureTree();
+  writeFileSync(path.join(badExport, "generated", "game-registry.ts"), "export const gameRegistry = { mini: 1 };\n");
+  const r2 = runAt(badExport, ["--game", "mini"]);
+  assert.equal(r2.status, 1, "a non-array gameRegistry must red (mutation: drop the Array.isArray guard and gameRegistry.find throws TypeError — a crash without the AD-9 citation, red here)");
+  assert.match(r2.stderr, /does not export a gameRegistry array/);
+  const noEntry = fixtureTree();
+  writeFileSync(path.join(noEntry, "generated", "game-registry.ts"), "export const gameRegistry = [];\n");
+  const r3 = runAt(noEntry, ["--game", "mini"]);
+  assert.equal(r3.status, 1, "a registry without the game's entry must red, not skip silently (mutation: delete the entry===undefined guard and entry.createSim throws on undefined — crash, red here)");
+  assert.match(r3.stderr, /has no entry for this game/);
+  const badSim = fixtureTree();
+  writeFileSync(path.join(badSim, "generated", "game-registry.ts"), "export const gameRegistry = [{ id: \"mini\", seed: 4242, createSim: \"notafunction\" }];\n");
+  const r4 = runAt(badSim, ["--game", "mini"]);
+  assert.equal(r4.status, 1, "a non-callable createSim must red before the wrapper touches it (mutation: delete the typeof check and the contract wrapper dies mid-sandbox with a stack instead of the citation, red here)");
+  assert.match(r4.stderr, /createSim is not a function/);
+});
+
+// CR pass, DW-80 entry-shape law: the budgets guards stopped at the top
+// level — a scalar per-game entry chained ?.autoplayCap to undefined and
+// fell to the default cap in silence, the same unbounded-cost failure the
+// corrupt-file and non-object legs close one shape over.
+test("a scalar budgets entry, a non-object games field, and an entry without autoplayCap all red (DW-80 entry-shape law)", () => {
+  const scalar = fixtureTree("never", {}, 10);
+  writeFileSync(path.join(scalar, "ci", "l1-budgets.json"), JSON.stringify({ defaultAutoplayCap: 10, games: { mini: 11686 } }));
+  const r1 = runAt(scalar, ["--game", "mini"]);
+  assert.equal(r1.status, 1, "the most likely budget typo — a bare number entry — must not fall to the default cap in silence (mutation: delete the entry-shape guard in ci/l1-gate.mjs and (11686).autoplayCap is undefined, the default 10 answers, and this fixture redds with the CAP-OVERRUN citation instead of the entry-shape one — the message match here dies, red)");
+  assert.match(r1.stderr, /entry for this game must be an object with an autoplayCap/);
+  const gamesField = fixtureTree();
+  writeFileSync(path.join(gamesField, "ci", "l1-budgets.json"), JSON.stringify({ defaultAutoplayCap: 10, games: "mini" }));
+  const r2 = runAt(gamesField, ["--game", "mini"]);
+  assert.equal(r2.status, 1, "a games field that is a string must red, not index into a default (mutation: delete the games-shape guard and this greens with the default cap, red here)");
+  assert.match(r2.stderr, /"games" must be a JSON object mapping game ids to budget entries/);
+  const noCap = fixtureTree();
+  writeFileSync(path.join(noCap, "ci", "l1-budgets.json"), JSON.stringify({ defaultAutoplayCap: 10, games: { mini: { measuredEndTick: 5 } } }));
+  const r3 = runAt(noCap, ["--game", "mini"]);
+  assert.equal(r3.status, 1, "an entry present but cap-less must red, not take the default silently (mutation: keep the pre-CR `?.autoplayCap ?? defaultAutoplayCap` chain and 10 answers with a green — the entry-shape law dies, red here)");
+  assert.match(r3.stderr, /recorded tick budget is not a positive integer \(got undefined\)/);
 });
 
 // Real-repo leg (matrix: "the moon-patrol L1 leg passes inside its

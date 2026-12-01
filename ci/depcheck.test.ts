@@ -303,6 +303,20 @@ test("Story 3.2: a root whose core/ and games/ hold no source files is red — t
   assert.match(r.stderr, /no non-test source file under/, `the empty walk root is cited:\n${r.stderr}`);
 });
 
+// CR pass: the zero-source guard COUNTED core test files (coreFiles is
+// unfiltered), so a core/ holding only *.test.ts over empty games trees
+// green-passed while the citation claimed "no non-test source file".
+// One leg for the message's real law.
+test("Story 3.2 CR: a core/ holding only test files over empty games/ is red — the guard counts non-test sources, not any file", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "depcheck-testonly-"));
+  mkdirSync(path.join(root, "core"), { recursive: true });
+  mkdirSync(path.join(root, "games"), { recursive: true });
+  writeFileSync(path.join(root, "core", "rng.test.ts"), 'import { createRng } from "./contract/rng.ts";\nvoid createRng;\n');
+  const r = run(root);
+  assert.equal(r.ok, false, "test files alone prove nothing about the shipped source trees (mutation: count coreFiles.length in the zero-source guard — the pre-CR shape — and this fixture exits 0 while the citation still claims no non-test source: red here)");
+  assert.match(r.stderr, /no non-test source file under/, `the empty-of-shipped-source root is cited:\n${r.stderr}`);
+});
+
 test("DW-46: a compliant template-heavy core file stays green (templates before and after imports, nested substitutions, template-form dynamic import)", () => {
   const dir = fixtureCore({
     "heavy.ts":

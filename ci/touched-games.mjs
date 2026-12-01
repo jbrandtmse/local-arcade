@@ -14,6 +14,13 @@
 // argument must not silently green as "nothing touched". Paths are
 // normalized to forward slashes. Empty list => no output, exit 0: nothing
 // changed, nothing to run.
+//
+// Protocol limitation (CR pass): a changed path containing a comma,
+// quote, or newline is emitted git-QUOTED and sliced wrong by this comma
+// protocol. Every failure mode there lands on the safe side — a phantom
+// id the caller's `games/$g` dir check skips, or a non-mapping fragment
+// that flips the run-all signal — and repo paths stay comma-free
+// (kebab-case ids, AD-12; no quoted path has ever crossed this seam).
 
 import process from "node:process";
 

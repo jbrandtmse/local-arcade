@@ -53,7 +53,7 @@ rng.weighted(items, weights)
 
 Rules (AD-4):
 
-- `Math.random()`, `Date.now()`, `performance.now()` are **lint-red** in the sim half. There is no legit exception.
+- `Math.random()` is **lint-red** in the sim half. The wall-clock family — every member of a `Date`/`performance` receiver (`Date.now`, `Date.parse`, `Date.UTC`, `performance.now`, `performance.timeOrigin`, bare `Date`/`performance`, all global spellings, bracket and chain and destructured forms) — is **lint-red in BOTH halves** (AD-3 both-halves law, Story 3.2). There is no legit exception.
 - The seed is resolved by the kernel: attract/Patron instances get a *derived* seed (Manifest `seed` + instance role); a human player's session gets a *fresh random* seed — the player still gets surprise, and the run is still fully recorded. You never choose or see your seed directly.
 - **Call rng only inside `tick()`.** An rng call in `attract()` setup outside a tick, or in a timer, breaks reproducibility.
 - **The rng's cursor is part of your state.** Include it in `snapshot()`:
@@ -72,7 +72,7 @@ If you roll a custom generator, make its state a plain array of numbers and rest
 
 ### Deterministic math (AD-4)
 
-Engine-variable transcendentals — `Math.sin/cos/tan/asin/acos/atan2/pow/exp/log` — are **lint-red in the sim half** (browsers and Node are free to differ, and your run must replay bit-identically in CI). Use the Core deterministic math module instead — the wrapper injects it as `ctx.math` at instantiation, the same seam as the rng; your sim never imports from `core/contract/`. Basic `+ - * /` are fine. Physics-looking math belongs inside `tick()` with a **fixed substep count** you control.
+Engine-variable transcendentals — `Math.random` plus the 22 fns `sin/cos/tan/asin/acos/atan2/atan/pow/exp/log/log2/log10/hypot/cbrt/expm1/log1p/sinh/cosh/tanh/asinh/acosh/atanh` (AD-4 amended, DW-8 widened, Story 3.2) — are **lint-red in the sim half**, and so is the exponent operator `**`/`**=` (the `Math.pow` spelling; write powers as plain products). Browsers and Node are free to differ, and your run must replay bit-identically in CI. Use the Core deterministic math module instead — the wrapper injects it as `ctx.math` at instantiation, the same seam as the rng; your sim never imports from `core/contract/`. Basic `+ - * /` are fine. Physics-looking math belongs inside `tick()` with a **fixed substep count** you control.
 
 ## 3. Controls: declared schemes, never devices
 

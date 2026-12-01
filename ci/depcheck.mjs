@@ -77,7 +77,11 @@ const TEST_FILE = /\.test\.(?:ts|mts|cts|js|mjs|cjs)$/;
 const coreFiles = listSourceFiles(coreDir);
 const simFiles = simSourceFiles(gamesDir);
 const presFiles = presSourceFiles(gamesDir);
-if (coreFiles.length + simFiles.length + presFiles.length === 0) {
+// The message's law is NON-test sources: coreFiles also collects
+// *.test.ts (they ride the AD-1 leg), so counting them here would
+// green-pass a core/ of nothing but tests over empty games trees — the
+// exact vacuous-green shape this guard exists to close (CR pass).
+if (coreFiles.filter((f) => !TEST_FILE.test(f)).length + simFiles.length + presFiles.length === 0) {
   console.error(`depcheck: no non-test source file under ${root}'s core/ or games/** sim|presentation trees — the walk validated NOTHING (AD-1/AD-2)`);
   process.exit(1);
 }

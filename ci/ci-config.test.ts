@@ -12,7 +12,9 @@
 // reaches a model — the cadence is pure repo machinery.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const REPO = path.resolve(import.meta.dirname, "..");
@@ -80,6 +82,40 @@ test("L1 selection skeleton: full history, safe-side run-all, deleted-game guard
   const bareRuns = (text.match(/^\s*node ci\/l1-gate\.mjs$/gm) ?? []).length;
   assert.ok(bareRuns >= 2, `safe-side run-all appears on BOTH the unresolvable-base and ALL branches (found ${bareRuns}) (mutation: make the unresolvable branch echo-and-pass — count drops to 1, red here)`);
   assert.match(text, /\[ -d "games\/\$g" \]/, 'a touched id whose game dir the change deleted is skipped, not fed to l1-gate as a phantom (mutation: delete the [ -d ] guard — a deletion PR dies on a nonexistent --game, red here)');
+  // CR pass: the separator and the range end are where this pipeline
+  // silently dies — every sibling pin above stays green while L1 selects
+  // NOTHING if either mutates.
+  assert.match(text, /git diff --name-only "\$BASE" HEAD \| tr '\\n' ','/, 'the changed-path list is joined with commas for touched-games --files, over a BASE..HEAD range (mutation: join with spaces — tr "\\n" " " — or drop HEAD from the range, and the YAML mutates while every sibling pin above stays green: red here)');
+});
+
+// CR pass: the pins above prove the YAML SAYS the pipeline; this leg
+// proves the pipeline WORKS end-to-end — real git output, the comma
+// conversion, real touched-games selection — in a self-created throwaway
+// repo (hermetic: own temp dir, own commits, -c identities; no repo
+// history, no global git config). This is the script-side half no text
+// pin can see (the YAML-side half is pinned above).
+test("executed glue: git diff BASE..HEAD, comma-joined, selects exactly the touched game through touched-games", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ci-glue-"));
+  const git = (...gitArgs: string[]) => execFileSync("git", ["-C", dir, ...gitArgs], { encoding: "utf8" });
+  const id = ["-c", "user.email=ci-pin@invalid", "-c", "user.name=ci-pin"];
+  mkdirSync(path.join(dir, "games", "alpha", "sim"), { recursive: true });
+  mkdirSync(path.join(dir, "games", "beta", "sim"), { recursive: true });
+  writeFileSync(path.join(dir, "games", "alpha", "sim", "index.js"), "export const v = 1;\n");
+  writeFileSync(path.join(dir, "games", "beta", "sim", "index.js"), "export const v = 1;\n");
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git(...id, "commit", "-qm", "seed both games");
+  const base = git("rev-parse", "HEAD").trim();
+  writeFileSync(path.join(dir, "games", "alpha", "sim", "index.js"), "export const v = 2;\n");
+  git("add", "-A");
+  git(...id, "commit", "-qm", "refurbish alpha");
+  // The YAML's exact conversion (`git diff --name-only "$BASE" HEAD | tr
+  // '\n' ','` — the tr bytes are pinned in the skeleton leg above) over
+  // real git output.
+  const files = git("diff", "--name-only", base, "HEAD").replace(/\n/g, ",");
+  assert.equal(files, "games/alpha/sim/index.js,", `real git output through the join:\n${files}`);
+  const touched = execFileSync(process.execPath, [path.join(REPO, "ci", "touched-games.mjs"), "--files", files], { encoding: "utf8" }).trim();
+  assert.equal(touched, "alpha", `the touched game is selected from real git output — beta stays unselected (mutation: change touched-games.mjs to expect newline-separated input and the joined blob maps to NOTHING — empty or ALL, red here)`);
 });
 
 test("the contract-test skill stays a thin orchestrator over the gate scripts (AC6)", () => {
@@ -90,8 +126,15 @@ test("the contract-test skill stays a thin orchestrator over the gate scripts (A
   for (const gate of ["ci/manifest-lint.mjs", "ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
     assert.ok(skill.includes(gate), `the skill step list must name ${gate} — the gate ladder IS the contract (mutation: delete one step line and the skill silently skips that gate, red here)`);
   }
-  assert.match(skill, /exit code/, "the skill relays each script's exit code verbatim — it validates nothing itself (mutation: replace the relay law with 'summarize the findings', red here)");
-  assert.match(skill, /cannot be placed/, "the red-gate verdict law is stated (mutation: soften the verdict wording — red here)");
+  // CR pass: the old /exit code/ and /cannot be placed/ matches were
+  // satisfied by the frontmatter description and the intro prose ALONE —
+  // deleting the whole Rules section kept both green. These pins name the
+  // Rules-section law bytes, body-only. (The executed-host tier — nothing
+  // runs this skill yet — is the spec-named residual first paid by
+  // Story 3.3's Registration; the text tier below is what this story
+  // owns.)
+  assert.match(skill, /GREEN only if every executed step exits 0/, "the verdict law binds the VERBATIM exit codes, not a summary (mutation: delete the Rules section from SKILL.md — the frontmatter description and intro prose still mention exit codes, but this law lives only in Rules and this pin reddens)");
+  assert.match(skill, /red gate = game cannot be placed/, "the red-gate verdict law, exact bytes (mutation: delete the Rules verdict line — the intro's looser 'a red gate means the game cannot be placed' no longer answers this match, red here)");
 });
 
 test("cadence shape: push + PR triggers, the full ladder, and nothing that pushes/deploys/reaches a model", () => {
