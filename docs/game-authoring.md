@@ -12,7 +12,7 @@ games/<game-id>/
   presentation/   # three.js adapter binding sim state to the cabinet's screen/marquee.
                   #   No WebAudio either (Story 2.1, AD-7): the one Core Audio
                   #   Manager owns the graph; you supply the attract recipe.
-  manifest.json   # written by the Registration skill, never by hand.
+  manifest.json   # written by the metadata skill, never by hand.
   assets/         # art, attract-sound recipe (attract-sound.json, plain data
                   #   validated + inlined by the generator at build), impulse
                   #   mapping, dialogue trees.

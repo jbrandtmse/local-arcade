@@ -15,7 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -310,6 +310,33 @@ test("a live winner with a missing or unparseable manifest is red citing the obl
   const r2 = runAt(brokenManifest);
   assert.equal(r2.status, 1, "an unparseable winner manifest must red, not crash");
   assert.match(r2.stderr, /manifest\.json is not valid JSON/);
+});
+
+// The CLI self-guard must survive a junction/symlinked invocation path:
+// Node resolves import.meta.url through the real path, so an invoked path
+// that reaches this file via a link would NOT match a raw-path comparison —
+// and a skipped main() exits 0 having validated NOTHING: the vacuous green
+// this tool exists to refuse (AD-9 tamper posture).
+test("invoked through a linked (junction/symlink) path, the CLI still runs and reports — never a silent exit-0", () => {
+  const root = fixtureLedger([{ gameId: "mini", revision: 1 }], { mini: manifestJson("mini") });
+  const linkDir = mkdtempSync(path.join(tmpdir(), "ledger-validate-link-"));
+  const link = path.join(linkDir, "tools-link");
+  let res: RunResult;
+  try {
+    symlinkSync(path.dirname(SCRIPT), link, "junction");
+    try {
+      const stdout = execFileSync(process.execPath, [path.join(link, "ledger-validate.mjs"), "--root", root], { encoding: "utf8" });
+      res = { status: 0, stdout, stderr: "" };
+    } catch (err) {
+      const e = err as { status?: number; stdout?: string; stderr?: string };
+      res = { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+    }
+  } finally {
+    rmSync(linkDir, { recursive: true, force: true, maxRetries: 3 });
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+  assert.equal(res.status, 0, `the linked invocation must run the validator, not fall off the self-guard:\n${res.stderr}`);
+  assert.match(res.stdout, /GREEN — 1 winner\(s\), 1 live: mini rev 1/, `exit 0 with an empty report is the vacuous green this leg pins against — the tamper gate validated nothing on a linked checkout (mutation: revert the guard to pathToFileURL(path.resolve(process.argv[1])) — no realpathSync — and this leg greens open: exit 0, no report; with the guard the run reports and greens; observed red here, fixed, reverted the mutation, tree byte-identical):\n${res.stdout}`);
 });
 
 test("--root without a value exits 2 with a usage error, not a crash", () => {

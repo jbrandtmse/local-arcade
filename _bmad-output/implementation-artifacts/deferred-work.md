@@ -184,6 +184,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-5-moon-patrol-plays-in-place-vendored-wrapped-alive.md | severity: low | fix-risk: med | footprint: core/main.ts + tools/registry-list.json + games/moon-patrol/presentation/
 - evidence: blind-hunter B8: the lists agree today (nine-key set-identity source pin keeps them honest); unification needs the Epic-3 Manifest to carry the legend (AD-12: manifest never hand-written)
 - 2026-11-23T23:40:42Z status=wontfix-accepted owner=1-5-moon-patrol-plays-in-place-vendored-wrapped-alive by=cr note=reopen_if=Epic 3 registration lands a manifest legend carrier, or a key change lands in one carrier and the set-identity pin or the smoke legend check goes red
+- 2026-12-01T16:09:39Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=reopen_if sighted: manifest now the seed/vocab source pin; registry-list deleted at 3.3
+- 2026-12-01T16:15:56Z status=routed owner=3-10-moon-patrol-reimplemented-to-the-standard by=adjudication note="reopen_if SIGHTED at 3.3: Manifest is now the seed/vocab carrier and registry-list is deleted; the remaining carriers (core/main.ts SEAT_KEYS, adapter.js drawn legend, adapter.test.js pins) collapse when Moon Patrol is re-implemented manifest-driven to the standard — unify then, else back to burndown"
 
 ### DW-29: Cabinet shell reads as a vending machine, not an upright arcade cabinet: wants a real marquee box on top plus cabinet contours (shaped side panels, screen bezel/hood, control-deck silhouette)
 - source: owner walkthrough of :5173 build, 2026-11-24 | severity: med | fix-risk: med | footprint: core
@@ -489,6 +491,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-01T05:28:06Z occurrence=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil
 - 2026-12-01T05:28:37Z note=CR-2 occurrence: this story lands .github/workflows/ci.yml, making the AGENTS.md line 'Still no CI workflow (lands Epic 3, stories 3.2/3.15)' false; loop row also omits l1-gate/sealed-check/touched-games + the registry-drift pair
 - 2026-12-01T10:03:43Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone note=build-chain now also runs ledger-validate; AGENTS.md loop-command row ages again
+- 2026-12-01T16:09:39Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=AGENTS.md still claims no CI workflow (ci.yml landed at 3.2); loop row lacks ledger-validate
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
@@ -509,3 +512,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: tools/ledger-append.mjs ladder calls ci/l1-gate.mjs which reads generated/game-registry.ts; no ledger row => no entry => l1 red; moon-patrol bootstrapped pre-committed (3.3 Auto Run Result + triage log)
 - 2026-12-01T13:32:30Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=harvest note=second game never passed the real ladder end-to-end; 3.10 second consumer; followup_review_recommended=true on 3.3 points here
+- 2026-12-01T16:09:38Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=CR facets: DW-80 L1-budget pre-flight step unreachable pre-registration; post-append registry regen step unowned

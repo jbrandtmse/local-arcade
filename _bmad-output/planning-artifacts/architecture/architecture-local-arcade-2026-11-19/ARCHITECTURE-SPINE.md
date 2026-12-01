@@ -7,7 +7,7 @@ paradigm: 'microkernel (plugin architecture)'
 scope: 'Local Arcade v1 (M0-M6): Arcade Core, Games, Game Factory, deployment envelope'
 status: final
 created: 2026-11-19
-updated: 2026-11-27
+updated: 2026-12-01
 binds: []
 sources:
   - '_bmad-output/planning-artifacts/prds/prd-local-arcade-2026-11-19/prd.md'
@@ -140,11 +140,11 @@ flowchart TD
 - **Prevents:** runtime-loaded game artifacts (fetch surface, versioning, sealed-build policing)
 - **Rule:** build reads all manifests + the winning ledger revision per id, generates the game registry, placements, and Instruction Cards (AD-24), and bundles one static site. `buildRef` = the commit that introduced the game; the currently-served build derives from the build's git snapshot (Workshop commit-log truthfulness for free).
 
-### AD-12 — Manifest: JSON + Schema, written by the Registration skill
+### AD-12 — Manifest: JSON + Schema, written by the metadata skill
 
 - **Binds:** FR-8, FR-9, FR-11, FR-13, L0
 - **Prevents:** hand-edited manifests drifting; attribution data scattered per-story
-- **Rule:** required fields (PRD-delegated to architecture): `id` (= kebab-case Game id), `title`, `originalYear`, `attribution` (model name(s) + build provenance), `cabinetType` (stand-up | sit-down | pinball [AMENDED 2026-11-30, Story 3.1, unattended ruling — extension: Epic 3 AC + Epic 4 Zone pinball path already bind the third value; nothing shipped constrains the old pair]), `seed` (sole seed source, AD-9), `busy` (desired busy-presence for the Patron scheduler), `controls` (declared control scheme: named axes/buttons/aim slots, AD-7), `scoreHigherIsBetter`, `rulesText` (asset path; feeds the generated Instruction Card), `buildRef` (stamped by the skill: the introducing commit), optional `presentationOnly: true` (museum class, AD-8). Schema lives in `ci/`+`tools/`, machine-validated at L0; manifests are produced by the Registration skill, never hand-written. Attribution flows one way: Manifest → generated Instruction Card / nameplate.
+- **Rule:** required fields (PRD-delegated to architecture): `id` (= kebab-case Game id), `title`, `originalYear`, `attribution` (model name(s) + build provenance), `cabinetType` (stand-up | sit-down | pinball [AMENDED 2026-11-30, Story 3.1, unattended ruling — extension: Epic 3 AC + Epic 4 Zone pinball path already bind the third value; nothing shipped constrains the old pair]), `seed` (sole seed source, AD-9), `busy` (desired busy-presence for the Patron scheduler), `controls` (declared control scheme: named axes/buttons/aim slots, AD-7), `scoreHigherIsBetter`, `rulesText` (asset path; feeds the generated Instruction Card), `buildRef` (stamped by the metadata skill: the introducing commit), optional `presentationOnly: true` (museum class, AD-8). Schema lives in `ci/`+`tools/`, machine-validated at L0; manifests are produced by the metadata skill, never hand-written; the Registration skill appends the ledger row (AD-9) and never edits the Manifest [AMENDED 2026-12-01, Story 3.3, unattended — authoring/placement split: the manifest-writing actor moves from the Registration skill to the metadata skill; the append-only law is unchanged]. Attribution flows one way: Manifest → generated Instruction Card / nameplate.
 
 ### AD-13 — Monorepo
 
@@ -297,7 +297,7 @@ local-arcade/
     <game-id>/           # kebab-case id = dir name = manifest id
       sim/               # pure deterministic half: tick(dt, input), seeded rng, events
       presentation/      # three adapter binding sim state to visuals/audio
-      manifest.json      # JSON Schema-validated, written by the Registration skill
+      manifest.json      # JSON Schema-validated, written by the metadata skill
       assets/            # incl. authored impulse mapping + dialogue trees
   ci/                    # deterministic L0-L2 gate scripts + manifest schema (zero LLM tokens)
   tools/                 # ledger + build utilities (registry, placement, card generation), replay harness

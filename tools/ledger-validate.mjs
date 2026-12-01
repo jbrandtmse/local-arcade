@@ -20,7 +20,7 @@
 // with zero winners (the Story 1.1 empty-registry posture); citations are
 // row-indexed. Deterministic script (AD-18), zero LLM, no new dependency.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { createHash } from "node:crypto";
@@ -178,6 +178,12 @@ function main() {
 
 // Importable by tools/gen-registry.mjs (one validator, never two): the CLI
 // legs run only when this file is the invoked script, not when imported.
-if (process.argv[1] !== undefined && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+// The identity comparison runs through realpathSync on the invoked path:
+// Node resolves import.meta.url through the real path, so an invoked path
+// that differs from it (a junction/symlinked checkout) must still match —
+// comparing the raw invoked path here would silently skip main() and exit
+// 0 having validated nothing, the one vacuous green this tool exists to
+// refuse (AD-9 tamper posture).
+if (process.argv[1] !== undefined && pathToFileURL(realpathSync(path.resolve(process.argv[1]))).href === import.meta.url) {
   main();
 }
