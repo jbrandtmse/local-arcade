@@ -40,3 +40,5 @@
 2026-12-01T02:21:52Z	Story 3.2	dev_complete	spawn_at=2026-11-30T21:58:47Z build_sha=d7a9c23 baseline_revision=b6da58d story_base=13565a0 review_loop_iteration=0 followup_review_recommended=true deferred=0 files=23 loc_added=1973 loc_removed=75
 2026-12-01T02:21:52Z	Story 3.2	ci_mode_changed	from=none to=gh sha=d7a9c23 workflow=.github/workflows/ci.yml trigger=push+pull_request actions_pinned=checkout@34e1148,setup-node@49933ea node=26
 2026-12-01T02:21:52Z	Story 3.2	adr_verifications_complete	tool=cli acs=AD-1,AD-3,AD-4,AD-8,AD-9,AD-12,AD-18,AD-20,AD-26 result=pass mutations=stage-rule19-ledger-8-batches(applied->red-at-targeted-legs->reverted-byte-identical;ledger-in-spec-triage) ci_legs=awaiting-run-on-d7a9c23 tree=clean
+2026-12-01T02:23:15Z	Story 3.2	ci_resolved	sha=d7a9c23 runs=46560408684 result=success failed=none via=none note=first_gh_run_green_on_story_build
+2026-12-01T02:23:15Z	Story 3.2	stage_spawned	stage=qa spawn_at=2026-12-01T02:23:15Z agent_name=3-2-the-gate-goes-deterministic-qa-1 cycle_iteration=1
