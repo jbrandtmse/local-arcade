@@ -2,11 +2,11 @@
 title: 'The gate goes deterministic — L0/L1 scripts, contract-test skill, CI cadence'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-progress'
+status: 'done'
 review_loop_iteration: 0
-followup_review_recommended: true
-baseline_revision: 'b6da58d7c65ef53493b9eb4e85549a133b6b0166'
-baseline_commit: 'b6da58d7c65ef53493b9eb4e85549a133b6b0166'
+followup_review_recommended: false
+baseline_revision: 'd223f84b41df646f13b934691da235e3efbb9c1d'
+baseline_commit: 'd223f84b41df646f13b934691da235e3efbb9c1d'
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
@@ -92,7 +92,7 @@ deferred: []
 - Given the `contract-test` skill invoked for a game, then it orchestrates the scripts and relays exit codes; a fixture game with one red L1 leg produces a non-zero verdict ("red gate = cannot be placed") that consumer Story 3.3's Registration will read (the first ledger-checking consumer; CI itself is the consumer in this story) and no gate logic exists in the skill body.
 - Given `player.teleport` called with a non-finite/missing `pitch`, then TypeError and unchanged pose; a browser-style `{x,z,yaw}` call can no longer null the camera (DW-55).
 - Every pinning test gets a `mutation:` line in the same pass (Rule 19).
-- [ ] [Smoke] fresh-environment check (clean Windows checkout at 35604ad, /tmp/fresh-32) red: `ci/ci-config.test.ts` "cadence shape" leg (ci/ci-config.test.ts:142) matches multi-line regexes (`/^on:\n\s+push:\n\s+pull_request:/m` etc.) against the CHECKED-OUT `.github/workflows/ci.yml`, which arrives CRLF under git's text normalization — the pin passes only in the LF working copy the stage authored. The fix must make every byte/text pin in `ci-config.test.ts` over checked-out repo files line-ending-agnostic (normalize or `/\r?\n/` matching) so the pin holds on any checkout platform, pin strength unchanged, and re-demonstrate its `mutation:` line; audit the suite for the same LF assumption in other pins over checked-out files (`contract-test` SKILL.md body-law pin is the named suspect — it passed, but check why and pin it honestly).
+- [x] [Smoke] fresh-environment check (clean Windows checkout at 35604ad, /tmp/fresh-32) red: `ci/ci-config.test.ts` "cadence shape" leg (ci/ci-config.test.ts:142) matches multi-line regexes (`/^on:\n\s+push:\n\s+pull_request:/m` etc.) against the CHECKED-OUT `.github/workflows/ci.yml`, which arrives CRLF under git's text normalization — the pin passes only in the LF working copy the stage authored. The fix must make every byte/text pin in `ci-config.test.ts` over checked-out repo files line-ending-agnostic (normalize or `/\r?\n/` matching) so the pin holds on any checkout platform, pin strength unchanged, and re-demonstrate its `mutation:` line; audit the suite for the same LF assumption in other pins over checked-out files (`contract-test` SKILL.md body-law pin is the named suspect — it passed, but check why and pin it honestly).
 
 ### Review Findings (CR pass 2026-11-30 — bmad-code-review Tier-1)
 
@@ -112,7 +112,7 @@ Layers run: blind-hunter (8 rows), verification-gap (2 rows, pre-verified), acce
 
 ## Spec Change Log
 
-## Review Triage Log
+- implement (rework iter 1 — 2026-11-30, trigger=smoke): baseline retargeted `b6da58d` → `d223f84` (frontmatter); the open `[Smoke]` item claimed and closed by this pass (box ticked); frontmatter `status` in-progress → in-review → done and `followup_review_recommended` true → false (no high patched — follow-up law); rework mutation ledger (under `## Verification`) and rework review triage appended; `## Auto Run Result` rewritten for this pass only; the duplicate empty `## Review Triage Log` heading removed and the missing EOF newline restored (triage BH-R3/BH-R1).
 
 ## Design Notes
 
@@ -181,6 +181,11 @@ Shared surfaces: `ci/lint-bans.mjs` rule set (its real-repo-green leg + `ci/l0-g
 - CR-3 (l1-gate guard legs, MED): mutations: (a) neuter the controls-array guard (`if (false)`) → the controls fixture green-passes, leg red; (b) neuter `Array.isArray(gameRegistry)` → `find` on the non-array crashes without the citation, leg red (17/2 targeted). Reverted.
 - Tree discipline: mutations reverted in place; `git diff --exit-code -- .github/workflows/ci.yml .claude/skills/contract-test/SKILL.md` exit 0 after the pair-based reverts (the two files the pre-CR-vs-mutation edits touched, back to HEAD byte-identically — these files carry NO CR patch). Post-patch full tree: `npm test` 657/657 pass 0 skipped (l1-gate 17/17, sealed-check 10/10, depcheck 28/28, ci-config 7/7), `npm run typecheck` exit 0, real-repo `ci/depcheck.mjs` + `ci/lint-bans.mjs` + `ci/manifest-lint.mjs` all exit 0.
 
+**Rework iteration 1 mutation ledger (2026-11-30 — [Smoke] CRLF fresh-check fix, `ci/ci-config.test.ts` only):** reproduction — clean `git clone` at d223f84 (scratch dir, deleted after; `core.autocrlf=true` makes ci.yml/SKILL.md/package.json arrive CRLF while `.gitattributes` keeps `*.ts` LF) runs the pre-fix 7-leg suite 6/7, failing leg = "cadence shape" (ci/ci-config.test.ts:142) — the smoke red, reproduced; the fixed suite (now 8 legs — a CRLF witness leg was added at review): 8/8 green in that same clone AND 8/8 green on the real LF tree. Mutations (subject-file edits clone-side, real tree untouched there; each reverted and re-run green):
+- mutation: scope `push:` to `branches: [main]` in the clone's CRLF ci.yml → 2 legs red (6/8): the cadence-shape pin AND the executed witness leg, both facing the same normalized-text pattern; reverted via `git checkout` (CRLF re-materialized). The item's `mutation:` line re-demonstrated under the normalized posture — pin strength unchanged.
+- mutation: drop the `.replace(/\r\n/g, "\n")` from `readRepoText` → on the REAL LF tree ONLY the witness leg reddens (7/8) — its fixture is CRLF by construction, so the leg fires on every platform, LF included; copied into the CRLF clone the cadence-shape leg reddens too (6/8) — the LF-assuming posture, same shape as the smoke red; restored byte-identical (`cmp` clean), 8/8 green on both tiers.
+- mutation: replace the SKILL.md Rules verdict-law phrases (`GREEN only if every executed step exits 0`, `red gate = game cannot be placed`) with the CR-9 prose shape → ONLY the skill-thinness leg red (7/8); reverted via `git checkout`. The tightened body-law pins keep biting under CRLF + normalization.
+
 ## Review Triage Log
 
 ### 2026-11-30 — Review pass
@@ -229,52 +234,54 @@ Shared surfaces: `ci/lint-bans.mjs` rule set (its real-repo-green leg + `ci/l0-g
 - [false] IA-8 YAML purity held once the invocation + skeleton pins (E8) landed — the workflow still contains zero gate logic; the finding's looseness is closed, not a divergence.
 - [false] IA-9 the teleport render half is unwitnessed by design — the browser tier is excluded by the Never-list (DW-12/15/44 declined to 3.7/3.15); the headless seam law is executed.
 
+### 2026-11-30 — Rework iteration 1 review pass
+
+- verdicts: 11 findings — high 0, medium 1, low 8, false 2; 8 patched in this pass (BH-R4 and VG-O share one fix), 1 rejected, 2 false (intent checks); no deferrals.
+- layers: blind-hunter (6 rows), edge-case-hunter (1), verification-gap (2), intent-alignment (2).
+- follow-up law applied: no high patched → `followup_review_recommended: false`.
+
+**blind-hunter:**
+- [patch] BH-R1 (low) the spec file lost its trailing EOF newline (the handoff's appended-section edit). Fix: newline restored.
+- [patch] BH-R2 (low) the Spec Change Log carried no row for this rework pass — house convention logs "implement (rework iter N)" rows (verified against spec-1-4). Fix: row added.
+- [patch] BH-R3 (low) a duplicate empty `## Review Triage Log` heading sat between the Spec Change Log and Design Notes — a dead anchor; the populated section is further down. Fix: empty heading removed.
+- [patch] BH-R4 (low) the header line-ending comment overclaimed the `.gitattributes` scope ("`*.ts` and `*.sh` to LF" — the `eol=lf` rule is scoped to `_bmad/scripts/*.sh`, not every `.sh`). Fix: comment states the scoped rule (shared fix with VG-O).
+- [patch] BH-R5 (low) `readRepoText(rel)` joined paths internally while the existence guard used the absolute `WORKFLOW` const — guard and read could drift, and the SKILL.md read duplicated the path literal. Fix: the reader takes ONE canonical absolute path; `PKG_JSON`/`SKILL` consts single-source every pinned path.
+- [patch] BH-R6 (low) the glue leg's scratch git inherits a global `core.autocrlf=true`, re-writing its LF fixtures inside the scratch repo and leaking CRLF warnings into the run. Fix: every scratch-git call runs `-c core.autocrlf=false` — the leg now pins its own fixture bytes against any host posture (0 warnings observed after). No assertion changed, so the leg's pass-1 mutations (M4a/M4b) stand as its falsification record.
+
+**edge-case-hunter:**
+- [reject] EC-R1 (low) `PKG_JSON` has no `existsSync` guard — a missing `package.json` dies in `JSON.parse` with a raw ENOENT instead of a named assertion. Reason: loud-fail posture (the pass-1 EC-5 house reason) — the failure is loud on every platform, the file is the repo's own manifest read by npm itself, and an unreadable manifest fails the suite loudly regardless.
+
+**verification-gap:**
+- [patch] VG-R1 (medium) the CRLF evidence lived only in the stage's private manual-clone runs — no routine machine path (the CI ubuntu runner, `npm test` on an LF working copy) ever executes the normalizer, so the suite could silently regress to LF-assuming posture on every machine that runs it. Fix: the executed witness leg writes a self-created PURE-CRLF fixture of the real workflow, asserts the raw bytes defeat the `/\n/`-spanning cadence pattern (the fresh-checkout failure mode itself), and asserts the pin holds THROUGH the reader — the law is observed even on LF hosts; mutation: drop the `.replace()` from `readRepoText` → this leg reddens alone on the real LF tree (7/8).
+- [patch] VG-O (low) the header comment's `.gitattributes` scope claim was imprecise — same root cause as BH-R4; one fix, one commit.
+
+**intent-alignment:**
+- [false] IA-R1 the pass stayed inside the single `[Smoke]` item — no other story scope re-derived or widened (pre-answered override); the diff touches `ci/ci-config.test.ts` and this spec only.
+- [false] IA-R2 "pin strength unchanged" holds: post-normalization every pattern faces exactly the bytes an LF checkout shows, and the item's own `mutation:` line was re-demonstrated under the new posture (branches-filter mutation → cadence+witness red). The named SKILL.md suspect passed for a structural reason — its pins are single-line (`/m` anchors match beside `\r`; `includes()` is EOL-blind) — now stated honestly in the leg's comment and routed through the normalizer regardless.
+
 ## Auto Run Result
 
 Status: done
 Blocking condition: none
 
-Implemented on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, baseline `b6da58d`; all work committed locally on `ARC-1-epic3` in the finalize commit — not pushed (push is lead-owned).
+Rework iteration 1 (trigger=smoke, rework 1 of 3) on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, baseline `d223f84`; this pass's work committed locally on `ARC-1-epic3` in the finalize commit — not pushed (push is lead-owned). The implement pass's full result stands at the baseline commit; this section covers this pass only.
 
-What landed (this story's 23 changed/added files):
-- `ci/scan-support.mjs` — DW-73 loud desync (ScannerDesyncError + desyncPos), regex-literal lexing, value-ending DIVISION_PRECEDING keywords.
-- `ci/lint-bans.mjs` + `.test.ts` (31 legs) — DW-8 widened transcendental + `**` set (sim-half only), DW-39 wall-clock both halves, own regex-lex copy, `--game` scoping + unknown-id + sourceless-scoped guards.
-- `ci/depcheck.mjs` + `.test.ts` (27 legs) — desync → per-file red citation, `--root` usage guard, zero-source skeleton guard.
-- `ci/manifest-lint.mjs` + `.test.ts` — `--game` scoping (3.1 script, conventions kept).
-- `ci/l1-gate.mjs` + `.test.ts` + `ci/l1-budgets.json` — DW-80 L1 runner: manifest seed (AD-9), sim factory via `generated/game-registry.ts`, attract-liveness, end-event inside the measured cap (moon-patrol cap 11686 = 2× endTick 5843), twin determinism, sandbox-clean; budgets non-object shape guard.
-- `ci/sealed-check.mjs` + `.test.ts` (9 legs) — ten-primitive dist scan, structural vite-shim recognition (full-token `.ep` + `fetch(<ident>.href,`), standing `/api/report` slot, machine report beside the bundle, missing/empty dist red.
-- `ci/touched-games.mjs` + `.test.ts` (5 legs) — diff→game selection, back-slash normalization, safe-side ALL.
-- `ci/ci-config.test.ts` — new: workflow invocation, SHA-pin cadence, L1-selection skeleton, skill-thinness pins.
-- `.claude/skills/contract-test/SKILL.md` — thin orchestrator over the five gate scripts, zero gate logic (AC6).
-- `.github/workflows/ci.yml` — AD-20 SHA-pinned per-push: typecheck + full suite + L0 gates, L1 for touched games (safe-side run-all, deleted-game guard), registry-drift leg, build + sealed-check.
-- `core/player.ts` + `core/player.test.ts` — DW-55 teleport seam guards (non-finite members, non-object pose), pose left whole.
-- `docs/game-authoring.md` §8 — per-game L1 budget recording checklist line.
-- `games/moon-patrol/sim/world_physics.test.js` — `**` → plain product (the widened walk covers sim-path tests; identical arithmetic).
-- `package.json` — `build` chains sealed-check after `vite build`.
-- this spec — triage log + this result.
+Scope closed: the single open `[Smoke]` item — every byte/text pin in `ci/ci-config.test.ts` over checked-out repo files is now line-ending-agnostic, pin strength unchanged, the item's `mutation:` line re-demonstrated, and the named suspect (the contract-test SKILL.md body-law pin) audited and pinned honestly. Nothing else in the story re-derived or widened (pre-answered override).
 
-Review breakdown: 4 layers, 33 findings — 20 patched in-pass, 5 rejected (each with reason above), 8 intent-checks false; high 0. `followup_review_recommended: true` (7 medium patches) — named risk: the skill's verdict relay is text-pinned only until 3.3's Registration executes it.
+What landed this pass (1 code file + this spec):
+- `ci/ci-config.test.ts` — ONE CRLF-normalizing reader `readRepoText(absPath)` sits behind every checked-out-file read (workflow, `package.json`, SKILL.md), single-sourced via canonical path consts so guard and read cannot drift; a NEW executed witness leg feeds the reader a self-created pure-CRLF fixture of the real workflow, asserts the raw CRLF bytes defeat the `/\n/`-spanning cadence pattern (the fresh-checkout failure mode itself), and asserts the pin holds through the reader — so the line-ending law runs on every platform, LF hosts included; the glue leg's scratch git now runs `-c core.autocrlf=false` (fixture bytes pinned against a host's global posture, no warning leak); the header states the line-ending law.
+- The SKILL.md suspect audit: its body-law pins are single-line (`/m` anchors match beside `\r`; `includes()` is EOL-blind) — the suspect passed for that structural reason, now stated in the leg's comment, and the read goes through the normalizer so a future multi-line pin cannot smuggle an LF-assumption in.
 
-Verification on the final tree (each command once; suites one-per-call): `npm run typecheck` exit 0; `lint-bans`/`depcheck`/`manifest-lint` exit 0; `l1-gate` GREEN (seed 1982, gameEnded at tick 5843, budget 11686); `gen-registry + git diff --exit-code -- generated/` NO-DRIFT; sweep `node --test "ci/**/*.test.ts" "core/contract/**/*.test.ts" "core/player.test.ts"` 180/180 pass, 0 skipped; `npm test` 649/649, 0 skipped; `npm run build` vite clean + "sealed-check: dist GREEN — 2 built file(s) scanned, 0 unexcepted outbound primitives; machine-enumerated exceptions: vite-modulepreload-shim x1"; standalone `node ci/sealed-check.mjs` same.
+Review breakdown: 4 layers, 11 rows — high 0, medium 1, low 8, false 2; 8 patched in-pass (one shared fix), 1 rejected (EC-R1, loud-fail posture), 2 false (intent checks); no deferrals. `followup_review_recommended: false` — the follow-up law names a re-review only for a patched high; none exists.
 
-Rule-19 mutation ledger (each: apply → observe red → revert byte-identically via file copies; no MUTATION-DEMO markers left on disk):
-1. l1-gate: conformance-liveness + autoplay-absent + twin-compare removals, cap 11686→5000, shape-guard removal — exactly the 6 targeted reds.
-2. scan-support: keyword removal → kw leg only (26/1); regex-lex disable → 3 reds (DW-46x73, DW-73-after, real-tree).
-3. lint-bans: keyword removal → kwdiv red (29/1); scoped-sourceless guard removal → new leg red (30/1).
-4. touched-games: back-slash normalization removal + empty→ALL → 2 targeted reds.
-5. ci.yml: parent-guess restore + `[ -d ]` removal + registry-step removal + SKILL step-3 deletion → 3 legs red.
-6. sealed: substring revert + name-exclusion revert + fetch-primitive removal → 4 reds incl. epicSpoof.
-7. depcheck: zero-source guard removal → skeleton leg red (26/1).
-8. player: non-object guard removal → DW-55 leg red (16/1).
+Verification on the final tree (each command once; suites one-per-call): `npm run typecheck` exit 0; `lint-bans`/`depcheck`/`manifest-lint` exit 0; `l1-gate` GREEN (seed 1982, gameEnded at tick 5843, budget 11686, sandbox-clean); `gen-registry + git diff --exit-code -- generated/` NO-DRIFT; sweep `node --test "ci/**/*.test.ts" "core/contract/**/*.test.ts" "core/player.test.ts"` 188/188 pass, 0 skipped (`ci/ci-config.test.ts` 8/8 incl. the witness leg); `npm test` 658/658, 0 skipped; `npm run build` vite clean + "sealed-check: dist GREEN — 2 built file(s) scanned, 0 unexcepted outbound primitives; machine-enumerated exceptions: vite-modulepreload-shim x1"; standalone `node ci/sealed-check.mjs` exit 0. Fresh-environment tiers (the smoke trigger): clean clone at d223f84 under `core.autocrlf=true` — pre-fix suite 6/7 red at "cadence shape" (the smoke red, reproduced); the fixed suite in that same clone 8/8 green. Rule-19 mutations for every pin this pass touched: the rework ledger under `## Verification`.
 
-Residual risks & forward notes:
+Residual risks & forward notes (re-confirmed this pass; no new ones):
 - Budgets measured on Node v24.16.0; CI runs Node 26 — tick counts are seed-deterministic, wall cost may shift; the 2× cap and the `measuredOn` label carry that.
 - When AD-26's kernel report lands, the literal `/api/report` in sealed-check's slot recognizer must survive — the exception is pre-authorized, not earned.
-- Accepted limitation (IA-5): sealed recognition is adjacency-windowed (300 chars, full-token `.ep`); a planted fetch beside the real shim still passes. Revisit at 3.15's final-bundle re-verify.
+- Accepted limitation (pass-1 IA-5): sealed recognition is adjacency-windowed (300 chars, full-token `.ep`); a planted fetch beside the real shim still passes. Revisit at 3.15's final-bundle re-verify.
 - The contract-test skill's relay is unexecuted until 3.3's Registration (the first machine consumer of the gate verdict).
 
 Deferred: none (`deferred: []`).
-
-Ledger inbox (8 entries): addressed DW-8, DW-39 (owner-decided widen at the epic-2 decision sheet — the lead's bookkeeping commit needs the AD-4/AD-3 spine sync per Rule 20, flagged in Design Notes), DW-73, DW-80, DW-55; declined DW-12, DW-15, DW-44 (browser-harness tier belongs to 3.7's L2 audits / 3.15 — a headless-browser runner would be a new third-party CI dependency, an escalation class).
 
 Plan-stage pass (2026-11-30): spec planned on dispatch `3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil`, halted after planning per the stage directive; validated at 13565a0. Key measured numbers (Node v24.16.0): conformance.test.ts 34.4 s isolated / loop combo 37.5 s, moon-patrol endTick 5843, dist = single hashed chunk with exactly one outbound primitive (the vite modulepreload polyfill `fetch`); TS type-stripped imports from plain `.mjs` work out of the box. `oversized` warning set (spec exceeds the 1,600-token template target).

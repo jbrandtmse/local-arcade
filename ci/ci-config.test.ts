@@ -10,19 +10,44 @@
 // deleted-game guard); the contract-test skill stays a thin text-pin
 // orchestrator over the same gate scripts; and nothing pushes, deploys, or
 // reaches a model — the cadence is pure repo machinery.
+//
+// Line-ending law: the pinned data files carry no `eol` attribute —
+// .gitattributes pins only *.ts (plus _bmad/scripts/*.sh) to LF — so on
+// a checkout with core.autocrlf=true the workflow, SKILL.md, and
+// package.json arrive as CRLF bytes while this .ts test file stays LF.
+// The pins' law is the files' content lines, never the checkout's EOL
+// bytes, so EVERY checked-out repo file is read through ONE
+// CRLF-normalizing reader below: after normalization each pattern faces
+// exactly the bytes an LF checkout shows (pin strength unchanged), the
+// pins stay honest at the content tier rather than by regex accident,
+// and the suite holds on any checkout platform — a self-created CRLF
+// fixture leg makes that law executed on every platform, LF included.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const WORKFLOW = path.join(REPO, ".github", "workflows", "ci.yml");
+const PKG_JSON = path.join(REPO, "package.json");
+const SKILL = path.join(REPO, ".claude", "skills", "contract-test", "SKILL.md");
+
+// The single line-ending-normalizing reader for every checked-out repo
+// file this suite pins (see the header law): CRLF -> LF at the read
+// site; every read site passes ONE canonical absolute path so an
+// existence guard and the read can never drift apart.
+// mutation: drop the .replace() — the self-created CRLF fixture leg
+// reddens on EVERY platform (LF included), and with CRLF-checked-out
+// subjects the cadence-shape leg reddens too.
+function readRepoText(absPath: string): string {
+  return readFileSync(absPath, "utf8").replace(/\r\n/g, "\n");
+}
 
 function workflowText(): string {
   assert.ok(existsSync(WORKFLOW), "AD-20 cadence file exists (.github/workflows/ci.yml) — Story 3.2 lands it (mutation: delete the file and every pin below is moot — this leg reddens first)");
-  return readFileSync(WORKFLOW, "utf8");
+  return readRepoText(WORKFLOW);
 }
 
 test("every uses: is a 40-hex commit-SHA pin from the allowed Actions only", () => {
@@ -40,7 +65,7 @@ test("every uses: is a 40-hex commit-SHA pin from the allowed Actions only", () 
 
 test("the job's Node matches package.json engines major (Stack-row law)", () => {
   const text = workflowText();
-  const pkg = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8")) as { engines: { node: string } };
+  const pkg = JSON.parse(readRepoText(PKG_JSON)) as { engines: { node: string } };
   const engineMajor = /\d+/.exec(pkg.engines.node)?.[0];
   const wfNode = /node-version:\s*"?(\d+)/.exec(text)?.[1];
   assert.ok(engineMajor, "engines names a major");
@@ -49,7 +74,7 @@ test("the job's Node matches package.json engines major (Stack-row law)", () => 
 
 test("every npm/node invocation in the YAML resolves to an existing script", () => {
   const text = workflowText();
-  const pkg = JSON.parse(readFileSync(path.join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  const pkg = JSON.parse(readRepoText(PKG_JSON)) as { scripts: Record<string, string> };
   for (const m of text.matchAll(/\bnpm (ci|test|run ([A-Za-z][\w-]*))/g)) {
     const script = m[2] ?? (m[1] === "ci" ? null : m[1]);
     if (script === null) continue; // npm ci is core npm, not a package script
@@ -91,12 +116,15 @@ test("L1 selection skeleton: full history, safe-side run-all, deleted-game guard
 // CR pass: the pins above prove the YAML SAYS the pipeline; this leg
 // proves the pipeline WORKS end-to-end — real git output, the comma
 // conversion, real touched-games selection — in a self-created throwaway
-// repo (hermetic: own temp dir, own commits, -c identities; no repo
-// history, no global git config). This is the script-side half no text
-// pin can see (the YAML-side half is pinned above).
+// repo (hermetic: own temp dir, own commits, -c identities, and
+// core.autocrlf=false so the scratch repo ignores a global line-ending
+// setting — the LF fixture bytes stay LF and no CRLF warnings leak into
+// the run; no repo history, no other global git config reaches it).
+// This is the script-side half no text pin can see (the YAML-side half
+// is pinned above).
 test("executed glue: git diff BASE..HEAD, comma-joined, selects exactly the touched game through touched-games", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ci-glue-"));
-  const git = (...gitArgs: string[]) => execFileSync("git", ["-C", dir, ...gitArgs], { encoding: "utf8" });
+  const git = (...gitArgs: string[]) => execFileSync("git", ["-c", "core.autocrlf=false", "-C", dir, ...gitArgs], { encoding: "utf8" });
   const id = ["-c", "user.email=ci-pin@invalid", "-c", "user.name=ci-pin"];
   mkdirSync(path.join(dir, "games", "alpha", "sim"), { recursive: true });
   mkdirSync(path.join(dir, "games", "beta", "sim"), { recursive: true });
@@ -116,12 +144,45 @@ test("executed glue: git diff BASE..HEAD, comma-joined, selects exactly the touc
   assert.equal(files, "games/alpha/sim/index.js,", `real git output through the join:\n${files}`);
   const touched = execFileSync(process.execPath, [path.join(REPO, "ci", "touched-games.mjs"), "--files", files], { encoding: "utf8" }).trim();
   assert.equal(touched, "alpha", `the touched game is selected from real git output — beta stays unselected (mutation: change touched-games.mjs to expect newline-separated input and the joined blob maps to NOTHING — empty or ALL, red here)`);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+// The checkout-posture law (header) needs an EXECUTED witness: every
+// routine machine-run path (the CI ubuntu runner, npm test on an LF
+// working copy) is LF-only, where the normalizer is a silent no-op —
+// that blindness is exactly what let the CRLF fresh-checkout red survive
+// every other leg. This leg feeds the reader real CRLF bytes from a
+// self-created fixture, so the law is observed on every platform, LF
+// included, and any future raw-read bypass of the reader is caught the
+// same way.
+test("readRepoText faces CRLF: the /-spanning cadence pin holds on a CRLF checkout on every platform", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ci-crlf-"));
+  try {
+    const file = path.join(dir, "ci.yml");
+    // Canonicalize first, then force CRLF — the fixture is pure CRLF no
+    // matter the host checkout's posture.
+    writeFileSync(file, readRepoText(WORKFLOW).replace(/\n/g, "\r\n"));
+    const raw = readFileSync(file, "utf8");
+    assert.ok(raw.includes("\r\n"), "the fixture really carries CRLF bytes");
+    assert.ok(!/^on:\n/m.test(raw), "raw CRLF bytes defeat the /-spanning cadence pattern — the fresh-checkout failure mode");
+    assert.match(
+      readRepoText(file),
+      /^on:\n\s+push:\n\s+pull_request:/m,
+      "through the reader the cadence pin holds on CRLF exactly as on LF (mutation: drop the .replace() from readRepoText — this leg reddens on EVERY platform, LF included)",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the contract-test skill stays a thin orchestrator over the gate scripts (AC6)", () => {
-  const skillPath = path.join(REPO, ".claude", "skills", "contract-test", "SKILL.md");
-  assert.ok(existsSync(skillPath), "the AC6 deliverable exists at .claude/skills/contract-test/SKILL.md (mutation: delete the file — the AC6 deliverable is gone and this leg reddens)");
-  const skill = readFileSync(skillPath, "utf8");
+  assert.ok(existsSync(SKILL), "the AC6 deliverable exists at .claude/skills/contract-test/SKILL.md (mutation: delete the file — the AC6 deliverable is gone and this leg reddens)");
+  // Every body-law pattern in this leg is single-line (the /m anchors
+  // match beside \r; includes() is EOL-blind), but the read goes through
+  // the normalizer: the honesty is by design, and a future multi-line
+  // body-law pin cannot smuggle an LF-assumption into this suite
+  // unnoticed.
+  const skill = readRepoText(SKILL);
   assert.match(skill, /^name:[ \t]*contract-test[ \t]*$/m, "the frontmatter slug is contract-test (mutation: rename the slug — the host never invokes the skill, red here)");
   for (const gate of ["ci/manifest-lint.mjs", "ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
     assert.ok(skill.includes(gate), `the skill step list must name ${gate} — the gate ladder IS the contract (mutation: delete one step line and the skill silently skips that gate, red here)`);
@@ -139,6 +200,9 @@ test("the contract-test skill stays a thin orchestrator over the gate scripts (A
 
 test("cadence shape: push + PR triggers, the full ladder, and nothing that pushes/deploys/reaches a model", () => {
   const text = workflowText();
+  // This /\n/-spanning pattern faces the normalized text (workflowText),
+  // so it holds under either checkout EOL posture; the branches:
+  // mutation named below reddens it either way.
   assert.match(text, /^on:\n\s+push:\n\s+pull_request:/m, "per-push + PR cadence (AD-20) (mutation: scope push: to a branches: filter and feature-branch pushes — the ARC-* epic branches — stop gating entirely, red here)");
   assert.match(text, /npm run typecheck/);
   assert.match(text, /npm test/);
