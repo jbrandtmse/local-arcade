@@ -1,159 +1,230 @@
 // AC6 pinning: the registry generator emits deterministically from the
-// provisional list (sorted, byte-identical re-emit), re-exports only sim
-// halves, and exits nonzero with a message on invalid entries.
+// arcade-ledger.json winners (AD-9/AD-11; Story 3.3 rewiring — the ledger
+// winner per id is the game list, seed/controls come from the winner's
+// Manifest, source paths derive by convention). Sorted, byte-identical
+// re-emit, re-exports sim halves only to the kernel; invalid ledgers and
+// bad winner fixtures exit nonzero with row-indexed/law citations and emit
+// NOTHING. New 3.3 legs: a `removed` winner emits nothing (the room's game
+// presence is ledger-driven through this seam); the highest revision wins;
+// a planted manifest-hash tamper dies pre-emission (validateLedger is the
+// one validator, imported by the generator — one validator, never two).
+// Story 1.10's simPath-home and '..'-relocation legs retire honestly: the
+// sim path is now convention-derived (games/<id>/sim/index.js), so no
+// relocatable path input exists; the existence half of that law stays pinned
+// ("sim source not found"). The list-side unknown-field and duplicate-id
+// legs retire the same way (rows are validated by validateLedger; the dup
+// fields/unknown-row-field laws are pinned in ledger-validate.test.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const GENERATOR = path.resolve(import.meta.dirname, "gen-registry.mjs");
+const REPO = path.resolve(import.meta.dirname, "..");
+
+// Fixture-local canonical-hash witness (the validator/append compute the same
+// law in tools/ledger-validate.mjs — the fixture needs the row hash to PLANT
+// a matching ledger, and this independent computation is itself a witness).
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = canonicalize((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+function refOf(doc: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonicalize(doc)), "utf8").digest("hex");
+}
+
+const SIM_SRC = "export function createSim() { return { tick() {}, events() { return []; }, snapshot() { return {}; } }; }\n";
+const PRES_SRC = "export function createPresentation() { return { canvas: { width: 0, height: 0, getContext: () => null }, drawFrame() {} }; }\n";
 
 function fixtureRoot(): string {
-  // Story 1.10 (DW-5): sim fixtures sit where the law requires,
-  // games/<id>/sim/; presentation fixtures stay put on purpose — the
-  // untouched presPath is the signal that the law binds simPath only.
   const dir = mkdtempSync(path.join(tmpdir(), "gen-registry-"));
-  for (const id of ["beta-game", "alpha"]) {
-    mkdirSync(path.join(dir, "games", id, "sim"), { recursive: true });
-    mkdirSync(path.join(dir, "sims", id), { recursive: true });
-    writeFileSync(
-      path.join(dir, "games", id, "sim", "sim.js"),
-      "export function createSim() { return { tick() {}, events() { return []; }, snapshot() { return {}; } }; }\n",
-    );
-    writeFileSync(
-      path.join(dir, "sims", id, "pres.js"),
-      "export function createPresentation() { return { canvas: { width: 0, height: 0, getContext: () => null }, drawFrame() {} }; }\n",
-    );
-  }
+  // The temp tree is outside the repo, so it needs its own ESM marker —
+  // Node would otherwise parse the fixture's .js sims as CommonJS.
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "gen-registry-fixture", private: true, type: "module" }));
+  fixtureRoots.push(dir);
   return dir;
 }
 
-function runGenerator(cwd: string, listName = "list.json", outName = "out/game-registry.ts"): string {
-  return execFileSync(process.execPath, [GENERATOR, "--cwd", cwd, "--list", listName, "--out", outName], {
-    encoding: "utf8",
-  });
+// Fixture hygiene (registry-e2e.test.ts's law): temp trees this suite
+// creates are removed at process exit — legs read their fixtures DURING
+// the test, so nothing leaks into %TEMP% run after run.
+const fixtureRoots: string[] = [];
+process.on("exit", () => {
+  for (const d of fixtureRoots) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+});
+
+interface GameFixture {
+  sim?: boolean; // plant games/<id>/sim/index.js (default true)
+  pres?: boolean; // plant games/<id>/presentation/adapter.js
+  manifest?: Record<string, unknown> | null; // null = no manifest.json at all
+  impulses?: unknown; // games/<id>/assets/impulse-mapping.json
+  attract?: unknown; // games/<id>/assets/attract-sound.json
 }
 
-function expectFailure(cwd: string, expected: string): string {
+function plantGame(dir: string, id: string, fix: GameFixture = {}): Record<string, unknown> {
+  const simDir = path.join(dir, "games", id, "sim");
+  mkdirSync(simDir, { recursive: true });
+  if (fix.sim !== false) writeFileSync(path.join(simDir, "index.js"), SIM_SRC);
+  let manifest: Record<string, unknown> = { id, seed: 7, controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [] } };
+  if (fix.manifest !== undefined) manifest = fix.manifest as Record<string, unknown>;
+  if (manifest !== null) {
+    writeFileSync(path.join(dir, "games", id, "manifest.json"), JSON.stringify(manifest, null, 2));
+  }
+  if (fix.pres) {
+    mkdirSync(path.join(dir, "games", id, "presentation"), { recursive: true });
+    writeFileSync(path.join(dir, "games", id, "presentation", "adapter.js"), PRES_SRC);
+  }
+  if (fix.impulses !== undefined) {
+    mkdirSync(path.join(dir, "games", id, "assets"), { recursive: true });
+    writeFileSync(path.join(dir, "games", id, "assets", "impulse-mapping.json"), JSON.stringify(fix.impulses));
+  }
+  if (fix.attract !== undefined) {
+    mkdirSync(path.join(dir, "games", id, "assets"), { recursive: true });
+    writeFileSync(path.join(dir, "games", id, "assets", "attract-sound.json"), JSON.stringify(fix.attract));
+  }
+  return manifest;
+}
+
+interface RowSpec {
+  gameId: string;
+  revision: number;
+  op?: "registered" | "refurbished" | "removed";
+  ref?: string; // default: sha256 of the on-disk manifest's canonical JSON
+}
+
+// plantLedger writes arcade-ledger.json with seq dense from 1 (row order is
+// the file order); ref defaults to the on-disk manifest's content hash —
+// tamper legs override it explicitly.
+function plantLedger(dir: string, rows: RowSpec[]): void {
+  const out = rows.map((r, i) => ({
+    gameId: r.gameId,
+    seq: i + 1,
+    revision: r.revision,
+    manifestRef: r.ref ?? refOf(JSON.parse(readFileSync(path.join(dir, "games", r.gameId, "manifest.json"), "utf8"))),
+    op: r.op ?? "registered",
+  }));
+  writeFileSync(path.join(dir, "arcade-ledger.json"), JSON.stringify(out, null, 2) + "\n");
+}
+
+function runGenerator(cwd: string, outName = "out/game-registry.ts"): string {
+  return execFileSync(process.execPath, [GENERATOR, "--cwd", cwd, "--out", outName], { encoding: "utf8" });
+}
+
+function expectFailure(cwd: string, expected: string, lawNote = ""): string {
   try {
     runGenerator(cwd);
   } catch (err) {
     const e = err as { status?: number; stderr?: string };
     assert.equal(e.status, 1, "generator must exit nonzero");
-    assert.ok(e.stderr.includes(expected), `stderr must cite ${expected}: ${e.stderr}`);
+    assert.ok(e.stderr.includes(expected), `stderr must cite ${expected}${lawNote ? ` (${lawNote})` : ""}: ${e.stderr}`);
     return e.stderr as string;
   }
-  assert.fail("generator should have exited nonzero");
+  assert.fail(`generator should have exited nonzero${lawNote ? ` (${lawNote})` : ""}`);
 }
 
-test("two fixture entries: sorted deterministic registry re-exporting sim halves", () => {
+test("two ledger winners: sorted deterministic registry re-exporting sim halves", () => {
   const dir = fixtureRoot();
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([
-      { id: "beta-game", simPath: "games/beta-game/sim/sim.js", seed: 7 },
-      { id: "alpha", simPath: "games/alpha/sim/sim.js" },
-    ]),
-  );
+  // beta-game carries the authored seed; alpha has neither seed nor controls
+  // (the Manifest's optional-in-gen fields: no seed, no controls).
+  plantGame(dir, "beta-game", { manifest: { id: "beta-game", seed: 7 } });
+  plantGame(dir, "alpha", { manifest: { id: "alpha" } });
+  plantLedger(dir, [{ gameId: "beta-game", revision: 1 }, { gameId: "alpha", revision: 1 }]);
   runGenerator(dir);
   const first = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
-  assert.ok(first.includes('import { createSim as gAlpha } from "../games/alpha/sim/sim.js";'));
-  assert.ok(first.includes('import { createSim as gBetaGame } from "../games/beta-game/sim/sim.js";'));
+  assert.ok(first.includes('import { createSim as gAlpha } from "../games/alpha/sim/index.js";'));
+  assert.ok(first.includes('import { createSim as gBetaGame } from "../games/beta-game/sim/index.js";'));
   assert.ok(first.indexOf("gAlpha") < first.indexOf("gBetaGame"), "entries sorted by id");
   assert.ok(first.includes('{ id: "alpha", createSim: gAlpha },'));
-  assert.ok(first.includes('{ id: "beta-game", seed: 7, createSim: gBetaGame },'));
-  assert.ok(!first.includes("createPresentation"), "an entry without presPath emits the sim half only (no presentation binding)");
+  assert.ok(first.includes('{ id: "beta-game", seed: 7, createSim: gBetaGame },'), "the seed travels from the winner's Manifest (AD-9 sole seed source)");
+  assert.ok(!first.includes("createPresentation"), "an entry without an adapter.js emits the sim half only (no presentation binding)");
   assert.ok(!first.includes("controls:"), "an entry without controls emits no vocab");
 
   runGenerator(dir);
   const second = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
-  assert.equal(second, first); // byte-identical across runs
+  assert.equal(second, first, "byte-identical across runs (mutation: derive the entry order from ledger row order instead of sorted ids, or let Manifest key order leak into the bytes, and the two re-emits differ — byte-stability is what makes the drift gate a gate, red here)");
 });
 
-// Story 1.5: the presentation half and the declared control vocab travel the
-// same deterministic path as the sim half.
-test("presPath + controls emit; the vocab keys are fixed-order regardless of list order; bad legs die loudly", () => {
+// The presentation half and the declared control vocab travel the same
+// deterministic path as the sim half. 3.3: the adapter path is conventional
+// (games/<id>/presentation/adapter.js) — present = bound, absent = skipped.
+test("presentation adapter + controls emit; vocab keys fixed-order regardless of Manifest key order", () => {
   const dir = fixtureRoot();
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([
-      { id: "alpha", simPath: "games/alpha/sim/sim.js", presPath: "sims/alpha/pres.js", controls: { aim: [], buttons: ["fire"], axes: ["move"], vocab: 1 } },
-    ]),
-  );
+  plantGame(dir, "alpha", {
+    pres: true,
+    // scrambled key order on disk — the emitted bytes must not depend on it
+    manifest: { id: "alpha", controls: { aim: [], buttons: ["fire"], axes: ["move"], vocab: 1 } },
+  });
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
   runGenerator(dir);
   const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
-  assert.ok(text.includes('import { createPresentation as pAlpha } from "../sims/alpha/pres.js";'), "presentation half imported beside the sim half");
+  assert.ok(text.includes('import { createPresentation as pAlpha } from "../games/alpha/presentation/adapter.js";'), "presentation half imported beside the sim half");
   assert.ok(
     text.includes('{ id: "alpha", createSim: gAlpha, createPresentation: pAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["fire"],"aim":[]} },'),
-    "entry carries both halves plus the declared vocab in fixed key order (byte-identical re-emits)",
+    "entry carries both halves plus the declared vocab in fixed key order (byte-identical re-emits) (mutation: reorder the controls keys differently in the emission code and the fixture's scrambled on-disk order leaks into bytes — red here)",
   );
+  // adapter absent = no presentation half, not a death (the old carrier's
+  // optional presPath law, re-anchored to the convention path).
+  rmSync(path.join(dir, "games", "alpha", "presentation", "adapter.js"));
+  runGenerator(dir);
+  assert.ok(!readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8").includes("createPresentation"), "a missing conventional adapter.js is skipped, not a build death");
+});
 
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", presPath: "sims/alpha/gone.js" }]));
-  expectFailure(dir, "presentation source not found");
-
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", controls: { vocab: 1, axes: "move", buttons: [], aim: [] } }]),
-  );
-  expectFailure(dir, "controls.axes must be an array of strings");
-
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", controls: { vocab: true, axes: [], buttons: [], aim: [] } }]),
-  );
-  expectFailure(dir, "controls.vocab must be a finite number");
-
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [], butons: ["fire"] } }]),
-  );
-  expectFailure(dir, "unknown controls field"); // a "butons" typo must not silently drop the buttons leg
+test("controls shape deaths survive the rewiring: bad leg types, bad vocab, unknown controls field", () => {
+  const dir = fixtureRoot();
+  const bad = (controls: unknown) => {
+    plantGame(dir, "alpha", { manifest: { id: "alpha", controls } });
+    plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  };
+  bad({ vocab: 1, axes: "move", buttons: [], aim: [] });
+  expectFailure(dir, "controls.axes must be an array of strings", "mutation: loosen the controls-shape check and a string axes rides the entry to seat-map time — a browser-tier failure the build gate exists to catch");
+  bad({ vocab: true, axes: [], buttons: [], aim: [] });
+  expectFailure(dir, "controls.vocab must be a finite number", "mutation: accept a boolean vocab and the vocabulary version law loses its version gate at the build");
+  bad({ vocab: 1, axes: ["move"], buttons: ["fire"], aim: [], butons: ["fire"] });
+  expectFailure(dir, "unknown controls field", "a 'butons' typo must not silently drop the buttons leg (mutation: ignore unknown controls fields and one mistyped letter removes a whole control category from the entry)");
 });
 
 // Story 1.6 (AC6 gate; AD-11/AD-18 data side): the authored impulse mapping
-// is validated at BUILD time (never fetched at runtime — the bundle stays
-// sealed) and embedded into the entry as parsed data in fixed (sorted) key
-// order. (AC3 is this story's NEXT-lettering pin, not this carrier.)
-test("impulsePath: parsed mapping embedded sorted; a bad reaction name, a missing file, and a non-object mapping die loudly", () => {
+// is validated at BUILD time and embedded as parsed data in fixed (sorted)
+// key order. 3.3: the asset path is conventional — ABSENT skips the embed,
+// PRESENT-but-bad dies at the build.
+test("impulse mapping embedded sorted; a bad reaction name and a non-object mapping die; an absent asset skips", () => {
   const dir = fixtureRoot();
-  writeFileSync(path.join(dir, "impulses.json"), JSON.stringify({ gameover: "slam", jump: "jump", hit: "flinch", explode: "flinch" }));
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", impulsePath: "impulses.json" }]),
-  );
+  plantGame(dir, "alpha", { impulses: { gameover: "slam", jump: "jump", hit: "flinch", explode: "flinch" } });
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
   runGenerator(dir);
   const first = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
   assert.ok(
-    first.includes('{ id: "alpha", createSim: gAlpha, impulses: {"explode":"flinch","gameover":"slam","hit":"flinch","jump":"jump"} },'),
+    first.includes('{ id: "alpha", seed: 7, createSim: gAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["fire"],"aim":[]}, impulses: {"explode":"flinch","gameover":"slam","hit":"flinch","jump":"jump"} },'),
     "the entry embeds the parsed mapping, keys sorted (the asset's key order never leaks into bytes)",
   );
   runGenerator(dir);
   assert.equal(readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8"), first, "byte-identical re-emit with a mapping present");
 
-  writeFileSync(path.join(dir, "impulses.json"), JSON.stringify({ jump: "shrug" }));
+  writeFileSync(path.join(dir, "games", "alpha", "assets", "impulse-mapping.json"), JSON.stringify({ jump: "shrug" }));
   expectFailure(dir, "is not a kernel reaction"); // a name outside the reaction library is a build error
 
-  writeFileSync(path.join(dir, "impulses.json"), JSON.stringify({ jump: "jump" }));
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", impulsePath: "gone.json" }]),
-  );
-  expectFailure(dir, "impulse mapping source not found");
-
-  writeFileSync(path.join(dir, "impulses.json"), "[]");
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", impulsePath: "impulses.json" }]),
-  );
+  writeFileSync(path.join(dir, "games", "alpha", "assets", "impulse-mapping.json"), "[]");
   expectFailure(dir, "impulse mapping must be an object");
+
+  rmSync(path.join(dir, "games", "alpha", "assets", "impulse-mapping.json"));
+  runGenerator(dir);
+  assert.ok(!readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8").includes("impulses"), "the conventional asset path absent = no impulses block (mutation: make an absent asset a hard error and optional-asset games — 3.9 proof games — could never register, red here)");
 });
 
 // Story 2.1 (AD-7/AD-18 data side): the attract-loop RECIPE is the sibling
 // asset — validated at BUILD, embedded as parsed data in fixed key order,
-// never fetched at runtime. Bad recipes/notes are build errors.
-test("attractSoundPath: recipe embedded fixed-key-order; missing file, bad shape, and bad notes die loudly", () => {
+// never fetched at runtime. Bad recipes/notes are build errors; absent = skip.
+test("attract recipe embedded fixed-key-order; missing-file death retires to skip; bad shapes die loudly", () => {
   const dir = fixtureRoot();
   const good = {
     sampleRate: 8000,
@@ -165,10 +236,9 @@ test("attractSoundPath: recipe embedded fixed-key-order; missing file, bad shape
       { start: 0.3, end: 0.5, freq: 440, amp: 0.25 },
     ],
   };
-  const entry = (recipePath: string) =>
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", attractSoundPath: recipePath }]);
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ notes: good.notes, wave: good.wave, gain: good.gain, loopSeconds: good.loopSeconds, sampleRate: good.sampleRate }));
-  writeFileSync(path.join(dir, "list.json"), entry("attract.json"));
+  plantGame(dir, "alpha", { attract: { notes: good.notes, wave: good.wave, gain: good.gain, loopSeconds: good.loopSeconds, sampleRate: good.sampleRate } });
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  const attractPath = path.join(dir, "games", "alpha", "assets", "attract-sound.json");
   runGenerator(dir);
   const first = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
   assert.ok(
@@ -178,163 +248,186 @@ test("attractSoundPath: recipe embedded fixed-key-order; missing file, bad shape
   runGenerator(dir);
   assert.equal(readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8"), first, "byte-identical re-emit with a recipe present");
 
-  writeFileSync(path.join(dir, "list.json"), entry("gone.json"));
-  expectFailure(dir, "attract sound recipe source not found");
+  const over = (recipe: unknown) => writeFileSync(attractPath, JSON.stringify(recipe));
+  over({ ...good, wafe: "square" });
+  expectFailure(dir, "unknown attract sound recipe field", "mutation: skip recipe validation and an unusable recipe sails through the build to throw at workbench BOOT instead — every leg below the build tier reddens on that");
 
-  writeFileSync(path.join(dir, "attract.json"), "[]");
-  writeFileSync(path.join(dir, "list.json"), entry("attract.json"));
-  expectFailure(dir, "attract sound recipe must be an object");
-
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, wafe: "square" }));
-  expectFailure(dir, "unknown attract sound recipe field");
-
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, sampleRate: 8000.5 }));
+  over({ ...good, sampleRate: 8000.5 });
   expectFailure(dir, "sampleRate must be an integer in [8000, 192000]");
 
   // The browser createBuffer range: a shape-valid but unusable recipe
   // would throw at BOOT (the workbench path) — the build gate owns it.
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, sampleRate: 4000 }));
+  over({ ...good, sampleRate: 4000 });
   expectFailure(dir, "sampleRate must be an integer in [8000, 192000]");
 
   // A render that rounds to zero samples is the same boot-throw family:
   // law-conforming legs throughout, the ROUNDED length is the empty one.
-  writeFileSync(
-    path.join(dir, "attract.json"),
-    JSON.stringify({ ...good, loopSeconds: 0.00005, notes: [{ start: 0, end: 0.00005, freq: 220, amp: 0.5 }] }),
-  );
+  over({ ...good, loopSeconds: 0.00005, notes: [{ start: 0, end: 0.00005, freq: 220, amp: 0.5 }] });
   expectFailure(dir, "renders an empty buffer");
 
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, gain: 1.2 }));
+  over({ ...good, gain: 1.2 });
   expectFailure(dir, "gain must be a finite number in [0, 1]");
 
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [] }));
+  over({ ...good, notes: [] });
   expectFailure(dir, "notes must be a non-empty array");
 
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [{ start: 0, end: 0.25, freq: 220, amp: 0.5, dur: 0.25 }] }));
+  over({ ...good, notes: [{ start: 0, end: 0.25, freq: 220, amp: 0.5, dur: 0.25 }] });
   expectFailure(dir, "attract sound note 0: unknown field");
 
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [{ start: 0, end: 0.6, freq: 220, amp: 0.5 }] }));
+  over({ ...good, notes: [{ start: 0, end: 0.6, freq: 220, amp: 0.5 }] });
   expectFailure(dir, "exceeds loopSeconds");
 
-  writeFileSync(path.join(dir, "attract.json"), JSON.stringify({ ...good, notes: [{ start: 0, end: 0.25, freq: -1, amp: 0.5 }] }));
+  over({ ...good, notes: [{ start: 0, end: 0.25, freq: -1, amp: 0.5 }] });
   expectFailure(dir, "freq must be positive");
 
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", attractSoundPat: "attract.json" }]));
-  expectFailure(dir, "unknown field"); // a list-side typo must not silently drop the recipe
+  writeFileSync(attractPath, "[]");
+  expectFailure(dir, "attract sound recipe must be an object");
+
+  // The recipe's path is conventional now: no path FIELD exists to mistype
+  // (the old attractSoundPat list-side typo leg retires with the carrier).
+  rmSync(attractPath);
+  runGenerator(dir);
+  assert.ok(!readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8").includes("attractSound"), "the conventional path absent = the recipe is skipped (sealed builds without an attract loop stay buildable)");
 });
 
-test("empty provisional list emits an empty registry", () => {
+test("an empty ledger ([]) emits an empty registry — the 1.1 empty posture survives the rewiring", () => {
   const dir = fixtureRoot();
-  writeFileSync(path.join(dir, "list.json"), "[]");
+  plantLedger(dir, []);
   runGenerator(dir);
   const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
   assert.ok(text.includes("export const gameRegistry: GameRegistryEntry[] = ["));
-  assert.equal(text.match(/import \{ createSim/g), null);
+  assert.equal(text.match(/import \{ createSim/g), null, "an empty ledger emits a module with zero game imports (mutation: make the empty ledger red like the missing-file case and the 1.1/1.2 empty-arcade posture can never boot — this leg is the carve-out witness, red here)");
 });
 
-test("invalid entries fail nonzero with a message", () => {
+test("a missing arcade-ledger.json dies with the tamper-posture citation and emits nothing", () => {
   const dir = fixtureRoot();
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "Bad Id", simPath: "games/alpha/sim/sim.js" }]));
-  expectFailure(dir, "kebab-case");
-
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "gone", simPath: "sims/gone/sim.js" }]));
-  expectFailure(dir, "not found");
-
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([
-      { id: "alpha", simPath: "games/alpha/sim/sim.js" },
-      { id: "alpha", simPath: "games/alpha/sim/sim.js" },
-    ]),
-  );
-  expectFailure(dir, "duplicate"); // law-conforming homes so the duplicate leg is what trips
-
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ simPath: "games/alpha/sim/sim.js" }]));
-  expectFailure(dir, "kebab-case"); // missing id
-
-  for (const cid of ["a1", "a-1"]) {
-    mkdirSync(path.join(dir, "games", cid, "sim"), { recursive: true });
-    writeFileSync(
-      path.join(dir, "games", cid, "sim", "sim.js"),
-      "export function createSim() { return { tick() {}, events() { return []; }, snapshot() { return {}; } }; }\n",
-    );
-  }
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([
-      { id: "a1", simPath: "games/a1/sim/sim.js" },
-      { id: "a-1", simPath: "games/a-1/sim/sim.js" },
-    ]),
-  );
-  expectFailure(dir, "collision"); // a1 and a-1 both map to gA1
-
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", seeds: 7 }]),
-  );
-  expectFailure(dir, "unknown field"); // a "seeds" typo must not silently drop the seed
-
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim/sim.js", seed: 2.5 }]),
-  );
-  expectFailure(dir, "seed must be an integer"); // the kernel track() gate rejects non-integer seeds; the build gate must not emit one
+  plantGame(dir, "alpha");
+  // no plantLedger: the root has no arcade-ledger.json
+  expectFailure(dir, "no ledger file at the repo root", "mutation: treat a missing file as the empty bootstrap ledger and a DELETED history boots an empty arcade silently — AD-9's tamper posture dies, red here");
+  assert.ok(!existsSync(path.join(dir, "out", "game-registry.ts")), "a missing ledger emits nothing (build tamper posture)");
 });
 
-// Story 1.10 (DW-5, AC2; AD-1/AD-2/AD-13): the sim half's location is a
-// build-step law — a wrong home or a `..` relocation dies naming the law,
-// and nothing is emitted.
-test("simPath law: a wrong home and a '..' traversal fail nonzero naming the law", () => {
+// AD-9 tamper-detectability: the winner row's manifestRef must equal the
+// Manifest's canonical-JSON hash — content drift with no new row dies
+// PRE-EMISSION (validateLedger is imported by the generator: one validator).
+test("a planted manifest-hash tamper dies pre-emission citing the drift (AD-9)", () => {
   const dir = fixtureRoot();
-  writeFileSync(path.join(dir, "sims", "alpha", "loose-sim.js"), "export function createSim() { return { tick() {}, events() { return []; }, snapshot() { return {}; } }; }\n");
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "alpha", simPath: "sims/alpha/loose-sim.js" }]));
-  expectFailure(dir, "must resolve strictly under games/alpha/sim/");
+  plantGame(dir, "alpha", { manifest: { id: "alpha", seed: 7 } });
+  plantLedger(dir, [{ gameId: "alpha", revision: 1, ref: "0".repeat(64) }]);
+  const err = expectFailure(dir, "manifestRef does not match sha256", "mutation: have the shared validator check row shape only and never re-hash the Manifest — content drift with no new row ships, the ledger's content-addressing law dies, red here");
+  assert.ok(err.includes("(alpha)"), "the citation names the drifting gameId");
+  assert.ok(!existsSync(path.join(dir, "out", "game-registry.ts")), "an invalid ledger emits nothing");
+});
 
-  // the '..' collapses lexically at resolve time (games/core/evil.js) —
-  // the file exists where the normalized path lands, and the law still
-  // names the sim home, proving the relocation cannot smuggle a sim in
-  mkdirSync(path.join(dir, "games", "core"), { recursive: true });
-  writeFileSync(path.join(dir, "games", "core", "evil.js"), "export const evil = 1;\n");
+test("ledger row laws reach the generator through the shared validator: unknown row field, bad kebab id, seq gap (row-indexed)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
   writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([{ id: "moon-patrol", simPath: "games/moon-patrol/../core/evil.js" }]),
+    path.join(dir, "arcade-ledger.json"),
+    JSON.stringify([{ gameId: "alpha", seq: 1, revision: 1, manifestRef: "0".repeat(64), op: "registered", extra: 1 }], null, 2) + "\n",
   );
-  expectFailure(dir, "must resolve strictly under games/moon-patrol/sim/"); // the relative check normalizes; .. is dead
+  expectFailure(dir, 'unknown row field "extra"');
+
+  writeFileSync(
+    path.join(dir, "arcade-ledger.json"),
+    JSON.stringify([{ gameId: "Bad Id", seq: 1, revision: 1, manifestRef: "0".repeat(64), op: "registered" }], null, 2) + "\n",
+  );
+  expectFailure(dir, "gameId must be kebab-case");
+
+  writeFileSync(
+    path.join(dir, "arcade-ledger.json"),
+    JSON.stringify(
+      [
+        { gameId: "alpha", seq: 1, revision: 1, manifestRef: "0".repeat(64), op: "registered" },
+        { gameId: "alpha", seq: 3, revision: 2, manifestRef: "0".repeat(64), op: "refurbished" },
+      ],
+      null,
+      2,
+    ) + "\n",
+  );
+  const err = expectFailure(dir, "seq must be exactly 2");
+  assert.ok(err.includes("row 1 (alpha)"), `citations are row-indexed (mutation: strip the row index from the validator messages and every ledger citation becomes unlocatable — this match is the witness, red here):\n${err}`);
+});
+
+test("a winner missing the conventional sim source dies naming the law and emits nothing", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha", { sim: false }); // games/alpha/sim/index.js absent
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  expectFailure(dir, "sim source not found: games/alpha/sim/index.js", "mutation: drop the existence check and the generated module dies at IMPORT time in the browser tier instead of at the build — the build-tier citation law, red here");
   assert.ok(!existsSync(path.join(dir, "out", "game-registry.ts")), "a failing entry emits nothing");
 });
 
-// QA (Story 1.10, DW-5 gap): the law's empty-relative leg. A simPath that
-// names the games/<id>/sim/ DIRECTORY itself passes existsSync, and the
-// relative path is empty — the generator must die on the law, not emit an
-// import of a directory.
-test("simPath law: naming the games/<id>/sim/ directory itself dies naming the law and emits nothing", () => {
+test("identifier collision a1/a-1 dies; a non-integer Manifest seed dies; both emit nothing", () => {
   const dir = fixtureRoot();
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify([{ id: "alpha", simPath: "games/alpha/sim" }]));
-  expectFailure(dir, "must resolve strictly under games/alpha/sim/");
-  assert.ok(!existsSync(path.join(dir, "out", "game-registry.ts")), "a directory-as-simPath entry emits nothing");
+  for (const cid of ["a1", "a-1"]) plantGame(dir, cid, { manifest: { id: cid } });
+  plantLedger(dir, [{ gameId: "a1", revision: 1 }, { gameId: "a-1", revision: 1 }]);
+  expectFailure(dir, "collision", "a1 and a-1 both map to gA1 (mutation: drop the localName collision guard and one game silently shadows the other in the emitted module, red here)");
+
+  const dir2 = fixtureRoot();
+  plantGame(dir2, "alpha", { manifest: { id: "alpha", seed: 2.5 } });
+  plantLedger(dir2, [{ gameId: "alpha", revision: 1 }]);
+  expectFailure(dir2, "seed must be an integer", "the kernel track() gate rejects non-integer seeds; the build gate must not emit one (mutation: emit the seed unvalidated and the arcade crashes at boot instead of failing the build)");
 });
 
-// QA (Story 2.1, AC7 gap): the SHIPPED bundle carries the attract loop.
-// The AC claims "the recipe is embedded"; every other attract pin reads
-// the asset file directly, and the regeneration test only proves committed
-// == regenerated - a pipeline that consistently stops carrying the recipe
-// (list leg dropped, regenerated, committed together) keeps the whole
-// pre-QA suite green while the shipped bundle goes silent. This pin walks
-// the whole chain: authored asset -> provisional list -> the embed's
-// parsed content, so the sealed build's attract loop has a suite leg.
-test("the shipped registry embeds the authored attract recipe end to end (asset -> list -> committed module)", () => {
-  const repo = path.resolve(import.meta.dirname, "..");
-  const list = JSON.parse(readFileSync(path.join(repo, "tools", "registry-list.json"), "utf8")) as Array<Record<string, unknown>>;
-  const entry = list.find((e) => e.id === "moon-patrol");
-  assert.ok(entry, "the provisional list carries the moon-patrol entry");
-  assert.equal(entry.attractSoundPath, "games/moon-patrol/assets/attract-sound.json", "the entry names the authored asset: the recipe's only path into the bundle (AD-11/AD-18)");
-  const assetPath = path.resolve(repo, entry.attractSoundPath as string);
-  assert.ok(existsSync(assetPath), "the named asset exists");
+// AD-9/AD-11 matrix row: the room's game presence is a function of the
+// ledger. A `removed` winner (3.8's flow, vocabulary already legal) vanishes
+// from gameRegistry while the validator stays green.
+test("a removed winner emits nothing — the id leaves the registry, siblings stay", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantGame(dir, "beta-game");
+  plantLedger(dir, [
+    { gameId: "alpha", revision: 1 },
+    { gameId: "beta-game", revision: 1 },
+    { gameId: "beta-game", revision: 2, op: "removed", ref: "f".repeat(64) }, // 3.8 flows may drop the manifest; no live obligation
+  ]);
+  runGenerator(dir); // validator green (removed winner has no manifest obligation)
+  const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(!text.includes("beta-game"), "the removed id has no import and no entry (mutation: emit removed winners anyway and a de-registered game keeps booting its sim in the sealed bundle — red here)");
+  assert.ok(text.includes('{ id: "alpha", seed: 7, createSim: gAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["fire"],"aim":[]} },'), "the live sibling stays placed");
+});
+
+// AD-9 highest-revision-wins law, observed through the emission: the rev2
+// Manifest's seed/controls are the entry's bytes.
+test("the highest revision wins: a planted refurbished rev2 supplies the entry's seed and controls", () => {
+  const dir = fixtureRoot();
+  const rev1 = { id: "alpha", seed: 7, controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [] } };
+  plantGame(dir, "alpha", { manifest: rev1 });
+  const ref1 = refOf(rev1);
+  const rev2 = { id: "alpha", seed: 4242, controls: { vocab: 1, axes: ["move"], buttons: ["jump", "fire"], aim: [] } };
+  writeFileSync(path.join(dir, "games", "alpha", "manifest.json"), JSON.stringify(rev2, null, 2)); // refurbish lands new manifest bytes
+  plantLedger(dir, [
+    { gameId: "alpha", revision: 1, ref: ref1 },
+    { gameId: "alpha", revision: 2, op: "refurbished" }, // ref defaults to the on-disk (rev2) manifest
+  ]);
+  runGenerator(dir);
+  const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(
+    text.includes('{ id: "alpha", seed: 4242, createSim: gAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["jump","fire"],"aim":[]} },'),
+    `the entry reflects rev2's Manifest bytes, not rev1's (mutation: take the FIRST row per id as the winner and seed 7 rides the emission — red here):\n${text}`,
+  );
+});
+
+// QA (Story 2.1, AC7 gap; re-anchored for 3.3): the SHIPPED bundle carries
+// the attract loop. The AC claims "the recipe is embedded"; the regeneration
+// pin only proves committed == regenerated — a pipeline that consistently
+// stops carrying the recipe keeps every other leg green while the shipped
+// bundle goes silent. This pin walks the whole chain: authored asset ->
+// ledger winner -> the embed's parsed content.
+test("the shipped registry embeds the authored attract recipe end to end (asset -> ledger winner -> committed module)", () => {
+  const ledger = JSON.parse(readFileSync(path.join(REPO, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
+  const row = ledger.find((r) => r.gameId === "moon-patrol");
+  assert.ok(row, "the ledger carries the moon-patrol winner (registered through tools/ledger-append.mjs — never hand-written)");
+  assert.equal(row!.op, "registered", "the bootstrap row is a registered op");
+  const manifest = JSON.parse(readFileSync(path.join(REPO, "games", "moon-patrol", "manifest.json"), "utf8")) as Record<string, unknown>;
+  assert.equal(row!.manifestRef, refOf(manifest), "the row's manifestRef matches the Manifest's canonical-JSON hash (content-addressed, checkout-EOL immune — AD-9)");
+  const assetPath = path.resolve(REPO, "games/moon-patrol/assets/attract-sound.json");
+  assert.ok(existsSync(assetPath), "the conventional asset path exists");
   const authored = JSON.parse(readFileSync(assetPath, "utf8")) as { sampleRate: number; loopSeconds: number; wave: string; gain: number; notes: Array<Record<string, number>> };
-  execFileSync(process.execPath, [GENERATOR], { cwd: repo, encoding: "utf8" }); // byte-identical regeneration (the existing pin proves it)
-  const text = readFileSync(path.join(repo, "generated", "game-registry.ts"), "utf8");
+  execFileSync(process.execPath, [GENERATOR], { cwd: REPO, encoding: "utf8" }); // byte-identical regeneration (the existing pin proves it)
+  const text = readFileSync(path.join(REPO, "generated", "game-registry.ts"), "utf8");
   const embed = text.match(/attractSound: (\{.*?\}) },/);
-  assert.ok(embed, "the committed module embeds attractSound (mutation: drop attractSoundPath from tools/registry-list.json AND regenerate - the embed vanishes, every other test stays green, red lands here)");
+  assert.ok(embed, "the committed module embeds attractSound (mutation: rename games/moon-patrol/assets/attract-sound.json AND regenerate - the embed vanishes, every other test stays green, red lands here)");
   assert.deepEqual(
     JSON.parse(embed[1]!),
     {
@@ -348,41 +441,10 @@ test("the shipped registry embeds the authored attract recipe end to end (asset 
   );
 });
 
-// QA (Story 2.1, matrix row "Malformed attract recipe" gap): the AC pins
-// the FAILURE TEXT's substrings; nothing pinned that the message is
-// ENTRY-INDEXED - the idiom that says WHICH entry reddens the build. A
-// generator that dropped the "entry <i> (<id>): " prefix sailed every
-// substring pin green.
-test("malformed attract recipes fail naming the entry index and id (the entry-indexed message law)", () => {
-  const dir = fixtureRoot();
-  writeFileSync(path.join(dir, "attract.json"), "[]");
-  writeFileSync(
-    path.join(dir, "list.json"),
-    JSON.stringify([
-      { id: "alpha", simPath: "games/alpha/sim/sim.js" },
-      { id: "beta-game", simPath: "games/beta-game/sim/sim.js", attractSoundPath: "attract.json" },
-    ]),
-  );
-  try {
-    runGenerator(dir);
-  } catch (err) {
-    const e = err as { status?: number; stderr?: string };
-    assert.equal(e.status, 1, "generator must exit nonzero");
-    assert.match(
-      e.stderr as string,
-      /entry 1 \(beta-game\): attract sound recipe must be an object/,
-      "the failure names the entry's list position AND its id (index 1, not a hardcoded entry 0)",
-    );
-    return;
-  }
-  assert.fail("generator should have exited nonzero");
-});
-
-test("the repo's own list regenerates the committed registry byte-identically", () => {
-  const repo = path.resolve(import.meta.dirname, "..");
-  const committedPath = path.join(repo, "generated", "game-registry.ts");
+test("the repo's own ledger regenerates the committed registry byte-identically", () => {
+  const committedPath = path.join(REPO, "generated", "game-registry.ts");
   const before = readFileSync(committedPath, "utf8");
-  const out = execFileSync(process.execPath, [GENERATOR], { cwd: repo, encoding: "utf8" });
+  const out = execFileSync(process.execPath, [GENERATOR], { cwd: REPO, encoding: "utf8" });
   assert.ok(out.includes("gen-registry:"));
   let after: string;
   try {
@@ -394,6 +456,6 @@ test("the repo's own list regenerates the committed registry byte-identically", 
   }
   if (after !== before) {
     writeFileSync(committedPath, before); // leave the tree as found; the pin still fails
-    assert.fail("registry regeneration is not byte-identical to the committed module");
+    assert.fail("registry regeneration is not byte-identical to the committed module (mutation: change ANY byte of the emission template — header comment, key order, indentation — and the committed module stops round-tripping; the loop-command drift gate reddens on the same edit, red here)");
   }
 });

@@ -134,7 +134,7 @@ Your sim may **not be ticked every real-world second**: distant machines sleep a
 
 ## 7. Manifest essentials (AD-12)
 
-Written by the Registration skill against `ci/manifest-schema.json`; relevant to authoring:
+Written by the metadata skill against `ci/manifest-schema.json` (since Story 3.3 authoring and placement split: the Registration skill never edits the Manifest — it only places the authored file's row in the ledger); relevant to authoring:
 
 - `id` = kebab-case = directory name, stable across refurbish.
 - `seed` — the *sole* seed source for derived instances.
@@ -144,7 +144,7 @@ Written by the Registration skill against `ci/manifest-schema.json`; relevant to
 
 ### Attract-loop recipe (`assets/attract-sound.json`, Story 2.1, AD-7)
 
-The Core Audio Manager owns the one WebAudio graph; your Cabinet's attract sound is **plain data** the build inlines into the registry. The attract-sound path lives on the provisional registry entry (`tools/registry-list.json`) — it is NOT a manifest field (AD-12's field set has no `attractSoundPath`, and `ci/manifest-lint.mjs` rejects it as an unknown key; the field enters the manifest only when the spine's AD-12 list gains it); `tools/gen-registry.mjs` shape-validates it and embeds it (a bad recipe fails the build, never the browser). Shape and enforced bounds:
+The Core Audio Manager owns the one WebAudio graph; your Cabinet's attract sound is **plain data** the build inlines into the registry. The recipe lives at the conventional path `games/<game-id>/assets/attract-sound.json` — since Story 3.3 there is no path to set anywhere: `tools/gen-registry.mjs` derives it from the game's `arcade-ledger.json` winner row, and when the file is present it shape-validates and embeds it; when absent the entry simply carries no attract sound (a bad recipe fails the build, never the browser). It is still NOT a manifest field (AD-12's field set has no `attractSoundPath`, and `ci/manifest-lint.mjs` rejects it as an unknown key; the field enters the manifest only when the spine's AD-12 list gains it). Shape and enforced bounds:
 
 ```json
 { "sampleRate": 22050, "loopSeconds": 1.6, "wave": "square", "gain": 0.45,
@@ -178,6 +178,6 @@ Run before asking for review — every line is a lint rule:
 - [ ] manifest: schema-valid, `controls` declared, attribution intact
 - [ ] `ci/l1-budgets.json`: record your game's measured L1 budget (DW-80) — run `node ci/l1-gate.mjs --game <id>`, read the citation's endTick, and add `"<id>": { "autoplayCap": <2x endTick>, "measuredEndTick": <endTick>, "measuredOn": "<node version>" }`; an unrecorded game falls back to the 40000 default cap
 
-The gate ladder (Story 3.2, the same one CI runs per push): `node ci/manifest-lint.mjs --game <id>`, `node ci/lint-bans.mjs --game <id>`, `node ci/depcheck.mjs` (repo-wide — the direction law has no per-game scope), then headless L1: `node ci/l1-gate.mjs --game <id>` runs the sim through the contract at dt 1/60 inside the recorded tick budget in `ci/l1-budgets.json` — cap overrun with no `gameEnded`/`roundBreak` is red, and every number there names the interpreter it was measured on. For a built bundle, `node ci/sealed-check.mjs` rides `npm run build`. The `contract-test` skill orchestrates the whole ladder and relays exit codes verbatim.
+The gate ladder (Story 3.2, the same one CI runs per push): `node ci/manifest-lint.mjs --game <id>`, `node ci/lint-bans.mjs --game <id>`, `node ci/depcheck.mjs` (repo-wide — the direction law has no per-game scope), then headless L1: `node ci/l1-gate.mjs --game <id>` runs the sim through the contract at dt 1/60 inside the recorded tick budget in `ci/l1-budgets.json` — cap overrun with no `gameEnded`/`roundBreak` is red, and every number there names the interpreter it was measured on. For a built bundle, `node ci/sealed-check.mjs` rides `npm run build`. The `contract-test` skill orchestrates the whole ladder and relays exit codes verbatim. Story 3.3 added the machine consumer of the same verdict: `node tools/ledger-append.mjs --game <id>` runs the ladder itself and appends your game's registration row to `arcade-ledger.json` ONLY when every leg exits 0 — a red gate stops the run and the ledger is never touched (red gate = game cannot be placed).
 
-When gates are green, the Registration skill appends the ledger line and the room places your cabinet. That's the install.
+When gates are green, the Registration skill runs the append tool, the ledger gains your row, and the room places your cabinet. That's the install.

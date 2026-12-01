@@ -5,7 +5,7 @@
 // twin hash/payload divergence, grammar violations). The real Moon Patrol
 // sim passes the same runner headless to a canonical end state inside a
 // generous cap, and its delivered tick-input slots pin the declared scheme
-// (axes.move, buttons.start/jump/fire — the manifest↔registry-list parity
+// (axes.move, buttons.start/jump/fire — the manifest↔generated-entry parity
 // set; the sim's read side is pinned by the lint-bans real-repo witness).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -219,7 +219,7 @@ test("the REAL Moon Patrol sim passes conformance headless to an end state withi
   assert.deepEqual(
     report.observedSlotPaths,
     ["axes.move", "buttons.fire", "buttons.jump", "buttons.start"],
-    "the sim's tick input contains exactly its declared scheme (manifest↔registry-list parity; mutation: drop 'fire' from the declared list and the grammar check reddens the whole leg)",
+    "the sim's tick input contains exactly its declared scheme (manifest↔generated-entry parity; mutation: drop 'fire' from the declared list and the grammar check reddens the whole leg)",
   );
   const [first, second] = report.autoplayRuns;
   assert.ok(first != null && second != null && report.autoplayRuns.length === 2);

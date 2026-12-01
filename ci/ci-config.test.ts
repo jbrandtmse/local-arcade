@@ -8,7 +8,9 @@
 // build via npm run build) is present; the L1 SELECTION skeleton keeps its
 // safe sides (full history, run-all when the diff base is unresolvable,
 // deleted-game guard); the contract-test skill stays a thin text-pin
-// orchestrator over the same gate scripts; and nothing pushes, deploys, or
+// orchestrator over the same gate scripts, as do Story 3.3's metadata and
+// registration skills over their one tool each; npm run build leads with
+// the ledger validator; and nothing pushes, deploys, or
 // reaches a model — the cadence is pure repo machinery.
 //
 // Line-ending law: the pinned data files carry no `eol` attribute —
@@ -216,6 +218,50 @@ test("the contract-test skill stays a thin orchestrator over the gate scripts (A
   // owns.)
   assert.match(skill, /GREEN only if every executed step exits 0/, "the verdict law binds the VERBATIM exit codes, not a summary (mutation: delete the Rules section from SKILL.md — the frontmatter description and intro prose still mention exit codes, but this law lives only in Rules and this pin reddens)");
   assert.match(skill, /red gate = game cannot be placed/, "the red-gate verdict law, exact bytes (mutation: delete the Rules verdict line — the intro's looser 'a red gate means the game cannot be placed' no longer answers this match, red here)");
+});
+
+// Story 3.3 (AC: the metadata and registration skills are thin
+// orchestrators — "the skills contain no gate logic"; AD-9's ledger law
+// gets its machine writer). Same text-tier posture and readRepoText
+// normalizer as the contract-test leg above.
+test("the metadata + registration skills stay thin orchestrators (Story 3.3)", () => {
+  const metadata = path.join(REPO, ".claude", "skills", "metadata", "SKILL.md");
+  const registration = path.join(REPO, ".claude", "skills", "registration", "SKILL.md");
+  assert.ok(existsSync(metadata), "the metadata skill exists at .claude/skills/metadata/SKILL.md (mutation: delete the file — the Manifest-authoring deliverable is gone, red here)");
+  assert.ok(existsSync(registration), "the registration skill exists at .claude/skills/registration/SKILL.md (mutation: delete the file — the ledger's human-facing entry point is gone, red here)");
+  const meta = readRepoText(metadata);
+  const reg = readRepoText(registration);
+  assert.match(meta, /^name:[ \t]*metadata[ \t]*$/m, "the frontmatter slug is metadata (mutation: rename the slug — the host never invokes the skill, red here)");
+  assert.match(reg, /^name:[ \t]*registration[ \t]*$/m, "the frontmatter slug is registration (mutation: rename the slug — the host never invokes the skill, red here)");
+  // metadata: authors the Manifest and nothing else; acceptance is the
+  // schema gate's verdict; buildRef is STAMPED, never typed (AD-11/AD-12).
+  assert.match(meta, /git rev-parse HEAD/, "buildRef is stamped from the introducing commit (AD-11/AD-12) (mutation: drop the stamp law — hand-typed hashes still pass the pattern check and provenance dies, red here)");
+  assert.ok(meta.includes("ci/manifest-lint.mjs"), "the skill's acceptance IS the schema gate's verdict (mutation: delete the acceptance step — the skill authors manifests nothing validates, red here)");
+  for (const field of ["title", "originalYear", "attribution", "cabinetType", "scoreHigherIsBetter", "rulesText", "buildRef"]) {
+    assert.ok(meta.includes(field), `the collection list names the required Manifest field ${field} (mutation: drop a field from the list — authored Manifests arrive incomplete and only the gate discovers it, red here)`);
+  }
+  // registration: one command — the append tool is the machine consumer of
+  // the gate verdict; the skill adds no ladder, no thresholds.
+  assert.ok(reg.includes("tools/ledger-append.mjs"), "the one command is the append tool (mutation: swap the command for a bare echo — 'registration' then appends nothing while every sibling pin stays green, red here)");
+  assert.match(reg, /red gate = game cannot be placed/, "the red-gate verdict law, exact bytes (mutation: soften the verdict prose and a red game reads as 'almost placed', red here)");
+  assert.match(reg, /nothing was appended/, "the refusal half of the verdict: the ledger stays untouched on red (mutation: delete it and a red run looks like a partial success, red here)");
+  assert.match(reg, /Never edit .*arcade-ledger\.json/s, "the never-edit law names the LEDGER itself — a hand-inserted row is tampering, and the validator reddens the build (mutation: delete the law and 'just fix the JSON' becomes a plausible agent move, red here)");
+  // Thinness, machine-checked: neither skill enumerates the ladder —
+  // gate logic lives in ci/ scripts, the ladder inside the append tool.
+  for (const gate of ["ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
+    assert.ok(!meta.includes(gate), `the metadata skill must not name ${gate} — it holds no gate logic (mutation: paste the ladder into this skill and two owners of the step list appear, red here)`);
+    assert.ok(!reg.includes(gate), `the registration skill must not name ${gate} — the append tool orchestrates the ladder (mutation: re-list the steps here and the skill/tool pair can drift apart, red here)`);
+  }
+  assert.ok(!meta.includes("tools/ledger-append.mjs"), "metadata never registers — authoring and placement split cleanly (AD-9: the Manifest is authored before it is placed)");
+});
+
+test("npm run build leads with the ledger validator, then vite, then the seal (Story 3.3)", () => {
+  const pkg = JSON.parse(readRepoText(PKG_JSON)) as { scripts: Record<string, string> };
+  assert.match(
+    pkg.scripts.build,
+    /^node tools\/ledger-validate\.mjs && vite build && node ci\/sealed-check\.mjs$/,
+    "the build chain: the ledger is validated FIRST — an invalid or tampered arcade-ledger.json stops the build before vite runs (AD-9) — then the bundle is built, then sealed (mutation: drop the validator step and a hand-edited ledger ships; move it after vite and an invalid input burns a full build first — either edit reddens this pin)",
+  );
 });
 
 test("cadence shape: push + PR triggers, the full ladder, and nothing that pushes/deploys/reaches a model", () => {

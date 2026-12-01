@@ -1,0 +1,353 @@
+// Story 3.3 pinning: the registration append tool — the first machine
+// consumer of the gate verdict (FR-8/FR-17, AD-9). One leg per I/O matrix
+// row, all against mkdtemp fixture trees mirroring ci/l1-gate.test.ts's
+// fixture shape (fixture root carries its own package.json ESM marker, core/,
+// games/mini manifest + sim, generated registry, ci/l1-budgets.json) — the
+// gate legs are the repo's REAL ci/ scripts executed against the fixture
+// root (--root), never mocks. Green append: exit 0 and the row carries
+// {gameId, seq 1, revision 1, manifestRef == sha256(canonical manifest
+// JSON), op "registered"}; manifest bytes unchanged. Red gate (lint-red sim,
+// cap overrun): non-zero, the failing script's citations relayed, the ledger
+// absent or byte-identical — red gate = game cannot be placed. Appending
+// onto a tampered history is refused (shared validator). The end-to-end leg
+// runs in a scratch GIT repo: registration changes ONLY arcade-ledger.json
+// (+ games/<id>/) — zero Core files (FR-8) — with depcheck green.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const TOOL = path.resolve(import.meta.dirname, "ledger-append.mjs");
+const VALIDATE = path.resolve(import.meta.dirname, "ledger-validate.mjs");
+const REPO = path.resolve(import.meta.dirname, "..");
+
+interface RunResult {
+  status: number;
+  stdout: string;
+  stderr: string;
+}
+
+function runTool(script: string, rootDir: string, extraArgs: string[] = []): RunResult {
+  try {
+    const stdout = execFileSync(process.execPath, [script, "--root", rootDir, ...extraArgs], { encoding: "utf8" });
+    return { status: 0, stdout, stderr: "" };
+  } catch (err) {
+    const e = err as { status?: number; stdout?: string; stderr?: string };
+    return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+  }
+}
+
+function runAppend(rootDir: string, extraArgs: string[] = ["--game", "mini"]): RunResult {
+  return runTool(TOOL, rootDir, extraArgs);
+}
+
+// Local canonical-hash witness for the manifestRef equality pins.
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = canonicalize((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+function refOf(doc: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonicalize(doc)), "utf8").digest("hex");
+}
+
+function manifestJson(over: Record<string, unknown> = {}): string {
+  return JSON.stringify(
+    { id: "mini", title: "Mini", originalYear: 1980, attribution: "fixture", cabinetType: "stand-up", seed: 4242, busy: 0.5, controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [] }, scoreHigherIsBetter: true, rulesText: "assets/rules.txt", buildRef: "0123456789abcdef0123456789abcdef01234567", ...over },
+    null,
+    2,
+  );
+}
+
+// The fixture sim, in the conformance.test.ts / l1-gate fixture shape.
+// `kind` plants exactly one defect per red-leg: "never" (cap overrun),
+// "lintred" (Math.random in the sim half — red at lint-bans, never reaches
+// L1), and "ad2escape" (a bare node: import escaping the sim's own tree —
+// red at depcheck ONLY: lint-bans token-scans for banned APIs, and the
+// import loads fine under l1-gate's sandbox, so the sim still ends green).
+// Otherwise green.
+function simSource(kind = "green"): string {
+  if (kind === "ad2escape") return `import "node:util";\n` + simSource("green");
+  const body = kind === "lintred" ? "state.roll = Math.random(); " : "state.roll = ctx.rng.uniform(); ";
+  const endAt = kind === "never" ? "999999999" : "6";
+  return (
+    `// fixture sim (kind: ${kind})\n` +
+    `export function createSim(ctx) {\n` +
+    `  const state = ctx.gated({ t: 0, attractT: 0, roll: 0 });\n` +
+    `  let mode = "attract";\n` +
+    `  let out = [];\n` +
+    `  return {\n` +
+    `    tick() {\n` +
+    `      if (mode === "attract") { state.attractT += 1; return; }\n` +
+    `      state.t += 1;\n` +
+    `      ${body}if (state.t === ${endAt}) out.push({ type: "roundBreak", payload: { at: state.t } });\n` +
+    `    },\n` +
+    `    events() { const p = out; out = []; return p; },\n` +
+    `    snapshot() { return { t: state.t, attractT: state.attractT, roll: state.roll }; },\n` +
+    `    attract() { mode = "attract"; },\n` +
+    `    autoplay() { mode = "autoplay"; },\n` +
+    `  };\n` +
+    `}\n`
+  );
+}
+
+function fixtureTree(simKind = "green", manifest: Record<string, unknown> = {}, cap = 50): string {
+  const root = mkdtempSync(path.join(tmpdir(), "ledger-append-"));
+  // ESM marker: the fixture registry imports the .js sim; without it Node
+  // parses the sim as CommonJS and the registry import dies.
+  writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "ledger-append-fixture", private: true, type: "module" }));
+  // depcheck's anti-vacuous-green guard wants BOTH core/ and games/ trees
+  // with a non-test source — the fixture carries a trivial Core file.
+  mkdirSync(path.join(root, "core"), { recursive: true });
+  writeFileSync(path.join(root, "core", "fixture-core.ts"), "export const CORE_MARKER = 1;\n");
+  const simDir = path.join(root, "games", "mini", "sim");
+  mkdirSync(simDir, { recursive: true });
+  writeFileSync(path.join(simDir, "index.js"), simSource(simKind));
+  writeFileSync(path.join(root, "games", "mini", "manifest.json"), manifestJson(manifest));
+  mkdirSync(path.join(root, "generated"), { recursive: true });
+  writeFileSync(
+    path.join(root, "generated", "game-registry.ts"),
+    "import { createSim as mini } from \"../games/mini/sim/index.js\";\n" +
+      "export const gameRegistry = [{ id: \"mini\", seed: 4242, createSim: mini }];\n",
+  );
+  mkdirSync(path.join(root, "ci"), { recursive: true });
+  writeFileSync(
+    path.join(root, "ci", "l1-budgets.json"),
+    JSON.stringify({ defaultAutoplayCap: 1000, games: { mini: { autoplayCap: cap, measuredEndTick: 5, measuredOn: "node" } } }, null, 2),
+  );
+  fixtureRoots.push(root);
+  return root;
+}
+
+// Fixture hygiene (registry-e2e.test.ts's law): every temp tree this suite
+// creates is removed when the process exits — legs read their fixtures
+// DURING the test, so exit-time removal is enough to stop %TEMP% from
+// growing on every `npm test`.
+const fixtureRoots: string[] = [];
+process.on("exit", () => {
+  for (const d of fixtureRoots) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+});
+
+// Plant a valid existing ledger (one mini rev1 row) — append legs that need
+// a history start from here.
+function plantLedger(root: string, over: Record<string, unknown> = {}): void {
+  const row = { gameId: "mini", seq: 1, revision: 1, manifestRef: refOf(JSON.parse(readFileSync(path.join(root, "games", "mini", "manifest.json"), "utf8"))), op: "registered", ...over };
+  writeFileSync(path.join(root, "arcade-ledger.json"), JSON.stringify([row], null, 2) + "\n");
+}
+
+test("green append: exit 0; ledger created with the AD-9 row; manifest bytes unchanged; validator green after", () => {
+  const root = fixtureTree();
+  const manifestPath = path.join(root, "games", "mini", "manifest.json");
+  const manifestBefore = readFileSync(manifestPath);
+  const res = runAppend(root);
+  assert.equal(res.status, 0, `expected green, stderr:\n${res.stderr}(mutation: neuter the ladder (return before the steps loop) and the red-gate legs below all receive appends — red here)`);
+  assert.ok(res.stdout.includes("mini rev 1 registered"), `the verdict names the row:\n${res.stdout}`);
+  const ledger = JSON.parse(readFileSync(path.join(root, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
+  assert.deepEqual(ledger, [
+    {
+      gameId: "mini",
+      seq: 1,
+      revision: 1,
+      manifestRef: refOf(JSON.parse(manifestBefore.toString())),
+      op: "registered",
+    },
+  ], "the row carries exactly {gameId, seq 1, revision 1, manifestRef == sha256(canonical manifest JSON), op registered} (mutation: hash raw manifest BYTES in ledger-validate.mjs and this ref no longer matches the canonical computation — red here)");
+  assert.ok(Buffer.compare(readFileSync(manifestPath), manifestBefore) === 0, "registration never edits the game: manifest bytes identical");
+  const check = runTool(VALIDATE, root);
+  assert.equal(check.status, 0, `the appended ledger validates with the shared validator:\n${check.stderr}(mutation: append a manifestRef computed differently than validateLedger expects and this cross-tool witness reddens)`);
+});
+
+// Matrix row "red gate refuses" (a): one lint-red leg.
+test("lint-red sim refuses the append: citations relayed, ledger never created (red gate = game cannot be placed)", () => {
+  const root = fixtureTree("lintred");
+  const res = runAppend(root);
+  assert.equal(res.status, 1, `a Math.random sim must not be placeable (mutation: skip a failing ladder step and a nondeterministic sim enters the sealed bundle — FR-17 dies, red here)`);
+  assert.match(res.stderr, /ledger-append: ci\/lint-bans\.mjs exited 1/, "the failing step is named (mutation: swallow child exit codes and the verdict says GREEN — red here):\n" + res.stderr);
+  assert.match(res.stderr, /red gate = game cannot be placed/, "the verdict law, verbatim:\n" + res.stderr);
+  assert.match(res.stderr, /games[\\/]mini[\\/]sim[\\/]index\.js:\d+:\d+: no-math-random/, `lint-bans' own file:line:col citation relayed through (stdio inherit, not re-summarized):\n${res.stderr}`);
+  assert.ok(!readFileSyncOrAbsent(root), "the ledger stays absent — a refused append never creates it");
+});
+
+function readFileSyncOrAbsent(root: string): unknown {
+  try {
+    return readFileSync(path.join(root, "arcade-ledger.json"));
+  } catch {
+    return false;
+  }
+}
+
+// Matrix row "red gate refuses" (b): cap overrun with no canonical end event.
+test("L1 cap overrun refuses the append: the l1-gate citation is relayed, ledger stays absent", () => {
+  const root = fixtureTree("never", {}, 10);
+  const res = runAppend(root);
+  assert.equal(res.status, 1, `a never-ending sim must not be placeable (mutation: drop the l1-gate step from the ladder and this fixture greens — the row lands, the ledger exists, every assertion in this leg reddens; the end-state law stops binding at registration time)`);
+  assert.match(res.stderr, /ledger-append: ci\/l1-gate\.mjs exited 1/, "the L1 step is the one that failed:\n" + res.stderr);
+  assert.match(res.stderr, /no canonical gameEnded\/roundBreak within 10 ticks/, "l1-gate's cap-overrun citation relayed verbatim (the 3.2 verdict is consumed mechanically):\n" + res.stderr);
+  assert.equal(readFileSyncOrAbsent(root), false, "ledger byte-identical (absent stays absent)");
+});
+
+// Review pass 3.3: per-step witnesses for the two ladder legs that had no
+// distinguishing red before (the `nosuch` leg's citation regex is matched
+// by lint-bans' output too, so it never pinned the manifest-lint step;
+// depcheck never reddened in any fixture). Each fixture plants exactly one
+// defect the OTHER steps tolerate — with its step dropped from the ladder,
+// the rest greens and the row lands, so each leg pins its step.
+test("a schema-invalid Manifest refuses the append: manifest-lint citation relayed, ledger never created", () => {
+  const root = fixtureTree("green", { attribution: undefined });
+  const res = runAppend(root);
+  assert.equal(res.status, 1, `an incomplete Manifest must not be placeable (mutation: drop the ci/manifest-lint.mjs step from the ladder in tools/ledger-append.mjs — manifest-lint is the ONLY step that reddens on a missing attribution, so this fixture greens and the row lands; AD-12 enforcement at registration dies — red here)`);
+  assert.match(res.stderr, /ledger-append: ci\/manifest-lint\.mjs exited 1/, "the failing step is named:\n" + res.stderr);
+  assert.match(res.stderr, /missing required field "attribution"/, `manifest-lint's field-path citation relayed verbatim:\n${res.stderr}`);
+  assert.equal(readFileSyncOrAbsent(root), false, "ledger never created");
+});
+
+test("an AD-2 import escape refuses the append: depcheck citation relayed, ledger never created", () => {
+  const root = fixtureTree("ad2escape");
+  const res = runAppend(root);
+  assert.equal(res.status, 1, `a sim importing outside its own sim tree must not be placeable (mutation: drop the ci/depcheck.mjs step from the ladder — the node:util import is invisible to lint-bans and loads fine under l1-gate, so the ladder greens and the row lands; AD-1/AD-2 enforcement at registration dies — red here)`);
+  assert.match(res.stderr, /ledger-append: ci\/depcheck\.mjs exited 1/, "the depcheck step is the one that failed:\n" + res.stderr);
+  assert.match(res.stderr, /sim imports outside its own sim tree \(AD-2\): "node:util"/, `depcheck's own file:line:col citation relayed through:\n${res.stderr}`);
+  assert.equal(readFileSyncOrAbsent(root), false, "ledger never created");
+});
+
+// "ledger byte-identical" half of the refusal row, with a history present.
+test("refusal over an existing valid ledger leaves the file byte-identical", () => {
+  const root = fixtureTree("lintred");
+  plantLedger(root);
+  const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const res = runAppend(root);
+  assert.equal(res.status, 1);
+  assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "existing rows never rewritten on refusal (mutation: append then gate, rather than gate then append, and a red game's row lands first — this byte-compare reddens)");
+});
+
+test("a second registration increments seq and per-id revision; existing rows preserved; serialization 2-space + LF", () => {
+  const root = fixtureTree();
+  plantLedger(root);
+  const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const res = runAppend(root);
+  assert.equal(res.status, 0, res.stderr);
+  const after = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const rows = JSON.parse(after) as Array<Record<string, unknown>>;
+  assert.equal(rows.length, 2, "append-only: exactly one row added");
+  assert.deepEqual(rows[0], JSON.parse(before)[0], "the existing row is preserved verbatim");
+  assert.deepEqual(rows[1], {
+    gameId: "mini",
+    seq: 2,
+    revision: 2,
+    manifestRef: refOf(JSON.parse(readFileSync(path.join(root, "games", "mini", "manifest.json"), "utf8"))),
+    op: "registered",
+  }, "seq = last+1, revision = per-id max+1 (mutation: re-register the same game with a FRESH manifest edit and rev 2 must carry the NEW hash — here the manifest is unchanged so the refs match by design)");
+  assert.ok(after.endsWith("\n") && !after.includes("\r\n"), "byte-stable serialization: 2-space JSON, LF");
+  assert.ok(after.includes('\n    "seq": 2'), "2-space indent (mutation: re-serialize rows with a different indent and committed ledger churns on every append — red here)");
+  const check = runTool(VALIDATE, root);
+  assert.equal(check.status, 0, `two-row history validates:\n${check.stderr}`);
+});
+
+test("usage errors exit 2: missing --game, --game without a value, --root without a value", () => {
+  const root = fixtureTree();
+  let noGame = 0;
+  let noGameErr = "";
+  try {
+    execFileSync(process.execPath, [TOOL, "--root", root], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    noGame = (err as { status?: number }).status ?? 1;
+    noGameErr = (err as { stderr?: string }).stderr ?? "";
+  }
+  assert.equal(noGame, 2, `--game is REQUIRED — its absence is a usage error, distinct from a red gate (mutation: default the game id and a bare invocation silently re-registers the wrong game):\n${noGameErr}`);
+  assert.match(noGameErr, /--game requires a value/);
+  const gameNoValue = runTool(TOOL, root, ["--game"]);
+  assert.equal(gameNoValue.status, 2, "--game without a value is a usage error");
+  assert.match(gameNoValue.stderr, /--game requires a value/);
+  let rootNoValue = 0;
+  try {
+    execFileSync(process.execPath, [TOOL, "--game", "mini", "--root"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (err) {
+    rootNoValue = (err as { status?: number }).status ?? 1;
+  }
+  assert.equal(rootNoValue, 2, "--root without a value is a usage error");
+});
+
+test("a non-kebab --game and a --game naming no game both refuse, ledger untouched", () => {
+  const root = fixtureTree();
+  const badId = runAppend(root, ["--game", "Bad_Id"]);
+  assert.equal(badId.status, 1, "the kebab law binds the CLI too (mutation: skip the CLI check and manifest-lint's --game scoping reddens with a less precise citation — red here)");
+  assert.match(badId.stderr, /must be a kebab-case game id/);
+  const missing = runAppend(root, ["--game", "nosuch"]);
+  assert.equal(missing.status, 1, "a --game naming no game validated NOTHING — the walk's anti-vacuous law relays");
+  assert.match(missing.stderr, /no games\/nosuch\//, "manifest-lint's red-NOTHING citation relayed:\n" + missing.stderr);
+  assert.equal(readFileSyncOrAbsent(root), false);
+});
+
+test("append onto a tampered history is refused: gate green, validator red, ledger byte-identical", () => {
+  const root = fixtureTree();
+  plantLedger(root, { manifestRef: "0".repeat(64) }); // planted: winner hash does not match the Manifest
+  const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const res = runAppend(root);
+  assert.equal(res.status, 1, "the ladder may be green but appending onto a drifting history is refused (mutation: skip the pre-append validateLedger call and a tampered history silently grows a new 'clean' row — the AD-9 tamper posture dies, red here)");
+  assert.match(res.stderr, /existing arcade-ledger\.json fails validation/);
+  assert.match(res.stderr, /manifestRef does not match sha256/, "the drift citation is relayed even at append time:\n" + res.stderr);
+  assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger untouched");
+});
+
+// The sealed-check posture (contract-test step 5): run ONLY when dist/ exists.
+test("sealed-check legs: absent dist skips it silently; a planted dist makes it a real gate leg", () => {
+  const withDist = fixtureTree();
+  mkdirSync(path.join(withDist, "dist"), { recursive: true });
+  writeFileSync(path.join(withDist, "dist", "app.js"), "console.log(1);\n");
+  const clean = runAppend(withDist);
+  assert.equal(clean.status, 0, `sealed-check must PASS a clean planted dist and append (mutation: drop the dist-conditional entirely and sealed checks never ride registration — the step-list law breaks, red here):\n${clean.stderr}`);
+  assert.ok(clean.stdout.includes("sealed-check: dist GREEN"), "sealed-check's own report relayed — it really ran:\n" + clean.stdout);
+
+  const dirty = fixtureTree();
+  mkdirSync(path.join(dirty, "dist"), { recursive: true });
+  writeFileSync(path.join(dirty, "dist", "app.js"), 'fetch("http://sealed-check-poison.invalid/");\n');
+  const red = runAppend(dirty);
+  assert.equal(red.status, 1, "an unsealed dist refuses registration");
+  assert.match(red.stderr, /ci\/sealed-check\.mjs exited 1/);
+  assert.equal(readFileSyncOrAbsent(dirty), false, "ledger never created");
+
+  const noDist = fixtureTree();
+  const skipped = runAppend(noDist);
+  assert.equal(skipped.status, 0);
+  assert.ok(!skipped.stdout.includes("sealed-check"), "no dist/ = the step is skipped, not run-and-red (mutation: run sealed-check unconditionally and pre-build registrations all die — red here):\n" + skipped.stdout);
+});
+
+// Matrix row "end-to-end zero-Core" (FR-8): a scratch GIT repo; the
+// registration's ONLY working-tree changes are arcade-ledger.json (+
+// games/<id>/ — here even the manifest stays untouched); depcheck green.
+test("end-to-end in a scratch git repo: registration changes only arcade-ledger.json — zero Core files (FR-8), depcheck green", () => {
+  const dir = fixtureTree();
+  const noConfig = path.join(dir, "no-git-config");
+  writeFileSync(noConfig, "");
+  const git = (...gitArgs: string[]) =>
+    execFileSync("git", ["-c", "core.autocrlf=false", "-c", "user.email=pin@invalid", "-c", "user.name=pin", "-C", dir, ...gitArgs], {
+      encoding: "utf8",
+      env: { ...process.env, GIT_CONFIG_GLOBAL: noConfig, GIT_CONFIG_SYSTEM: noConfig },
+    });
+  try {
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-qm", "fixture repo seed");
+    const res = runAppend(dir);
+    assert.equal(res.status, 0, `registration must run green in the scratch repo:\n${res.stderr}`);
+    const porcelain = git("status", "--porcelain").trim().split("\n").filter((l) => l !== "");
+    const changed = porcelain.map((l) => l.slice(3).replaceAll("\\", "/"));
+    assert.ok(changed.includes("arcade-ledger.json"), `the row landed as an uncommitted change:\n${porcelain.join("\n")}`);
+    const offenders = changed.filter((p) => p !== "arcade-ledger.json" && !p.startsWith("games/mini/"));
+    assert.deepEqual(offenders, [], `registration touched ONLY arcade-ledger.json (+ games/<id>/): ${porcelain.join("\n")}(mutation: make append rewrite core files or the manifest — e.g. stamp a ledger-side seed — and an offender line appears here, FR-8's zero-Core claim dies, red)`);
+    assert.ok(!changed.some((p) => p.startsWith("core/")), "zero Core files changed (FR-8)");
+    const dep = execFileSync(process.execPath, [path.join(REPO, "ci", "depcheck.mjs"), "--root", dir], { encoding: "utf8" });
+    assert.ok(dep === "", "depcheck green over the scratch root — adding a Game changes zero Core files (AD-1)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

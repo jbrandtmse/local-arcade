@@ -3,8 +3,8 @@
 // and nested), controls.vocab≠1 red, missing manifest red, type/bound/enum/
 // pattern reds — each red citing the dotted field path (the citation law).
 // A real-repo-green leg keeps the shipped moon-patrol manifest honest, and a
-// parity leg pins manifest ↔ tools/registry-list.json agreement on
-// id/seed/controls so the two seeds of truth can't drift apart.
+// parity leg pins manifest ↔ generated/game-registry.ts agreement on
+// id/seed/controls so the derived entry can't drift from its source.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -288,14 +288,19 @@ test("QA: the manifest's rulesText asset exists on disk and stays within the 10-
   assert.ok(lines.length <= 10, `the spec's law: at most 10 short diegetic lines, got ${lines.length} (mutation: rename the asset file and no shipped gate reddens - manifest-lint validates the path SHAPE only; this read is the existence witness)`);
 });
 
-test("parity: the moon-patrol manifest agrees with its tools/registry-list.json entry", () => {
+test("parity: the moon-patrol manifest agrees with its generated/game-registry.ts entry", () => {
+  // Story 3.3 re-anchor: the registry-list input is gone — the Manifest (via
+  // its arcade-ledger.json winner row) is the generator's only input, and
+  // generated/game-registry.ts is the derived artifact. This leg re-checks
+  // the committed derivation against its source without running the
+  // generator (the drift gate does that in the loop commands).
   const manifest = JSON.parse(readFileSync(path.join(REPO, "games", "moon-patrol", "manifest.json"), "utf8")) as Record<string, unknown>;
-  const entries = JSON.parse(readFileSync(path.join(REPO, "tools", "registry-list.json"), "utf8")) as Array<Record<string, unknown>>;
-  const entry = entries.find((e) => e.id === "moon-patrol");
-  assert.ok(entry, "registry-list carries the moon-patrol entry");
-  assert.equal(manifest.id, entry!.id, "id parity");
-  assert.equal(manifest.seed, entry!.seed, "seed parity: the manifest and the provisional list agree — gen-registry still reads the LIST today (3.3 rewires it onto manifests), so this leg pins the two sources against drift until then (mutation: change one side and this equality reddens)");
-  assert.deepEqual(manifest.controls, entry!.controls, "controls parity: same declared scheme in both files (mutation: rename a button on one side and the whole arcade's key-mapping law breaks here)");
+  const registryText = readFileSync(path.join(REPO, "generated", "game-registry.ts"), "utf8");
+  assert.ok(registryText.includes(`id: "moon-patrol"`), "the generated registry carries the moon-patrol entry");
+  assert.ok(registryText.includes(`seed: ${String(manifest.seed)},`), "seed parity: the entry's seed is the Manifest's — the Manifest is the sole seed source (AD-9; mutation: change one side and this containment reddens; the generator's own legs pin the emission law)");
+  const c = manifest.controls as { vocab: number; axes: string[]; buttons: string[]; aim: string[] };
+  const controlsText = JSON.stringify({ vocab: c.vocab, axes: c.axes, buttons: c.buttons, aim: c.aim });
+  assert.ok(registryText.includes(`controls: ${controlsText}`), `controls parity: the entry embeds the Manifest's declared scheme verbatim (mutation: rename a button on either side and the whole arcade's key-mapping law breaks here):\n${controlsText}`);
   // The spec-pinned manifest content (AD-12 required fields):
   assert.equal(manifest.title, "Moon Patrol");
   assert.equal(manifest.originalYear, 1982);

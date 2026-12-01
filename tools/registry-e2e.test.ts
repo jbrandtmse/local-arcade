@@ -1,29 +1,48 @@
-// QA end-to-end registry test (AC6; AD-1/2/11): the generator's output is
+// QA end-to-end registry test (AC6; AD-1/2/9/11): the generator's output is
 // exercised as a CONSUMABLE artifact, not just text — run as a real CLI call
-// over a temp repo, then import()ed and wired through loop + wrapper +
-// supervisor exactly as core/main.ts wires the shipped registry. Pins: the
-// emitted module loads in Node, carries the declared ids/seeds/factories, and
-// drives sims to a run transcript identical to constructing the same sims
-// directly — so a lost seed or misbound factory in the template turns this red.
-// Needs: os tmpdir only (fixture sims are temp files under the TEMP repo's
-// games/ — the simPath law (DW-5) binds the sim half to games/<id>/sim/ and
-// these fixtures comply); each test builds its own temp repo and removes it.
+// over a temp repo (Story 3.3: fed by arcade-ledger.json winners + winner
+// Manifests, conventional source paths), then import()ed and wired through
+// loop + wrapper + supervisor exactly as core/main.ts wires the shipped
+// registry. Pins: the emitted module loads in Node, carries the declared
+// ids/seeds/factories, and drives sims to a run transcript identical to
+// constructing the same sims directly — so a lost seed or misbound factory
+// in the template turns this red. Needs: os tmpdir only (fixture sims live
+// where the convention law puts them, games/<id>/sim/index.js); each test
+// builds its own temp repo and removes it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createKernelLoop } from "../core/loop.ts";
-import { createGameInstance, type GameInstance, type GameRegistryEntry, type SimEvent } from "../core/contract/index.ts";
+import { createGameInstance, type GameInstance, type GameRegistryEntry } from "../core/contract/index.ts";
 
 const GENERATOR = path.resolve(import.meta.dirname, "gen-registry.mjs");
+
+// Fixture-local canonical-hash witness (same law as tools/ledger-validate.mjs
+// computes; the fixture needs it to plant manifestRefs that match).
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = canonicalize((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+function refOf(doc: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonicalize(doc)), "utf8").digest("hex");
+}
 
 // Fixture sim sources: plain-JS sims on the injected rng and gated state,
 // deterministic and gate-clean (they must also survive ci/lint-bans style rules).
 const SIM_SOURCES: Record<string, string> = {
-  "games/beta/sim/sim.js": `export function createSim(ctx) {
+  "games/beta/sim/index.js": `export function createSim(ctx) {
   const state = ctx.gated({ t: 0, rolls: [] });
   let out = [];
   return {
@@ -38,7 +57,7 @@ const SIM_SOURCES: Record<string, string> = {
   };
 }
 `,
-  "games/alpha-game/sim/sim.js": `export function createSim(ctx) {
+  "games/alpha-game/sim/index.js": `export function createSim(ctx) {
   const state = ctx.gated({ t: 0, rolls: [] });
   let out = [];
   return {
@@ -54,24 +73,41 @@ const SIM_SOURCES: Record<string, string> = {
 `,
 };
 
-const LIST = JSON.stringify([
-  { id: "beta", simPath: "games/beta/sim/sim.js", seed: 9 }, // deliberately unsorted
-  { id: "alpha-game", simPath: "games/alpha-game/sim/sim.js", seed: 123 },
-]);
+// The winner Manifests (AD-9: the seed lives here and nowhere else) and the
+// ledger that names the winners — deliberately unsorted game order.
+const MANIFESTS: Record<string, Record<string, unknown>> = {
+  beta: { id: "beta", seed: 9, controls: { vocab: 1, axes: [], buttons: [], aim: [] } },
+  "alpha-game": { id: "alpha-game", seed: 123, controls: { vocab: 1, axes: [], buttons: [], aim: [] } },
+};
 
 function tempRepo(): string {
   const dir = mkdtempSync(path.join(tmpdir(), "registry-e2e-"));
+  // ESM marker for the temp tree (the generated module imports the .js sims).
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "registry-e2e-fixture", private: true, type: "module" }));
   for (const [rel, text] of Object.entries(SIM_SOURCES)) {
     const full = path.join(dir, rel);
     mkdirSync(path.dirname(full), { recursive: true });
     writeFileSync(full, text);
   }
-  writeFileSync(path.join(dir, "list.json"), LIST);
+  for (const [id, manifest] of Object.entries(MANIFESTS)) {
+    writeFileSync(path.join(dir, "games", id, "manifest.json"), JSON.stringify(manifest, null, 2));
+  }
+  writeFileSync(
+    path.join(dir, "arcade-ledger.json"),
+    JSON.stringify(
+      [
+        { gameId: "beta", seq: 1, revision: 1, manifestRef: refOf(MANIFESTS.beta), op: "registered" },
+        { gameId: "alpha-game", seq: 2, revision: 1, manifestRef: refOf(MANIFESTS["alpha-game"]), op: "registered" },
+      ],
+      null,
+      2,
+    ) + "\n",
+  );
   return dir;
 }
 
 function generate(dir: string): string {
-  return execFileSync(process.execPath, [GENERATOR, "--cwd", dir, "--list", "list.json", "--out", path.join("generated", "game-registry.ts")], {
+  return execFileSync(process.execPath, [GENERATOR, "--cwd", dir, "--out", path.join("generated", "game-registry.ts")], {
     encoding: "utf8",
   });
 }
@@ -130,19 +166,20 @@ test("generated module is importable and wired: identical run to direct construc
     const viaRegistry = await runWired(async () =>
       mod.gameRegistry.map((e) => ({ id: e.id, seed: e.seed ?? 0, factory: e.createSim })),
     );
-    // Control path: import the sim sources directly with the declared seeds.
+    // Control path: import the sim sources directly with the Manifest seeds
+    // (the ledger is the winner list; the Manifest is the seed source — AD-9).
     const viaDirect = await runWired(async () => {
       const made = [];
-      for (const entry of JSON.parse(LIST) as Array<{ id: string; simPath: string; seed: number }>) {
-        const simMod = (await import(pathToFileURL(path.resolve(dir, entry.simPath)).href)) as { createSim: unknown };
-        made.push({ id: entry.id, seed: entry.seed, factory: simMod.createSim });
+      for (const [id, manifest] of Object.entries(MANIFESTS)) {
+        const simMod = (await import(pathToFileURL(path.resolve(dir, `games/${id}/sim/index.js`)).href)) as { createSim: unknown };
+        made.push({ id, seed: manifest.seed as number, factory: simMod.createSim });
       }
       return made;
     });
 
     assert.ok(viaRegistry.eventTotal >= 3, `transcript carries canonical events, got ${viaRegistry.eventTotal}`);
     assert.equal(viaRegistry.tick, viaDirect.tick);
-    assert.deepEqual(viaRegistry.transcript, viaDirect.transcript); // seeds/factories bound verbatim
+    assert.deepEqual(viaRegistry.transcript, viaDirect.transcript, "the ledger-driven artifact drives sims identical to constructing the same sims directly with the Manifest seeds — seeds/factories bound verbatim (mutation: bind the WRONG seed in the emission template, or misroute a factory to another game, and some per-tick hash diverges at once; the ledger rows and Manifests alone cannot show this — the wired run can, red here)");
     const first = viaRegistry.transcript[0] as { hashes: Record<string, string> };
     const last = viaRegistry.transcript[44] as { hashes: Record<string, string> };
     assert.notEqual(first.hashes["alpha-game"], last.hashes["alpha-game"], "sims actually ran");

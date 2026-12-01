@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node ci/sealed-check.mjs",
+    "build": "node tools/ledger-validate.mjs && vite build && node ci/sealed-check.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"core/**/*.test.ts\" \"ci/**/*.test.ts\" \"tools/**/*.test.ts\" \"games/**/*.test.js\"",
     "registry": "node tools/gen-registry.mjs",

@@ -2,13 +2,32 @@
 title: 'The ledger and Registration — a Game joins by Manifest alone'
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '47e5d1bf845ec533d4c30141a9ab65ef57f9d31d'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      The registration ladder is circular for a second game: l1-gate reds unless the game
+      already has an entry in generated/game-registry.ts, and that entry is now emitted ONLY
+      from ledger winners — append needs l1 green, the row needs append.
+    evidence: |-
+      Verified by code reading: ci/l1-gate.mjs:103-107 and :173-176 require a generated-registry
+      entry for the game; tools/gen-registry.mjs derives entries only from arcade-ledger.json
+      winners; tools/ledger-append.mjs runs l1-gate inside the ladder BEFORE appending. The
+      moon-patrol bootstrap passed only because the committed registry already carried it under
+      the byte-unchanged law, and every append fixture hides the seam by pre-planting a stub
+      registry that already contains the game. This story's ledger inbox was empty and the
+      intent's Approach scopes this story's registration act to the bootstrap; the fix (a
+      candidate-registry staging stage in the append tool, or a convention-path fallback in
+      l1-gate for unregistered candidates) is design work owned by 3.9/3.10, which the spec's
+      Consumed-by line already names as proof-game registrants through this pipeline.
+    location: >-
+      ci/l1-gate.mjs:173-176 + tools/ledger-append.mjs:60-65
+    severity: medium
 ---
 
 <intent-contract>
@@ -88,6 +107,35 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-01 — Review pass
+- verdicts: 25 findings — high 0, medium 6, low 10, false 9, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` the metadata skill stamps `buildRef` via `git rev-parse HEAD`, which is the introducing commit only when HEAD is the first commit touching `games/<id>/` — for a game whose files are not yet committed it stamps the pre-game commit — PATCHED: skill step 2 gained the ordering caveat (run after the game's code lands; if uncommitted, the orchestrator commits first, then stamp); the `ci/ci-config.test.ts` pin byte (`/git rev-parse HEAD/`) preserved and the suite re-ran green.
+  - `[medium]` `[patch]` `docs/game-authoring.md` §7 and the `ci/manifest-schema.json` buildRef note still attribute Manifest authoring/stamping to the Registration skill, contradicting the delivered skill split — PATCHED: both now name the metadata skill (grouped with the intent-alignment attribution row below — same root cause); the spine's AD-12 wording lag is recorded as a residual risk for the lead (DW-79 family).
+  - `[low]` `[patch]` the metadata skill's collection list omits the optional `presentationOnly` — a museum game authored strictly from the list passes the schema gate yet reddens at L1 for the missing `autoplay()` hook — PATCHED: step 1 now names the optional field with its reason; thinness pins unaffected.
+  - `[low]` `[reject]` a malformed kebab `--game` exits 1 (red-gate code) where the skill's verdict law reads every non-zero as a gate refusal — not worth fixing: the outcome is identical (game not placed), exit-2 semantics are reserved for flag/value usage errors by the convention law, and the suite leg at `tools/ledger-append.test.ts` blesses exit 1 for the kebab CLI law.
+  - `[low]` `[reject]` the build tier never re-checks `manifest.id === row.gameId` or seed presence, only the winner hash — not worth fixing: the intent enumerates the build validator's laws (monotonic rows, winner-hash match, one winner per id) and id-matching is manifest-lint's law inside the registration ladder; post-registration id drift redds the winner hash; the check would add a law the intent did not enumerate.
+  - `[low]` `[reject]` re-registering an unchanged game appends a content-duplicate rev row — not worth fixing: the second-registration leg blesses it by design, and it is the ONLY green multi-append path — any manifest edit reddens the pre-append winner-hash law — changed-manifest rows are 3.8's `refurbished` flow (Never-list).
+  - `[low]` `[reject]` the manifest-read catch and `res.status === null` branches in the append tool have no pinned legs — not worth fixing: both are unreachable in every demonstrated flow (a green manifest-lint leg has already read that exact file; no flow signal-kills a child), and legs for unreachable defensive branches are complexity beyond a direct fix.
+  - `[low]` `[reject]` `tools/gen-registry.mjs` keeps its pre-existing `--cwd`/`--out` pair whose values silently fall back — not worth fixing: the `--root`/usage-exit-2 convention law binds the NEW `tools/` scripts; gen-registry's interface predates this story and its legs pin it; re-posturing is churn outside the story.
+  - `[low]` `[patch]` the new suites leak their `mkdtemp` fixture trees on every run — PATCHED: `runAt` deletes fixture roots in `tools/ledger-validate.test.ts`; exit-time sweeps remove every `fixtureTree`/`fixtureRoot` tree in the append and gen-registry suites (registry-e2e's cleanup law).
+  - `[low]` `[patch]` a non-string `gameId` reaches the validator's winner-manifest loop and `path.join` turns the clean row-indexed red into a TypeError stack — PATCHED: `typeof` guard in `tools/ledger-validate.mjs` plus a pinning claim; mutation (guard deleted) reddened the leg 12/13, guard re-applied, suite 13/13.
+  - `[false]` `[reject]` the winner Manifest can be swapped mid-run in gen-registry — refuted: the validator's read and the winner re-read are consecutive SYNCHRONOUS operations in one script run; no concurrent writer exists anywhere in the repo's flows.
+  - `[false]` `[reject]` the Manifest can be edited during the append tool's tens-of-seconds l1 leg — refuted: the registration skill runs exactly one append command in the foreground; no flow invokes a second writer during it.
+  - `[false]` `[reject]` two concurrent append runs clobber the ledger — refuted: single-actor CLI; the proposed guards guard state never demonstrated reachable.
+  - `[medium]` `[patch]` two of the four always-on ladder steps (manifest-lint, depcheck) had no distinguishing red witness — PATCHED: two new refusal legs (`schema-invalid Manifest`, `AD-2 node:util import escape`), each with its step as the sole red; mutation (both steps dropped from the ladder) reddened exactly those two legs 10/2, all other legs green; suite 12/12.
+  - `[false]` `[reject]` the appended row's `manifestRef` is never proven re-hashed once a history exists (a copied-prev-ref mutation stays green) — refuted: `tools/ledger-append.mjs:83-91` validates the existing ledger BEFORE hashing/appending, so any manifest edit between appends reddens the winner-hash law and refuses the append — no reachable append can write a row for an edited manifest at this story's surface; copied-vs-recomputed refs are behaviorally identical, and the fresh-hash-at-refurbish pin is 3.8's (`refurbished` op is Never-listed here).
+  - `[medium]` `[patch]` AC6's skill-thinness pin in `ci/ci-config.test.ts` had no demonstrated red recorded, and the loop sweep does not run that file — PATCHED: demonstration recorded below (skill law deleted → thinness pin red 9/10, restored, 10/10); the file runs under the once-per-story `npm test` (689/689).
+  - `[medium]` `[defer]` the second game can never mechanically reach the L1 leg (l1-gate needs a generated-registry entry; the registry derives only from ledger rows; append needs l1 green) — deferred to 3.9/3.10 (spec's Consumed-by): the bootstrap used a pre-committed entry under the byte-unchanged law and this story's inbox was empty; recorded in frontmatter `deferred:` with the settling evidence.
+  - `[low]` `[patch]` the REAL-repo validator leg hard-codes exactly-one-row repo state (`!stdout.includes("rev 2")`) and would false-red at the first legitimate second registration — PATCHED: the leg now pins moon-patrol as a live rev-1 winner within the live list, honest for future growth.
+  - `[false]` `[reject]` bootstrap provenance ("never hand-written") rests on consistency witnesses only — refuted as a defect: the process requirement was met at run time (the append tool executed on the real repo, recorded in `## Verification`), and no tree-level witness of a process is mechanically constructible; a hand-inserted row with a correct hash is indistinguishable BY DESIGN, with 3.13's report-ingest the audit surface.
+  - `[medium]` `[patch]` the authorship attribution contradicts at the very surface the diff edits — the docs line and schema note vs the delivered skills, and the spine's AD-12 title ("written by the Registration skill") vs the lead-ruled split (grouped with the docs/schema row above; same root cause) — patched there; the spine wording is lead-owned and flagged as residual.
+  - `[false]` `[reject]` the sim-path home law moved from an input check to a convention — refuted: the intent's own row-shape pin (rows carry no paths) forces this; the reviewer concedes the pin compels it; existence stays enforced at build.
+  - `[false]` `[reject]` asset presence flipped from declared-path death to convention-path silence — refuted: no authored asset path exists any more to mistype (paths derive from the ledger id); the skip posture is pinned with the 3.9 proof-games rationale.
+  - `[false]` `[reject]` "the room's game presence is a function of the ledger" has no room-tier witness — refuted: the intent's Never list defers Layout/placement to 3.4; the registry seam is the only presence surface this story may witness.
+  - `[low]` `[patch]` the re-anchored source pins in `core/seat.test.ts` carry no `mutation:` lines (AC8 wording) — PATCHED: mutation clauses added to all three manifest-source assertions.
+  - `[false]` `[reject]` the drift gate named as the witness is an operator command no test runs — refuted: the intent names that very command; AC5's mutation line demonstrates it exits 1 on a one-byte template change, and the in-suite byte-identity round-trip leg agrees.
+
 ## Design Notes
 
 Governing ADs: AD-9 (the ledger law — row shape, append-only, highest-wins, manifestRef, seed-only-in-manifest), AD-11 (build consumes winners), AD-12 (Manifest skill-written, buildRef stamped, schema unchanged), AD-8 (gate layers present; refusal; L2 joins 3.7), AD-1 (the zero-Core claim; CI depcheck proves direction), AD-18 (deterministic tooling, zero tokens), AD-13 (skills live in the monorepo), AD-20 (rides the existing per-push cadence — no workflow edit needed), AD-10 (placements' ledger input named here; consumer 3.4).
@@ -123,7 +171,47 @@ Decided in-stage:
 
 Shared surfaces: `tools/registry-list.json` DELETED — readers `ci/manifest-lint.test.ts`, `core/seat.test.ts`, `tools/gen-registry.test.ts` all re-anchored (Rule 19: update every test asserting the old shape); `generated/game-registry.ts` byte-unchanged law (drift gate + embed pins); `arcade-ledger.json` new at repo root (validator, append, bootstrap witness read it); `package.json` `build` chain shape (`ci/ci-config.test.ts` reads the script list — audit its legs). Every test added or changed passes on a fresh environment, in either order.
 
+**Implement-pass mutation ledger (2026-12-01 — one demonstrated red per AC pinning test; every mutation reverted via `git restore` and confirmed `git diff --exit-code` clean against the staged implementation):**
+- AC1: mutation: drop the `ci/l1-gate.mjs` step from the ladder in `tools/ledger-append.mjs` → the "L1 cap overrun refuses" leg green-passes (row lands, ledger created) — leg red (10/1). Reverted.
+- AC2: mutation: neuter the winner `manifestRef` re-hash (`if (false && …)`) in `tools/ledger-validate.mjs` → the "manifest tamper" leg green-passes — leg red (13/1). Reverted.
+- AC3: mutation: replace the dense-seq law (`row.seq !== i + 1`) with bare strictly-increasing in `tools/ledger-validate.mjs` → the "hand-inserted rows redden" leg green-passes (seq gap accepted) — leg red (13/1). Reverted.
+- AC4: mutation: neuter the `removed`-winner skip in `tools/gen-registry.mjs` → the "a removed winner emits nothing" leg green-passes (id rides the registry) — leg red (15/1). Reverted.
+- AC5: mutation: one byte of the emission template (`- do not edit` → `-  do not edit`) in `tools/gen-registry.mjs` → the drift-gate command `node tools/gen-registry.mjs && git diff --exit-code -- generated/` exits 1 (regenerated module diverges from the committed module) — command red; `generated/` restored via `git checkout`. Reverted.
+- AC6: mutation: make the append also write `core/append-stamp.ts` after the row lands in `tools/ledger-append.mjs` → the scratch-git "registration changes only arcade-ledger.json" leg finds the Core offender — leg red (10/1). Reverted.
+- AC7: mutation: hash the raw manifest BYTES instead of canonical JSON in `manifestRef()` in `tools/ledger-validate.mjs` → the CRLF-immunity leg reds, plus every canonical-planted leg (5/13) — the raw-hash posture breaks all planted refs at once, which is the witness. Reverted.
+- AC6 (second pinning test — review pass): mutation: delete the `arcade-ledger.json` mention from the never-edit law in `.claude/skills/registration/SKILL.md` → the "metadata + registration skills stay thin orchestrators" leg in `ci/ci-config.test.ts` reds (9/10 pass) — thinness law restored, suite re-ran 10/10. (The loop sweep never executes this file; the once-per-story `npm test` does.)
+- Review-pass ladder witnesses: mutation: drop BOTH the `ci/manifest-lint.mjs` and the `ci/depcheck.mjs` steps from the ladder in `tools/ledger-append.mjs` → exactly the two new per-step refusal legs green-fail (10 pass / 2 red: with the steps gone the ladders GREEN and both fixtures' rows land) — `git restore`d, suite 12/12.
+- Review-pass validator guard: mutation: delete the `typeof row.gameId !== "string"` guard in `tools/ledger-validate.mjs`'s winner-obligation loop → the row-shape leg's non-string claim reds (12/13 pass) with the TypeError stack replacing the citation — guard re-applied byte-identically, suite 13/13.
+- Tree discipline (post-review, final): loop sweep 71/71 pass, 0 skipped; `ci/ci-config.test.ts` 10/10; `node tools/ledger-validate.mjs` GREEN (1 winner, moon-patrol rev 1); drift gate byte-identical; `ci/l1-gate.mjs` GREEN (endTick 5843 / budget 11686); `npm run typecheck` exit 0; `npm test` 689/689 pass 0 fail; `npm run build` chain GREEN (ledger-validate → vite → sealed-check dist GREEN).
+
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+**Summary:** AD-9's registration record exists: `arcade-ledger.json` at the repo root carries the moon-patrol rev-1 row produced by RUNNING `tools/ledger-append.mjs` on the real repo (full gate ladder, bootstrap never hand-written). `tools/ledger-validate.mjs` is the single validator (row law, dense seq, per-id strictly-increasing revision, canonical-JSON `manifestRef` match for live winners, `--root`/usage-2/citation conventions) — imported by the rewired `tools/gen-registry.mjs`, which now derives the game list from ledger winners with seed/controls from the winner's Manifest and all paths by convention; `tools/registry-list.json` is deleted and its three test readers re-anchored. `tools/ledger-append.mjs` is the first machine consumer of the 3.2 verdict: child-process gate ladder, ledger untouched on any non-zero, `registered`-only. The `metadata` and `registration` skills landed as thin orchestrators with machine-checked thinness pins; the build chain now leads with the validator. The review pass (four layers, 25 findings) patched 9 entries, deferred 1, rejected 15.
+
+**Files changed:**
+- `arcade-ledger.json` — NEW: moon-patrol rev-1 row, produced by the append tool.
+- `tools/ledger-validate.mjs` — NEW: the one ledger validator (+ review-pass non-string-gameId guard).
+- `tools/ledger-append.mjs` — NEW: gate-ladder orchestration; append only on a fully green ladder.
+- `tools/gen-registry.mjs` — rewired: ledger winners → entries; seed/controls from the winner Manifest; convention paths; `removed` winners emit nothing; emission bytes unchanged.
+- `tools/registry-list.json` — DELETED.
+- `tools/ledger-validate.test.ts` — NEW, 13 legs incl. real-repo bootstrap witness (loosened to per-id law) and the non-string-id claim; fixture-tree cleanup.
+- `tools/ledger-append.test.ts` — NEW, 12 legs incl. per-step ladder witnesses and the scratch-git FR-8 leg; fixture-tree cleanup.
+- `tools/gen-registry.test.ts` — re-anchored to ledger input; removed/highest-wins/tamper legs; fixture-tree cleanup.
+- `ci/ci-config.test.ts` — skill-thinness pins for metadata/registration + build-chain shape pin.
+- `ci/manifest-lint.test.ts`, `core/seat.test.ts` — reader re-anchors (manifest ↔ generated entry); seat source pins gained mutation clauses.
+- `ci/manifest-schema.json` — buildRef note now credits the metadata skill.
+- `package.json` — `build` = `node tools/ledger-validate.mjs && vite build && node ci/sealed-check.mjs`.
+- `.claude/skills/metadata/SKILL.md`, `.claude/skills/registration/SKILL.md` — NEW thin orchestrators (metadata gained the buildRef ordering caveat + `presentationOnly` in review).
+- `docs/game-authoring.md` — ledger flow; §7 attribution follows the skill split.
+- `generated/game-registry.ts` — regenerated byte-identically (unchanged in the diff; drift gate green).
+
+**Review findings breakdown:** 25 findings — high 0, medium 6, low 10, false 9, maybe-false 0. Patched (9 entries: 4 medium, 5 low): buildRef ordering caveat; docs/schema attribution; `presentationOnly` in the skill's list; fixture-tree cleanup; validator non-string-id guard; two per-step ladder refusal witnesses; AC6 thin-pin mutation demonstration recorded; REAL-repo leg de-snapped to the per-id law; seat mutation clauses. Deferred (1, medium): the second-game ladder circularity (l1-gate needs a committed registry entry the ledger-only generator can only emit after append) — frontmatter `deferred:`, owned by 3.9/3.10. Rejected: 9 `false` rows (three TOCTOU/concurrency shapes — synchronous single-actor scripts, no concurrent writer exists; the manifestRef-rehash witness — unreachable because the pre-append validator reddens any drift; bootstrap-provenance, convention-forced sim-home, convention-path assets, 3.4-deferred room surface, operator-command drift gate) and 5 `low` rows (kebab exit-code conflation — identical outcome, blesses exit 1 in-suite; build-tier id/seed check — beyond the intent's enumerated validator laws; unchanged re-register — spec-blessed and the only green multi-append path; unreachable defensive branches; pre-existing gen-registry CLI posture).
+
+**Follow-up review recommendation: TRUE** — first pass patched 4 medium entries (threshold: ≥2). Named unverified risks: both skills' thinness pins are text-tier only — no executed host runs the skills until 3.9/3.10 drive them; and the deferred l1-gate bootstrap circularity means NO second game has ever passed the real ladder end-to-end — a follow-up review should re-audit the registration pipeline once 3.9's proof-game admission design lands. Patched by verdict: medium 4, low 5.
+
+**Verification performed:** every loop command green — `npm run typecheck` exit 0; depcheck / lint-bans / manifest-lint / ledger-validate exit 0; drift gate (`gen-registry && git diff --exit-code -- generated/`) byte-identical; l1-gate GREEN (seed 1982 from the Manifest, gameEnded tick 5843 / budget 11686); loop sweep 71/71; `ci/ci-config.test.ts` 10/10; once-per-story: `npm test` 689/689, `npm run build` chain GREEN. Mutation ledger: ten demonstrated reds (AC1–AC7 plus AC6's second pin, the two ladder-step witnesses, and the validator guard), each reverted with the tree confirmed clean against the index.
+
+**Residual risks:** the spine's AD-12 still titles the Manifest "written by the Registration skill" — the docs and schema now follow the lead-ruled metadata/registration split while the spine wording lags (lead-owned, DW-79 family); AGENTS.md's loop-command row ages again (this story adds `node tools/ledger-validate.mjs` — lead-owned); sealed-check rides every real-repo registration because `dist/` exists (intentional contract-test posture); `buildRef` stamping correctness is nowhere mechanically enforced (format-checked only) — 3.13's report-ingest is the audit surface.

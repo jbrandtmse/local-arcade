@@ -185,15 +185,17 @@ test("the registry entry carries the authored attract seed and the declared cont
   assert.equal(typeof entry.seed, "number", "the entry authors a fixed attract seed (Design Notes: authored number)");
   assert.ok(entry.seed! >= 0 && Number.isInteger(entry.seed!), "the seed is a non-negative integer");
   assert.deepEqual(entry.controls, { vocab: 1, axes: ["move"], buttons: ["start", "jump", "fire"], aim: [] });
-  // Source pin: the seed (and the vocab) come from the AUTHORED list the
-  // generator consumes — generated/ is derived, so an equal-looking pair of
-  // hand-moved numbers cannot hide here.
-  const list = JSON.parse(
-    readFileSync(path.resolve(import.meta.dirname, "..", "tools", "registry-list.json"), "utf8"),
-  ) as Array<{ id: string; seed?: number; controls?: unknown }>;
-  const authored = list.find((e) => e.id === "moon-patrol")!;
-  assert.equal(entry.seed, authored.seed, "the attract seed IS the authored list's number");
-  assert.deepEqual(entry.controls, authored.controls, "the control vocab IS the authored list's block");
+  // Source pin (Story 3.3 re-anchor): the seed (and the vocab) come from the
+  // AUTHORED games/moon-patrol/manifest.json — the generator's only input
+  // for them (AD-9 sole-seed-source; the registry-list is gone) — and
+  // generated/ is derived, so an equal-looking pair of hand-moved numbers
+  // cannot hide here.
+  const authored = JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, "..", "games", "moon-patrol", "manifest.json"), "utf8"),
+  ) as { id: string; seed: number; controls: unknown };
+  assert.equal(authored.id, "moon-patrol", "the Manifest names its own game (AD-9/AD-12 id law) (mutation: rewrite the Manifest's id and the entry↔manifest identity breaks right here, while the equal-looking numbers stay equal — red here)");
+  assert.equal(entry.seed, authored.seed, "the attract seed IS the Manifest's number (mutation: hand-move the number in the generated module — the regeneration drift gate reddens on the same edit, and this source pin names the Manifest as the only seed source, AD-9 — red here)");
+  assert.deepEqual(entry.controls, authored.controls, "the control vocab IS the Manifest's controls block (mutation: emit a fixed controls block from the generator template instead of the winner Manifest's, and this equality breaks while the entry-vs-hardcoded sibling pin stays green — red here)");
 });
 
 test("wrong dt and bad input grammar die at the wrapper for this sim too (AC2)", () => {

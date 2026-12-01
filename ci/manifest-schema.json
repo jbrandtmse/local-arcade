@@ -92,7 +92,7 @@
       "type": "string",
       "required": true,
       "pattern": "commit",
-      "notes": "the introducing commit, stamped by the Registration skill (AD-11/AD-12)"
+      "notes": "the introducing commit, stamped by the metadata skill (AD-11/AD-12)"
     },
     "presentationOnly": {
       "type": "boolean",
