@@ -82,3 +82,4 @@
 2026-12-01T16:54:27Z	Story 3.4	stage_spawned	stage=plan spawn_at=2026-12-01T16:54:27Z agent_name=3-4-the-layout-system-placement-plan-1 cycle_iteration=1
 2026-12-01T17:26:27Z	Story 3.4	story_created	spawn_at=2026-12-01T16:54:27Z spec=spec-3-4-the-layout-system-placement-is-a-pure-build-time-function.md acs=6 io_rows=10 warnings=oversized ledger_inbox=DW-43
 2026-12-01T17:26:27Z	Story 3.4	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-10,AD-9,AD-11,AD-8,AD-12,AD-25,AD-1,AD-18,AD-20 decision_dependency=none sections_created=none owned_ledger=DW-43 addressed=1 declined=0 mutates_shared_runtime=false note=lead corrected Code Map path ci/ledger-validate->tools/ (Spec Change Log)
+2026-12-01T17:27:15Z	Story 3.4	ci_resolved	story=3.4 sha=dcdabcf runs=46692060429 failed=none via=none result=success resolved_at=next_plan note=HEADs after dcdabcf all bookkeeping ci-skip; untriggered on f7ce4bc confirmed
