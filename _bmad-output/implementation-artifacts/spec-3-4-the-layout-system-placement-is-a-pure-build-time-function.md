@@ -2,13 +2,19 @@
 title: 'The Layout System — placement is a pure build-time function'
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
-review_loop_iteration: 0
-followup_review_recommended: false
+status: 'done'
+baseline_revision: '9826a0ccf1651144f65b7e089357a0ffc013eb38'
+review_loop_iteration: 1
+followup_review_recommended: true
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - 'AGENTS.md "Running and verifying" loop list is stale — it names only gen-registry drift; it should gain the `node tools/gen-placements.mjs` drift verb and the `node ci/layout-lint.mjs` (npm run layout-lint) leg. Agent-instruction file: lead-owned, never touched in-stage.'
+  - 'core/room/layout.ts envelope()/aisleClearance() assume an axis-aligned slot facing (`Math.abs(facing.x) === 1` else z); a non-axis SlotFacing config value silently evaluates the wrong corridor. Guard or literal-union the facing when Epic 4 grows the Pinball Slot config.'
+  - 'A non-pinball, non-stand-up cabinetType (e.g. sit-down) currently fill-walls with the cyan stand-up treatment — placement reads only the pinball branch. 3.6 (shell selection) must pin the sit-down treatment or add an explicit branch.'
+  - 'A `refurbished` ledger row for an id not standing falls through to the fill scan (claims a fresh slot) — validateLedger does not tie op history. 3.8 (refurbish/remove append flows) owns the semantics; pin refuse-vs-replace there.'
+  - 'The aisle-lint refusal is never walked end-to-end through the ci/layout-lint.mjs exit surface (a red-aisle history needs a slot-config override seam at the tool surface, which the tool lacks); the function tier pins the aisle reason/detail and the room-full/pinball-full exits are walked at the tool.'
 ---
 
 <intent-contract>
@@ -93,9 +99,36 @@ deferred: []
 ## Spec Change Log
 
 - lead (spec gate 2026-12-01): Code Map path corrected `ci/ledger-validate.mjs` → `tools/ledger-validate.mjs` (the 3.3 validator's real home; the cited conventions are unchanged).
-
+- implement (2026-12-01): Matrix Test Audit closure — added `ci/layout-lint.test.ts` (pins the L0 leg's candidate-check row directly: bootstrap green naming the slot, usage exit 2, red ledger exit 1, anti-vacuous guard, candidate room-full refusal) and extended the `core/room/scene.test.ts` DW-43 leg with the `SHELL_PART_MESHES × placements` formula + per-placement profiled-extrusion counts (AC5's pin was handles-only). No intent change; the Verification command line now lists the new suite.
+- implement (2026-12-01, review pass): patched the review's 1 high + 5 medium + 2 low — `ci/layout-lint.mjs` replays the committed history FIRST, unfiltered, so a red history is red without any candidate (the id-masking filter is gone; the build chain's FR-17 gate was shipped dead); the `--game` candidate now passes the same `collectManifestViews` law as history rows plus a kebab-id shape guard (usage exit 2); the aisle-lint refusal detail counts the CLAIMING pool; `layoutRoom` gained the additive per-row `rowOutcomes` record (`RowOutcome`/`RowRecord` — additive `LayoutResult` field, no consumer breaks) and `gen-placements.mjs` emits row-moment provenance from it (the end-state labels were provenance lies in the shipped bytes); the contract-test skill adopts the layout-lint leg (step 4) with its `ci-config.test.ts` MUST-list extended and a new `layout-lint` script pin; `docs/game-authoring.md` vocabulary gains "pinball corner full"; the slot-config pinball-clearance comment arithmetic was corrected. Decision recorded: `presentationOnly` stays OUT of the placement law — `cabinetType` is the binding key (the matrix pins the parenthetical), `presentationOnly` is the AD-8 museum/autoplay tier field; a placement read of it would fork a second law. Six findings deferred (frontmatter `deferred:`): AGENTS.md loop-list staleness (lead-owned), axis-facing config guard, sit-down cabinetType treatment (3.6), refurbished-for-not-standing semantics (3.8), tool-side aisle-lint exit walk. No AC or matrix change; Verification gains the review-pass witness set.
 
 ## Review Triage Log
+
+### 2026-12-01 — Review pass
+
+Layers: blind-hunter, edge-case-hunter, verification-gap, intent-alignment. Verdicts: 1 high / 5 medium / 7 low / 6 false — of the 7 lows, 2 patched and 5 deferred to frontmatter.
+
+| # | Finding (layer) | Verdict | Route |
+|---|---|---|---|
+| 1 | `ci/layout-lint.mjs` reported history refusals only through a `gameId !== game` filter: a committed history that refuses the SAME id passed as `--game` exited 0, and no test walked the history-red branch at all — the build chain's FR-17 gate shipped dead (blind + verification-gap; same root cause: the branch was unexercised and masked) | high | PATCHED — history replay runs first, unfiltered (`committed history refuses <id> (<headline>)` → exit 1) before any candidate verdict; new `layout-lint.test.ts` legs: 21-row history RED with no candidate, the same-id candidate still RED (masking witness), pinball-corner-full walked through the tool surface |
+| 2 | The `--game` candidate check forked a weaker typeof-only Manifest check instead of the generator's `collectManifestViews` law — a candidate that passes lint then dies at the next build: two laws for one rule; `--game ../x` also read outside `games/`, a shape the ledger law rejects (blind; the shape angle merged into this root cause) | medium | PATCHED — the candidate row is virtual-appended and passes through `collectManifestViews` itself; KEBAB shape guard added (usage exit 2); new legs: blank-title candidate exit 1 citing the view law, `../x`/`Bad-Id`/`a b` exit 2 |
+| 3 | Aisle-lint refusal detail counted free slots as `pool.length - ownerBySlot.size` — `ownerBySlot` spans BOTH pools, so a wall refusal after the corner is claimed undercounts (or goes negative) (blind + edge + intent, one root cause) | medium | PATCHED — the count is the claiming pool's free slots; new `layout.test.ts` leg pins the corrected detail text |
+| 4 | `tools/gen-placements.mjs` derived per-row provenance from the END state: a `removed` row for an id that never stood printed a slot-return, and a since-removed registration printed "(no claim)" — lies in the shipped provenance bytes (blind) | medium | PATCHED — `layoutRoom` returns per-row `rowOutcomes` (Rule 2: the scan itself accounts each row); the generator emits the row's own moment; provenance regex pins in gen-placements + rowOutcomes deep-equal leg in layout.test.ts |
+| 5 | `.claude/skills/contract-test/SKILL.md` and its `ci-config.test.ts` MUST-list still orchestrate the pre-3.4 five-step ladder — the placement leg was never adopted, so contract-test runs burn ~35s of L1 on games the L0 placement law would refuse in milliseconds (blind + verification-gap) | medium | PATCHED — step 4 inserted ("room full"/"aisle lint"/"pinball corner full" refusals before any L1 burn); MUST-list gains `ci/layout-lint.mjs` (3.3 precedent: the metadata skill was patched in-stage the same way) |
+| 6 | The new `npm run layout-lint` script carried no pin — drop or rename it and the verb silently vanishes from the loop while the build chain keeps the step (blind) | medium | PATCHED — script pin in `ci/ci-config.test.ts` with mutation note |
+| 7 | `docs/game-authoring.md` named only two of the three refusal terms the tool relays — "pinball corner full" undocumented (blind) | low | PATCHED — third term documented with its trigger condition |
+| 8 | `core/room/slot-config.ts` pinball comment misquoted the P2↔B0 clearance (center arithmetic quoted as edge clearance, wrong span) (blind) | low | PATCHED — nearest-edge 0.90 m with both footprint envelopes spelled out |
+| 9 | `AGENTS.md` "Running and verifying" loop list names only the gen-registry drift verb — gen-placements drift and the layout-lint leg missing (blind) | low | DEFER (frontmatter) — agent-instruction file: lead-owned, never touched in-stage |
+| 10 | `envelope()`/`aisleClearance()` assume axis-aligned slot facing; a non-axis `SlotFacing` config value silently evaluates the wrong corridor (edge) | low | DEFER (frontmatter) — guard/literal-union when the config grows |
+| 11 | A non-`"pinball"`, non-stand-up `cabinetType` (e.g. sit-down) fill-walls with the cyan stand-up treatment — the placement branch reads only pinball (edge; the spec's binding law is the parenthetical) | low | DEFER (frontmatter) — 3.6 (shell selection) pins the treatment |
+| 12 | `validateLedger` has no op-history law, so a `refurbished` row for an id not standing falls into the fill scan and claims a fresh slot (edge + intent) | low | DEFER (frontmatter) — 3.8 owns refurbish/remove append semantics |
+| 13 | The aisle-lint refusal is never walked end-to-end through the tool's exit surface — a red-aisle committed history needs a slot-config override seam at the tool surface that `layout-lint` lacks (the room-full and pinball-full exits ARE now walked at the tool) (blind + verification-gap) | low | DEFER (frontmatter) — the function tier pins the aisle reason and detail exactly |
+| 14 | The placement law ignores `presentationOnly` — the matrix row names a "`presentationOnly` pinball Manifest" yet nothing reads the field (intent R1) | false | REJECTED — the binding key is the matrix's own parenthetical `cabinetType: "pinball"`; `presentationOnly` is the AD-8 museum/autoplay tier field, and making placement branch on it would fork a second placement law. Decided-in-stage bounds the Manifest→record reads; the fixture pins the pinball bind. |
+| 15 | Aisle obstacles are mirrored literals instead of imported from collision-volumes.ts (intent R4) | false | REJECTED — the import would cycle through the generated file this feeds (stated in the module header); mirror-and-cross-pin is the documented repo idiom (gen-registry REACTIONS precedent), pinned byte-equal by layout.test.ts |
+| 16 | The drift witness lives in the CI step rather than inside `npm run build` (intent R5) | false | REJECTED — the intent's gating puts the generator in the drift step and the LINT in the build chain; the REPO-emission leg in gen-placements.test.ts IS the local drift witness and runs under `npm test` |
+| 17 | `layoutRoom` replays every history row instead of validateLedger's winner set — "strictness" divergence (intent R3) | false | REJECTED — decided in-stage ("Replay, not winner-order"): the row replay is what makes never-move and reclaimed-indistinguishable fall out structurally; pinned by the removed-omits leg |
+| 18 | Mutation notes live inside test names/assert messages rather than a separate ledger (intent R7) | false | REJECTED — repo idiom since 3.2/3.3; the AC witnesses are recorded in the Verification block alongside |
+| 19 | The tamper posture's witness moved from a layout-lint raw-parse citation to validateLedger's citation riding through (intent R9) | false | REJECTED — defense-in-depth stays pinned: layout-lint runs validateLedger first (own leg), and ledger-append's tamper leg names this leg in its citation |
 
 ## Design Notes
 
@@ -126,14 +159,45 @@ Decided in-stage:
 - `node tools/ledger-validate.mjs` -- (loop) exit 0
 - `node ci/layout-lint.mjs` -- (loop) exit 0: the shipped room replays lint-green
 - `node tools/gen-registry.mjs && node tools/gen-placements.mjs && git diff --exit-code -- generated/` -- (loop) both generated artifacts byte-stable across the cutover
-- `node --test "core/room/layout.test.ts" "core/room/cabinets.test.ts" "core/room/scene.test.ts" "core/room/scene-qa.test.ts" "tools/gen-placements.test.ts" "tools/ledger-append.test.ts" "ci/ci-config.test.ts"` -- (loop) new + re-anchored suites pass
+- `node --test "core/room/layout.test.ts" "core/room/cabinets.test.ts" "core/room/scene.test.ts" "core/room/scene-qa.test.ts" "tools/gen-placements.test.ts" "tools/ledger-append.test.ts" "ci/ci-config.test.ts" "ci/layout-lint.test.ts"` -- (loop) new + re-anchored suites pass
 - `node --test "core/room/room.test.ts" "core/audio/manager.test.ts" "core/containment.test.ts"` -- (loop) shared-surface witnesses green unchanged (volume-per-placement law lives in cabinets.test.ts:102)
 - `npm test` -- (once) full suite green (~3–4 min measured at 3.3)
 - `npm run build` -- (once) chain green: ledger-validate → layout-lint → vite → sealed-check
+
+**Pinning witnesses (Rule 19, implement pass 2026-12-01 — each mutation applied to source, the named test observed red, reverted, tree byte-identical after):**
+- mutation: `core/room/layout.ts` `makeRecord` drops `title.toUpperCase()` → `tools/gen-placements.test.ts` "REPO emission…" red (the deleted authored record's byte value breaks) [AC1]
+- mutation: `core/room/layout.ts` `layoutRoom` sorts the Wall Slot pool by id instead of authored index → `core/room/layout.test.ts` "fill law…" red (alternation lost, the 9th placement is L1 not R0) [AC2]
+- mutation: delete the `ci/layout-lint.mjs` step from the `tools/ledger-append.mjs` ladder → `tools/ledger-append.test.ts` "a full room refuses the append…" AND the tampered-history leg red (the 21st row lands; the drift citation moves to the pre-append validator) [AC3]
+- mutation: `core/room/layout.ts` pinball branch forced `false` → `core/room/layout.test.ts` "pinball zone bind…" red, "aisle law, real envelopes" red with it [AC4]
+- mutation: `core/room/scene.ts` coin door posed via `coinDoorPose(volumeId)` again → `core/room/scene.test.ts` "DW-43 placement injection…" dies on the injected B1 record's table miss [AC5]
+- mutation: `core/room/cabinets.ts` re-export becomes a copy `[...gamePlacements]` → `core/room/cabinets.test.ts` "generated census, same value…" red at the identity assertion [AC6]
+- The `ci/layout-lint.test.ts` legs (bootstrap/usage/red-ledger/anti-vacuous) carry their mutation notes in-assertion; AC3's witness above already reds through the shared refusal machinery.
+
+**Review-pass witnesses (2026-12-01 review loop — same discipline: mutation applied to source, the named suite observed red, reverted, tree byte-identical after):**
+- mutation: `ci/layout-lint.mjs` history-refusal branch disabled (`if (false && history.refusals.length > 0)`) → `ci/layout-lint.test.ts` "a committed history that refuses is RED…" red (`0 !== 1`) — the dead-gate finding's witness [triage 1]
+- mutation: the masking filter restored (`refusals.filter((r) => r.gameId !== game)` after the combined replay) → the same leg's masking assertion red — a candidate id masks its own history's refusal and exits 0 [triage 1]
+- mutation: the candidate row dropped from `collectManifestViews` (the old typeof-only check re-forked) → `ci/layout-lint.test.ts` "the candidate law…" leg red (4 assertions) [triage 2]
+- mutation: `core/room/layout.ts` aisle-lint detail count back to `pool.length - ownerBySlot.size` → `core/room/layout.test.ts` 16/17 (the cross-pool count leg's detail regex) [triage 3]
+- mutation: `tools/gen-placements.mjs` provenance labels derived from the END state (removed rows claim returns; since-removed registrations print "no claim") → `tools/gen-placements.test.ts` 7/8 (both provenance regex pins) [triage 4]
+- mutation: `core/room/layout.ts` the `removed`-for-a-not-standing branch pushes `{ outcome: "released", slotId: "B9" }` → `core/room/layout.test.ts` 16/17 (the rowOutcomes deep-equal leg) [triage 4]
+- mutation: step 4 deleted from `.claude/skills/contract-test/SKILL.md` → `ci/ci-config.test.ts` 9/10 (the MUST-list pin) [triage 5]
+- Environment note (not a law weakening): `ci/layout-lint.test.ts` and `tools/gen-placements.test.ts` gained a spawn-crash retry — a spawned node process can abort AT STARTUP under runner load with an NTSTATUS code (0xC0000000+, 0xC0000409 observed); such a code means the leg never RAN, so it is retried and a repeated crash surfaces the status into the assertion, never a silent pass. Gate codes (0/1/2) propagate exactly. Six consecutive clean runs and a 215/215 combined run confirm the previous reds were spawn-load flakes, not verdicts.
 
 Shared surfaces: `CabinetPlacement` record shape (additive `cabinetType` field; consumers import the type through cabinets.ts — unchanged names); `cabinetPlacements` source authored → generated (contents value-identical: census stays exactly 1 at B0 — the audio reopen-probe leg at manager.test.ts:821, scene count formulas, collision entries all ride `cabinetPlacements.length` and stay green); `placementGeometry` lookup (now resolves pinball zone slots too); `package.json` build chain shape + ci.yml drift step (ci-config pins); `tools/ledger-append.mjs` ladder length (append-suite step-witness legs re-count); `generated/` now two artifacts (drift law); `core/room/slot-config.ts` gains a separate export (wallSlots 20-slot pins untouched). Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+Summary: the Layout System exists — `core/room/layout.ts` owns the placement law (seq-order replay: fill law over ascending authored indices, never-move, reclaimed-slot identity, pinball zone bind, `AISLE_MIN_CLEARANCE` aisle law, returned-never-thrown refusals "room-full"/"aisle-lint"/"pinball-full"), `tools/gen-placements.mjs` freezes the answer byte-stably into `generated/game-placements.ts` with row-moment provenance, `ci/layout-lint.mjs` is the L0 refusal leg now wired into the append ladder AND the build chain, and `buildRoomScene`/audio take the placements-injection seam (DW-43). The shipped moon-patrol placement is value-identical to the deleted authored record; every existing placement-dependent pin rode the cutover green unchanged.
+
+Files changed: `core/room/layout.ts`, `core/room/layout.test.ts` (17 legs), `core/room/slot-config.ts` (+`PINBALL_SLOTS`/`PINBALL_SLOT_REVISION`, comment correction), `core/room/cabinets.ts` (authored record/array deleted, re-export from generated), `core/room/cabinets.test.ts` (census re-anchored), `core/room/scene.ts` (`opts.placements` seam), `core/room/scene.test.ts` (DW-43 formula leg), `ci/layout-lint.mjs` (NEW), `ci/layout-lint.test.ts` (NEW, 9 legs), `ci/ci-config.test.ts` (build-chain + drift + MUST-list + script pins), `tools/gen-placements.mjs` (NEW), `tools/gen-placements.test.ts` (8 legs), `tools/ledger-append.mjs` (ladder gains layout-lint leg), `tools/ledger-append.test.ts` (refusal + step-count legs), `generated/game-placements.ts` (produced by the tool), `package.json` (`layout-lint` script + build chain), `.github/workflows/ci.yml` (drift step: second generator), `docs/game-authoring.md` (layout step + refusal vocabulary), `.claude/skills/contract-test/SKILL.md` (step 4), this spec.
+
+Findings: 1 high / 5 medium / 7 low / 6 false (see Review Triage Log). All high/medium/2-low patched in-loop (witnesses above). Rejections: triage 14 (`presentationOnly` is the AD-8 museum tier field, `cabinetType` is the binding key), 15 (mirror-and-cross-pin is the documented idiom; the import would cycle through the generated file), 16 (REPO-emission leg is the local drift witness; CI adds the step per the intent's own gating), 17 (row replay is the design that makes never-move fall out structurally), 18 (in-assertion mutation notes are the repo idiom; AC witnesses recorded in Verification), 19 (validateLedger-first posture pinned at both tiers). Deferred 6 → frontmatter `deferred:` for the lead's ledger harvest.
+
+Follow-up review: RECOMMENDED (`followup_review_recommended: true`) — one high-severity gate finding (a shipped-dead FR-17 build-chain leg) plus four medium law/coverage findings were patched in the same loop; a fresh-eyes pass over the history-first replay and the `rowOutcomes` accounting at the next gate is cheap insurance.
+
+Verification: `npm test` 729/729 green (once, final tree); `npm run build` chain green (ledger-validate → layout-lint → vite → sealed-check: "dist GREEN — 2 built file(s) scanned"); L0 gates green on the final tree (typecheck, depcheck, lint-bans, manifest-lint, ledger-validate, layout-lint); drift gate green (`gen-registry && gen-placements && git diff --exit-code -- generated/`); targeted suites layout 17/17, layout-lint 9/9, gen-placements 8/8, ci-config 10/10, cabinets+scene 49/49, ledger-append 15/15; 13 Rule-19 witnesses (6 AC + 7 review-pass) each observed red and reverted byte-identical.
+
+Residual risks: (1) the aisle-lint exit is pinned at the function tier but never walked through the tool's exit surface — needs a config-override seam (deferred); (2) the spawn-crash retry law in the two spawn-heavy suites is an environment mitigation — a genuine gate code still propagates exactly, but the retry masks a hypothetical reproducible crash below 0xc0000000-class semantics; (3) the aisle obstacles remain mirrored data pinned by test byte-equality, not the import graph (documented header law).

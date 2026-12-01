@@ -74,10 +74,11 @@ import {
   SCREEN_NEXT_CAP_M,
   cabinetPlacements,
   closedYaw,
-  coinDoorPose,
+  coinDoorPoseFor,
   placementGeometry,
   type ProfilePoint,
 } from "./cabinets.ts";
+import type { CabinetPlacement } from "./layout.ts";
 // Story 1.9: the street-side front-door furniture + swing law (door.ts).
 import {
   FRONT_DOOR_AWNING,
@@ -313,12 +314,20 @@ export interface RoomHandles {
  * street-side front-door furniture (awning, glazing, handle) with its two
  * dark street lights. Returns the coin-door, screen, cabinet-light, and
  * front-door handles the frame side animates.
+ *
+ * Story 3.4 (DW-43 seam, sibling of the audio manager's `opts.placements`):
+ * `opts.placements` injects a placement list — a caller building a QA or
+ * layout-preview room over a different ledger history passes the records
+ * without touching core/. The shipped path passes nothing and builds the
+ * generated census (`cabinetPlacements`) exactly as before.
  */
 export function buildRoomScene(
   THREE: Three,
   scene: RoomScene,
   makeCanvas: CanvasFactory,
+  opts?: { placements?: readonly CabinetPlacement[] },
 ): RoomHandles {
+  const placements = opts?.placements ?? cabinetPlacements;
   const wallMat = THREE.standardMaterial({ color: WALL_WARM, roughness: 0.92 });
   const panelMat = THREE.standardMaterial({ color: WALL_PANEL, roughness: 0.85 });
   const ceilingMat = THREE.standardMaterial({ color: ROOM_BLACK, roughness: 1 });
@@ -507,7 +516,7 @@ export function buildRoomScene(
     roughness: 1,
   });
 
-  for (const p of cabinetPlacements) {
+  for (const p of placements) {
     const g = placementGeometry(p.slotId);
     const yaw = closedYaw(g.facing);
 
@@ -667,10 +676,12 @@ export function buildRoomScene(
     for (const offset of [-0.03, 0, 0.03]) sub(grilleGroup, grilleGeo, vinylMat, 0, 0, offset);
 
     // Coin-door family, WORLD-space (the brief's one exception to the
-    // group): door + slot posed by coinDoorPose (byte-identical law,
-    // start CLOSED), then 4e's frame box just proud of the front panel
-    // and the lit reject button beside the slot.
-    const pose = coinDoorPose(p.volumeId, false);
+    // group): door + slot posed by the same law coinDoorPose runs
+    // (byte-identical — coinDoorPoseFor is coinDoorPose's geometry half;
+    // the table lookup coinDoorPose does cannot see an INJECTED placement,
+    // the DW-43 seam would throw on it), start CLOSED, then 4e's frame box
+    // just proud of the front panel and the lit reject button beside it.
+    const pose = coinDoorPoseFor(g, false);
     const apply = (placed: Placed, one: { x: number; y: number; z: number; yaw: number }): void => {
       placed.position.set(one.x, one.y, one.z);
       placed.rotation.set(0, one.yaw, 0);

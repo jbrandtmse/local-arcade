@@ -15,7 +15,11 @@
 // the DW-83 boundary (a game the root's generated registry lacks is refused
 // at L1, ledger untouched — pinned, not fixed) and the registration skill's
 // quoted command executed verbatim from the registration root (the headless
-// limit of the skill probe; host judgment stays 3.9's).
+// limit of the skill probe; host judgment stays 3.9's). Story 3.4 rewires
+// the ladder with the placement leg (ci/layout-lint.mjs, after depcheck):
+// the second-registration leg now rides its idempotent posture, and a new
+// full-room leg pins the step is real (a refused placement relays through,
+// the ledger untouched).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -230,6 +234,30 @@ test("an AD-2 import escape refuses the append: depcheck citation relayed, ledge
   assert.equal(readFileSyncOrAbsent(root), false, "ledger never created");
 });
 
+// Story 3.4 adds the placement leg to the ladder — this fixture proves it is
+// a REAL step (manifest-lint/lint-bans/depcheck all green for mini while the
+// room is already full) and that it sits BEFORE the ~35 s L1 run.
+test("a full room refuses the append: layout-lint's room-full refusal is relayed, L1 never runs, the ledger stays byte-identical (mutation: drop the ci/layout-lint.mjs step from the ladder in tools/ledger-append.mjs — the 21st machine passes the other legs and the row LANDS, a census the room cannot seat; every assertion here reds. Mutation: make layoutRoom re-place an already-standing id and the second-registration leg above reds through this same step)", () => {
+  const root = fixtureTree();
+  const rows = [];
+  for (let i = 1; i <= 20; i++) {
+    const id = `full-${String(i)}`;
+    const doc = { id, title: `Full ${i}`, seed: 1, busy: 0.5, cabinetType: "stand-up" };
+    mkdirSync(path.join(root, "games", id), { recursive: true });
+    writeFileSync(path.join(root, "games", id, "manifest.json"), JSON.stringify(doc, null, 2));
+    rows.push({ gameId: id, seq: i, revision: 1, manifestRef: refOf(doc), op: "registered" });
+  }
+  writeFileSync(path.join(root, "arcade-ledger.json"), JSON.stringify(rows, null, 2) + "\n");
+  const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const res = runAppend(root);
+  assert.equal(res.status, 1, `every Wall Slot stands — mini cannot enter (mutation: neuter the layout-lint step: status 0, this reds)\n${res.stdout}${res.stderr}`);
+  assert.match(res.stderr, /ledger-append: ci\/layout-lint\.mjs exited 1/, "the placement step is the failing leg, named:\n" + res.stderr);
+  assert.match(res.stderr, /layout-lint: mini REFUSED — room full/, "the refusal vocabulary is relayed verbatim (room full, not aisle lint):\n" + res.stderr);
+  assert.match(res.stderr, /all 20 Wall Slots claimed/, "the refusal detail names the exhausted pool:\n" + res.stderr);
+  assert.ok(!res.stdout.includes("l1-gate"), "the placement leg runs BEFORE l1-gate — a refused candidate never burns an L1 autoplay (mutation: move the step after l1-gate in tools/ledger-append.mjs — this reds)\n" + res.stdout);
+  assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger byte-identical through a placement refusal (20 rows untouched, no 21st)");
+});
+
 // "ledger byte-identical" half of the refusal row, with a history present.
 test("refusal over an existing valid ledger leaves the file byte-identical", () => {
   const root = fixtureTree("lintred");
@@ -298,14 +326,14 @@ test("a non-kebab --game and a --game naming no game both refuse, ledger untouch
   assert.equal(readFileSyncOrAbsent(root), false);
 });
 
-test("append onto a tampered history is refused: gate green, validator red, ledger byte-identical", () => {
+test("append onto a tampered history is refused: the drift is caught inside the ladder (layout-lint relays the validator), ledger byte-identical", () => {
   const root = fixtureTree();
   plantLedger(root, { manifestRef: "0".repeat(64) }); // planted: winner hash does not match the Manifest
   const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
   const res = runAppend(root);
-  assert.equal(res.status, 1, "the ladder may be green but appending onto a drifting history is refused (mutation: skip the pre-append validateLedger call and a tampered history silently grows a new 'clean' row — the AD-9 tamper posture dies, red here)");
-  assert.match(res.stderr, /existing arcade-ledger\.json fails validation/);
-  assert.match(res.stderr, /manifestRef does not match sha256/, "the drift citation is relayed even at append time:\n" + res.stderr);
+  assert.equal(res.status, 1, "appending onto a drifting history is refused (mutation: neuter BOTH the layout-lint step and the pre-append validateLedger call in tools/ledger-append.mjs and a tampered history silently grows a new 'clean' row — the AD-9 tamper posture dies, red here; removing only one keeps the other's refusal, which is the defense-in-depth law)");
+  assert.match(res.stderr, /ledger-append: ci\/layout-lint\.mjs exited 1/, "layout-lint is now the FIRST leg to see ledger drift — validateLedger is the one validator and it rides the ladder (mutation: drop the layout-lint step and the citation below must come from append's own pre-append validation instead — still refused either way, pinned both paths)");
+  assert.match(res.stderr, /manifestRef does not match sha256/, "the drift citation is relayed at append time:\n" + res.stderr);
   assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger untouched");
 });
 

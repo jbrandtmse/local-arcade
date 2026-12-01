@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // AD-9/FR-17 registration append tool (Story 3.3): the first MACHINE consumer
 // of the gate verdict — given a game id, it runs the gate ladder present today
-// as child processes (manifest-lint, lint-bans, depcheck, per-game l1-gate;
+// as child processes (manifest-lint, lint-bans, depcheck, layout-lint — the
+// Story 3.4 placement leg: the candidate row virtual-appended must find a
+// lint-passing slot, Story 3.4 —, per-game l1-gate;
 // sealed-check only when <root>/dist/ exists — the contract-test skill's
 // posture) and touches the ledger ONLY when every leg is green. ANY non-zero
 // exit: the failing step's citations are relayed verbatim (stdio inherit),
@@ -61,6 +63,10 @@ const steps = [
   { name: "ci/manifest-lint.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/lint-bans.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/depcheck.mjs", args: ["--root", root] },
+  // Story 3.4 (AD-10/FR-17): the placement leg sits after the cheap L0 lint
+  // legs and before the ~35 s L1 run — a room-full or aisle-lint refusal is
+  // known in milliseconds, no reason to burn an L1 autoplay first.
+  { name: "ci/layout-lint.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/l1-gate.mjs", args: ["--root", root, "--game", gameId] },
 ];
 if (existsSync(path.join(root, "dist"))) {

@@ -66,6 +66,7 @@ jobs:
       - name: Registry drift (generated/ must match its generators)
         run: |
           node tools/gen-registry.mjs
+          node tools/gen-placements.mjs
           git diff --exit-code -- generated/
       - name: Sealed build (AD-18/AD-26)
         run: npm run build

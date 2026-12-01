@@ -1,0 +1,205 @@
+// Story 3.4 pins for ci/layout-lint.mjs - the L0 placement leg's own
+// postures (the matrix's candidate-check row): bootstrap green with no
+// ledger, green replay of a valid committed history, candidate refusal
+// relaying the refusal vocabulary at exit 1, a committed history that
+// refuses RED on its own without any candidate (the build chain's FR-17
+// gate — the branch the tamper leg never reaches), the candidate shape
+// law (kebab-case id, shared Manifest-view law), a red (tampered) ledger
+// at exit 1, the anti-vacuous-green root guard, and the usage exits. The
+// append tool exercises the same legs end-to-end (tools/ledger-append.test.ts);
+// this suite pins the tool itself, so a ladder rewiring can't silently drop
+// the placement law.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const LINT = path.resolve(import.meta.dirname, "layout-lint.mjs");
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = canonicalize((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+function refOf(doc: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonicalize(doc)), "utf8").digest("hex");
+}
+
+const fixtureRoots: string[] = [];
+function fixtureRoot(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "layout-lint-"));
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "layout-lint-fixture", private: true, type: "module" }));
+  fixtureRoots.push(dir);
+  return dir;
+}
+process.on("exit", () => {
+  for (const d of fixtureRoots) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+});
+
+function plantManifest(dir: string, id: string, opts: { busy?: number; cabinetType?: string; title?: string } = {}): Record<string, unknown> {
+  const manifest = {
+    id,
+    seed: 7,
+    title: opts.title ?? `Game ${id}`,
+    busy: opts.busy ?? 0.5,
+    cabinetType: opts.cabinetType ?? "stand-up",
+    controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [] },
+  };
+  mkdirSync(path.join(dir, "games", id), { recursive: true });
+  writeFileSync(path.join(dir, "games", id, "manifest.json"), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
+function plantLedger(dir: string, ids: string[]): void {
+  const rows = ids.map((gameId, i) => ({
+    gameId,
+    seq: i + 1,
+    revision: 1,
+    manifestRef: refOf(JSON.parse(readFileSync(path.join(dir, "games", gameId, "manifest.json"), "utf8"))),
+    op: "registered",
+  }));
+  writeFileSync(path.join(dir, "arcade-ledger.json"), JSON.stringify(rows, null, 2) + "\n");
+}
+
+interface LintRun {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+// Windows spawn-load law: under test-runner load a spawned node process can
+// abort AT STARTUP with an NTSTATUS crash code (0xC0000000+ — 0xC0000409
+// seen on this box), i.e. the leg never RAN, so the code is not a verdict.
+// Retry the spawn (the leg is deterministic); an actual gate code (0/1/2)
+// is asserted exactly, and if every attempt crashes the crash status
+// surfaces into the assertion — never a silent pass.
+function spawnGate(args: readonly string[]): LintRun {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = spawnSync(process.execPath, [LINT, ...args], { encoding: "utf8" });
+    if (res.status === null || res.status < 0xc0000000) {
+      return { status: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+    }
+  }
+  const res = spawnSync(process.execPath, [LINT, ...args], { encoding: "utf8" });
+  return { status: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+}
+function runLint(root: string, args: readonly string[] = []): LintRun {
+  return spawnGate(["--root", root, ...args]);
+}
+
+test("bootstrap: --game with NO ledger yet is GREEN - the candidate virtual-appends to empty history and the verdict names its slot (the 3.3 append bootstrap posture; mutation: require arcade-ledger.json in layout-lint and the first registration of a fresh repo can never pass the ladder, red here)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  const res = runLint(dir, ["--game", "mini"]);
+  assert.equal(res.status, 0, `no ledger + an authored game = empty history, green\n${res.stderr}`);
+  assert.match(res.stdout, /mini PLACES at B0/, "the verdict names the slot the candidate would claim (mutation: print only a bare GREEN and the candidate-check row loses its witness, red here)");
+  const noGame = runLint(dir);
+  assert.equal(noGame.status, 0, "the same root replays empty history green without --game");
+  assert.match(noGame.stdout, /no ledger yet — empty history/, "the bootstrap note is explicit on the plain replay (the 3.3 append-tool posture)");
+});
+
+test("a valid committed history replays lint-GREEN without --game, listing the placements in seq order (mutation: make layoutRoom re-place an already-standing id - the replay's slot list drifts and the census witnesses in the cabinets/gen-placements suites red together with this)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "one");
+  plantManifest(dir, "two");
+  plantLedger(dir, ["one", "two"]);
+  const res = runLint(dir);
+  assert.equal(res.status, 0, `two winners over 20 slots replay green\n${res.stderr}`);
+  assert.match(res.stdout, /replays lint-GREEN — 2 placement\(s\): B0 one, B1 two/, "the leg replays the rows in seq order and shows the layout");
+});
+
+test("candidate refusal: a full 20-slot room refuses the --game candidate at exit 1 with the room-full vocabulary relayed verbatim (mutation: neuter the refusal branch - layoutRoom refuses but the leg exits GREEN, and the 21st machine reaches the ledger through the append ladder, red here)", () => {
+  const dir = fixtureRoot();
+  const filled: string[] = [];
+  for (let i = 1; i <= 20; i++) {
+    const id = `full-${String(i)}`;
+    plantManifest(dir, id);
+    filled.push(id);
+  }
+  plantLedger(dir, filled);
+  plantManifest(dir, "mini");
+  const res = runLint(dir, ["--game", "mini"]);
+  assert.equal(res.status, 1, "the candidate cannot enter a full room");
+  assert.match(res.stderr, /mini REFUSED — room full/, "the refusal vocabulary (mutation: relabel it aisle-lint and the append relay expectation splits from the tool's citation, red here)");
+  assert.match(res.stderr, /all 20 Wall Slots claimed/, "the refusal detail names the exhausted pool");
+});
+
+test("a committed history that refuses is RED without any candidate: 21 registered rows in the ledger — the 21st refuses room-full through the HISTORY replay (the build chain's FR-17 gate: npm run build runs this leg, and the generator does not ride the build, so this branch alone stops a lint-red room from sealing; mutation: delete the history-refusal branch and every other leg stays green — the gate ships dead, red here)", () => {
+  const dir = fixtureRoot();
+  const ids: string[] = [];
+  for (let i = 1; i <= 21; i++) {
+    const id = `hist-${String(i)}`;
+    plantManifest(dir, id);
+    ids.push(id);
+  }
+  plantLedger(dir, ids);
+  const res = runLint(dir);
+  assert.equal(res.status, 1, "a history whose replay refuses is red on its own");
+  assert.match(res.stderr, /committed history refuses hist-21 \(room full\)/, "the refusing row is cited by id with the refusal headline (mutation: print the raw reason token and the vocabulary relay splits from the candidate branch, red here)");
+  assert.match(res.stderr, /committed history replays lint-RED/, "the rot posture citation (mutation: make history refusals advisory prose and the room can enter lint-red at build, red here)");
+  // The refusal names the SAME id the candidate carries — the history check
+  // must not be filtered by candidate id (the old masking filter exited 0
+  // here and the append grew a second registered row on a lint-red history).
+  const withGame = runLint(dir, ["--game", "hist-21"]);
+  assert.equal(withGame.status, 1, "a candidate id never masks a committed-history refusal of its own id");
+  assert.match(withGame.stderr, /committed history refuses hist-21/, "the history replay precedes the candidate verdict, unfiltered (mutation: restore `refusals.filter(r => r.gameId !== game)` after the combined replay — this exits 0 on a red history, red here)");
+});
+
+test("a pinball history that exhausts the corner refuses through the TOOL surface: three claimed Pinball Slots + a fourth pinball candidate = 'pinball corner full' at exit 1 (mutation: drop the pinball-full entry from REFUSAL_HEADLINE and the citation prints the raw token, splitting the vocabulary from docs/game-authoring.md, red here)", () => {
+  const dir = fixtureRoot();
+  for (const id of ["pin-a", "pin-b", "pin-c"]) {
+    plantManifest(dir, id, { cabinetType: "pinball" });
+  }
+  plantLedger(dir, ["pin-a", "pin-b", "pin-c"]);
+  plantManifest(dir, "pin-d", { cabinetType: "pinball" });
+  const res = runLint(dir, ["--game", "pin-d"]);
+  assert.equal(res.status, 1, "a fourth pinball over three corner slots refuses");
+  assert.match(res.stderr, /pin-d REFUSED — pinball corner full/, "the third refusal vocabulary term is relayed verbatim, not just room-full (mutation: bind pinballs into the wall pool and this refuses as room full — wrong law's remedy, red here)");
+  assert.match(res.stderr, /every Pinball Corner slot is claimed/, "the detail names the exhausted pool");
+});
+
+test("the candidate law is the ledger's own shape law plus the shared Manifest-view law: a path-escape or upper-case --game is a usage exit 2, and an empty-title candidate Manifest cites the generator's own view law at exit 1 (mutation: re-fork a weaker typeof-only candidate check in layout-lint — the same file prints PLACES here and then fatals at the next build: two laws for one rule, red here)", () => {
+  const dir = fixtureRoot();
+  for (const bad of ["../x", "Bad-Id", "a b"]) {
+    const res = runLint(dir, ["--game", bad]);
+    assert.equal(res.status, 2, `${JSON.stringify(bad)} is no ledger-legal id — usage exit (mutation: delete the shape check and the leg reads a path outside games/ that ledger law rejects, red here)`);
+    assert.match(res.stderr, /must be a kebab-case game id/);
+  }
+  const dir2 = fixtureRoot();
+  plantManifest(dir2, "blank", { title: "" });
+  const res2 = runLint(dir2, ["--game", "blank"]);
+  assert.equal(res2.status, 1, "an empty title is fatal for the candidate, not just for a history row");
+  assert.match(res2.stderr, /title must be a non-empty string/, "the shared view law (collectManifestViews) owns the candidate's field law too (mutation: keep the old typeof-only check and this green-lights a Manifest the generator fatals on, red here)");
+});
+
+test("a tampered ledger is RED at exit 1 - layout-lint runs validateLedger first, the one validator (mutation: skip validateLedger in layout-lint and the replay proceeds over drift; ledger-append's tamper leg names THIS leg, red there and in the citation here)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "a");
+  writeFileSync(path.join(dir, "arcade-ledger.json"), JSON.stringify([{ gameId: "a", seq: 1, revision: 1, manifestRef: "0".repeat(64), op: "registered" }], null, 2) + "\n");
+  const res = runLint(dir);
+  assert.equal(res.status, 1, "placement replays only a valid history");
+  assert.match(res.stderr, /manifestRef does not match/, "the ledger validator's citation rides through the leg");
+});
+
+test("anti-vacuous-green: a root with neither arcade-ledger.json nor games/ verifies NOTHING - exit 1 (the depcheck root-guard idiom; mutation: treat the empty root as an empty green replay and a mispointed --root passes the ladder having checked nothing, red here)", () => {
+  const dir = fixtureRoot();
+  const res = runLint(dir);
+  assert.equal(res.status, 1, "a root that verifies nothing is red, never green");
+  assert.match(res.stderr, /verified nothing/);
+});
+
+test("usage errors exit 2: --root and --game without values (the gate-script convention; mutation: default a dangling flag to cwd and a mistyped invocation lints the wrong tree green, red here)", () => {
+  for (const flag of ["--root", "--game"]) {
+    const res = spawnGate([flag]);
+    assert.equal(res.status, 2, `${flag} without a value should exit 2`);
+    assert.ok(res.stderr.includes(`${flag} requires a value`));
+  }
+});

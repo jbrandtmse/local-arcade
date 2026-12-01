@@ -44,7 +44,7 @@ import {
 } from "./cabinets.ts";
 import { ENTRY_SPAWN, WALL_TOP, collisionVolumes } from "./collision-volumes.ts";
 import { SPILL_CEILING_INSET_M, SPILL_FLOOR_MOUNT_M, SPILL_OFFSET_M, buildSpillNodes } from "./atmosphere.ts";
-import { wallSlots } from "./slot-config.ts";
+import { PINBALL_SLOTS, wallSlots } from "./slot-config.ts";
 import { GLOW_CYAN, GLOW_MARQUEE } from "./tokens.ts";
 import { createGameInstance, math, type TickInput } from "../contract/index.ts";
 import { createKernelLoop } from "../loop.ts";
@@ -52,6 +52,7 @@ import { createSeatService, type SeatKeyMap } from "../seat.ts";
 import { MOUSE_SENSITIVITY, createPlayerController } from "../player.ts";
 import type { DeviceView } from "../input/index.ts";
 import { gameRegistry } from "../../generated/game-registry.ts";
+import { gamePlacements } from "../../generated/game-placements.ts";
 import {
   MARQUEE_LINE_PITCH_RATIO,
   MARQUEE_MARGIN_PX,
@@ -82,8 +83,9 @@ function near(a: number, b: number): boolean {
 
 // --- the placement record + the derived volume entry -------------------------
 
-test("exactly one placement record: Moon Patrol's shell in slot B0 with title + screen zones and the mockup's hue families (AC1)", () => {
-  assert.equal(cabinetPlacements.length, 1, "this story authors exactly one shell");
+test("generated census, same value: exactly one placement \u2014 Moon Patrol's shell in B0 with title + screen zones and the mockup's hue families (AC1; Story 3.4: the authored record retired, cabinets.ts re-exports generated/game-placements.ts \u2014 same bytes reached the room)", () => {
+  assert.equal(cabinetPlacements, gamePlacements, "cabinetPlacements IS the generated array \u2014 one identity, no copy step (mutation: re-materialize the list in cabinets.ts and the drift gate plus this identity red together)");
+  assert.equal(cabinetPlacements.length, 1, "the repo history emits exactly one shell");
   const p = cabinetPlacements[0]!;
   assert.equal(p.volumeId, "cabinet-B0");
   assert.equal(p.slotId, "B0");
@@ -92,6 +94,9 @@ test("exactly one placement record: Moon Patrol's shell in slot B0 with title + 
   assert.ok(p.screenZones.score.length === 0, "the score zone is honestly empty until scores exist (1.8)");
   assert.equal(p.hue, GLOW_CYAN, "attract title + halo carry the machine's glow family (mockup .attract)");
   assert.equal(p.marqueeHue, GLOW_MARQUEE, "marquee + NEXT carry DESIGN's amber (the token name is the fiction)");
+  assert.equal(p.gameId, "moon-patrol", "the record carries the gameId \u2014 the ledger, not the authored room, is what put it there (AD-10/AD-11)");
+  assert.equal(p.busy, true, "busy rides through from the Manifest (busy 0.5 > 0, Story 1.6 law intact)");
+  assert.equal(p.cabinetType, "stand-up", "the additive 3.6 seam field: the Manifest's cabinetType arrives on the record (mutation: drop it from the emission \u2014 3.6's shell selection has no input, red here)");
   assert.ok(wallSlots.some((s) => s.id === p.slotId), "the shell stands on an authored Wall Slot; slot config stays unchanged");
   assert.equal(SHELL_PART_MESHES, 28, "28 part meshes per shell (2.0 rebuild: 3 profiled structural meshes, front panel, 2 side-art decals, contact shadow, bezel + live face, overlay + 8 joystick/button/start hardware pieces, marquee face + 2 retainers, 3 grille slats, coin-door frame + reject, and the 2 world-posed coin-door parts \u2014 24 in the group + 4 world)");
 });
@@ -121,7 +126,16 @@ test("placement geometry derives from the slot record (coord-free): center, faci
   assert.deepEqual(g.right, { x: 1, z: 0 }, "facing +Z -> visitor right is +X (up x facing)");
   assert.ok(near(g.front.x, slot.center.x) && near(g.front.z, slot.center.z + SHELL.body.depth / 2), "front plane at half body depth");
   assert.ok(near(g.front.z, -5.55), "B0 front plane z (the face every part mounts on)");
+  // Story 3.4 (AD-25): the same law resolves Pinball Corner slots — 3.6's
+  // pinball shell build will call this for P-slot records; only the lookup
+  // pool grew, the geometry math is identical.
+  const p0 = PINBALL_SLOTS.find((s) => s.id === "P0")!;
+  const pg = placementGeometry("P0");
+  assert.deepEqual(pg.center, { x: p0.center.x, z: p0.center.z }, "P0 center from the Pinball Slot record (coord-free like Wall Slots)");
+  assert.deepEqual(pg.facing, { x: 0, z: 1 }, "pinball slots face +z into the room (the corner's room-facing law)");
+  assert.ok(near(pg.front.z, p0.center.z + SHELL.body.depth / 2), "front plane at half body depth, same law");
   assert.throws(() => placementGeometry("Z9"), /does not exist/);
+  assert.throws(() => placementGeometry("pinball-corner"), /does not exist/, "the zone RECT is never a placement slot (AD-25) — geometry refuses it by name");
 });
 
 // --- coin-door state + pose law ----------------------------------------------

@@ -8,10 +8,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "node tools/ledger-validate.mjs && vite build && node ci/sealed-check.mjs",
+    "build": "node tools/ledger-validate.mjs && node ci/layout-lint.mjs && vite build && node ci/sealed-check.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"core/**/*.test.ts\" \"ci/**/*.test.ts\" \"tools/**/*.test.ts\" \"games/**/*.test.js\"",
     "registry": "node tools/gen-registry.mjs",
+    "placements": "node tools/gen-placements.mjs",
+    "layout-lint": "node ci/layout-lint.mjs",
     "depcheck": "node ci/depcheck.mjs",
     "lint": "node ci/lint-bans.mjs",
     "manifest-lint": "node ci/manifest-lint.mjs"

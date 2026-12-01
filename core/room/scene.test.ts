@@ -41,6 +41,7 @@ import {
   closedYaw,
   coinDoorPose,
   placementGeometry,
+  type CabinetPlacement,
 } from "./cabinets.ts";
 import {
   HAZE_FLOOR,
@@ -1337,4 +1338,56 @@ test("Story 2.3 (AC1, consumer Integration): handles.cabinetLights names each pl
     prev = v;
   }
   assert.ok(prev > atFar.halo, "and strictly so across the walk — the proximity gradient is a real ramp, not a flat line");
+});
+
+// Story 3.4 (DW-43 seam): buildRoomScene's optional `opts.placements` — the
+// sibling of the audio manager's placements injection. A caller building a
+// QA/preview room over a DIFFERENT ledger history passes records the shipped
+// census does not contain; the builder must pose the coin door from GEOMETRY
+// (coinDoorPoseFor), not from the global placementByVolumeId table — the
+// injected record is exactly what that table has never seen, and the
+// old coinDoorPose call would throw on it.
+test("DW-43 placement injection: opts.placements builds the injected census — two cabinet groups, per-placement handles for both, and a geometry-posed coin door for a record the global table has never seen (mutation: build the coin door via coinDoorPose(volumeId) again — this leg DIES on the B1 record's table miss, which is the whole point of the seam; mutation: hoist the shared geometries into the per-placement loop — the geometry census doubles, red below)", () => {
+  const second: CabinetPlacement = {
+    volumeId: "cabinet-B1",
+    slotId: "B1",
+    title: "SECOND RUN",
+    screenZones: { attract: "SECOND RUN", next: "NEXT", score: [] },
+    hue: GLOW_PINK,
+    marqueeHue: GLOW_MARQUEE,
+    gameId: "second-run",
+    busy: true,
+    cabinetType: "stand-up",
+  };
+  const f = fakeThree();
+  const w = fakeWorld();
+  const handles = buildRoomScene(f.three, w.scene, w.factory, { placements: [cabinetPlacements[0]!, second] });
+  // Per-placement handles follow the INJECTED list (Story 2.3 census law).
+  assert.deepEqual(handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0", "cabinet-B1"], "one cabinet-light handle per injected placement, in placement order");
+  assert.deepEqual(handles.doors.map((h) => h.id), ["cabinet-B0", "cabinet-B1"], "coin-door handles for both — the B1 door posed without any global-table lookup (mutation: coinDoorPose instead of coinDoorPoseFor throws HERE)");
+  assert.equal(handles.screens.length, 2, "two screen handles (mutation: read cabinetPlacements directly in the loop — the injected second screen never exists, red here)");
+  // Top-level cabinet groups ride the injected slots (slot centers are the
+  // only group coords at world scale; sub-assemblies stay local).
+  const cabinetGroups = f.groups.filter((g) => (g.x === -4.2 && g.z === -5.85) || (g.x === -2.8 && g.z === -5.85));
+  assert.equal(cabinetGroups.length, 2, "a group stands at B0 AND at B1 (mutation: default to the shipped census inside the loop — B1 never appears)");
+  assert.equal(f.groups.filter((g) => g.x === -4.2 && g.z === -5.85).length, 1, "exactly one B0 group — the shipped placement is built once, not doubled by the seam");
+  // The shared-geometry law (brief section 7) survives injection: profiles/
+  // cores/mounts are created ONCE per build, not per placement.
+  assert.equal(f.geos.length, built.geos.length, "same geometry census as the shipped build — geometries shared across the injected placements (mutation: create geometries per placement and the count doubles)");
+  // AC5 pin: the WHOLE shell repeats per placement through the seam at the
+  // SHELL_PART_MESHES x placements formula — the shipped build's mesh-count
+  // law, now run over an injected census.
+  const injectedMeshes =
+    collisionVolumes.filter((v) => v.kind !== "cabinet").length +
+    collisionVolumes.filter((v) => v.kind === "wall").length +
+    2 + // ceiling + floor
+    wallSlots.length +
+    signSurfaces.length +
+    SHELL_PART_MESHES * 2 +
+    FRONT_DOOR_FURNITURE_MESHES;
+  assert.equal(f.meshes.length, injectedMeshes, "mesh count follows the formula with SHELL_PART_MESHES * 2 — every shell assembly repeats per injected placement (mutation: skip the per-placement group for the second record or hoist an assembly out of the loop — the count leaves the formula, red here)");
+  const profileMeshes = f.meshes.filter((m) => m.geo.kind === "extrude");
+  assert.equal(profileMeshes.length, 6, "profiled contour extrusions repeat per placement: SIDE_PROFILE x2 + INNER_PROFILE core x1 per placement — 6 across two (mutation: mount only one side panel — 5 here, the shell stands asymmetric, red)");
+  // The default path is untouched: the shipped `built` rig still shows one.
+  assert.deepEqual(built.handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0"], "no opts.placements still means the generated shipped census exactly");
 });

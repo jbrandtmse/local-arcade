@@ -14,8 +14,9 @@ game cannot be placed.
 1. `node ci/manifest-lint.mjs --game <game-id>` — L0 manifest schema (AD-12)
 2. `node ci/lint-bans.mjs --game <game-id>` — L0 plugin-path banned APIs (AD-3/AD-4/AD-7)
 3. `node ci/depcheck.mjs` — AD-1/AD-2 import direction (repo-wide; the direction law has no per-game scope)
-4. `node ci/l1-gate.mjs --game <game-id>` — L1 headless gameplay inside the game's recorded budget (AD-8/DW-80)
-5. `node ci/sealed-check.mjs` — run ONLY if `dist/` exists (a built bundle to scan); skip it otherwise and say so (AD-18/AD-26)
+4. `node ci/layout-lint.mjs --game <game-id>` — L0 placement law (Story 3.4): the candidate row virtual-appended to the ledger history must find a lint-passing slot — "room full"/"aisle lint"/"pinball corner full" refusals are red gates known in milliseconds, before any L1 burn
+5. `node ci/l1-gate.mjs --game <game-id>` — L1 headless gameplay inside the game's recorded budget (AD-8/DW-80)
+6. `node ci/sealed-check.mjs` — run ONLY if `dist/` exists (a built bundle to scan); skip it otherwise and say so (AD-18/AD-26)
 
 Rules:
 - Run each command in the foreground, wait for it, and capture its exit

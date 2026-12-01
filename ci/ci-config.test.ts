@@ -101,6 +101,7 @@ test("every npm/node invocation in the YAML resolves to an existing script", () 
   // loop runs, so a hand-edited generated/ tree cannot ship green (AD-9/
   // AD-18; Story 3.2 review).
   assert.match(text, /node tools\/gen-registry\.mjs/, "the cadence regenerates the registry (mutation: delete the registry-drift step — a hand-edited generated/ now ships green, and this pin reddens)");
+  assert.match(text, /node tools\/gen-placements\.mjs/, "the cadence regenerates the PLACEMENTS too (Story 3.4: the drift step must run both generators — delete this line and a hand-edited game-placements.ts still ships under the wholesale diff, red here)");
   assert.match(text, /git diff --exit-code -- generated\//, "the cadence fails on registry drift (mutation: drop --exit-code and drift becomes advisory prose, red here)");
 });
 
@@ -206,7 +207,11 @@ test("the contract-test skill stays a thin orchestrator over the gate scripts (A
   // unnoticed.
   const skill = readRepoText(SKILL);
   assert.match(skill, /^name:[ \t]*contract-test[ \t]*$/m, "the frontmatter slug is contract-test (mutation: rename the slug — the host never invokes the skill, red here)");
-  for (const gate of ["ci/manifest-lint.mjs", "ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
+  // Story 3.4 grew the ladder a placement leg — the skill that claims to
+  // orchestrate "the whole ladder" must name it at the append tool's
+  // position (after depcheck, before the ~35 s L1 run), or a refuseable
+  // candidate gets a false placeable verdict and an L1 burn.
+  for (const gate of ["ci/manifest-lint.mjs", "ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/layout-lint.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
     assert.ok(skill.includes(gate), `the skill step list must name ${gate} — the gate ladder IS the contract (mutation: delete one step line and the skill silently skips that gate, red here)`);
   }
   // CR pass: the old /exit code/ and /cannot be placed/ matches were
@@ -248,20 +253,22 @@ test("the metadata + registration skills stay thin orchestrators (Story 3.3)", (
   assert.match(reg, /Never edit .*arcade-ledger\.json/s, "the never-edit law names the LEDGER itself — a hand-inserted row is tampering, and the validator reddens the build (mutation: delete the law and 'just fix the JSON' becomes a plausible agent move, red here)");
   // Thinness, machine-checked: neither skill enumerates the ladder —
   // gate logic lives in ci/ scripts, the ladder inside the append tool.
-  for (const gate of ["ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
+  for (const gate of ["ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/l1-gate.mjs", "ci/layout-lint.mjs", "ci/sealed-check.mjs"]) {
     assert.ok(!meta.includes(gate), `the metadata skill must not name ${gate} — it holds no gate logic (mutation: paste the ladder into this skill and two owners of the step list appear, red here)`);
     assert.ok(!reg.includes(gate), `the registration skill must not name ${gate} — the append tool orchestrates the ladder (mutation: re-list the steps here and the skill/tool pair can drift apart, red here)`);
   }
   assert.ok(!meta.includes("tools/ledger-append.mjs"), "metadata never registers — authoring and placement split cleanly (AD-9: the Manifest is authored before it is placed)");
 });
 
-test("npm run build leads with the ledger validator, then vite, then the seal (Story 3.3)", () => {
+test("npm run build leads with the ledger validator, then the placement lint, then vite, then the seal (Stories 3.3 + 3.4)", () => {
   const pkg = JSON.parse(readRepoText(PKG_JSON)) as { scripts: Record<string, string> };
   assert.match(
     pkg.scripts.build,
-    /^node tools\/ledger-validate\.mjs && vite build && node ci\/sealed-check\.mjs$/,
-    "the build chain: the ledger is validated FIRST — an invalid or tampered arcade-ledger.json stops the build before vite runs (AD-9) — then the bundle is built, then sealed (mutation: drop the validator step and a hand-edited ledger ships; move it after vite and an invalid input burns a full build first — either edit reddens this pin)",
+    /^node tools\/ledger-validate\.mjs && node ci\/layout-lint\.mjs && vite build && node ci\/sealed-check\.mjs$/,
+    "the build chain: the ledger is validated FIRST, then the committed history must replay lint-GREEN — a room that would go aisle-red or overflow its slots stops the build before vite runs (AD-10/FR-17) — then the bundle is built, then sealed (mutation: drop the validator step and a hand-edited ledger ships; drop the layout leg and a drifted slot config ships a lint-red room; move either after vite and an invalid input burns a full build first — each edit reddens this pin)",
   );
+  assert.equal(pkg.scripts.placements, "node tools/gen-placements.mjs", "the placements generator rides the same npm-script seam as the registry generator (mutation: remove it and the story-loop command has no script home — drift gates still pass, but the loop's verb set splits, red here)");
+  assert.equal(pkg.scripts["layout-lint"], "node ci/layout-lint.mjs", "the placement lint has an npm-script verb beside the build-chain step (mutation: drop or rename it and `npm run layout-lint` silently vanishes from the loop's verb set while the build chain keeps the step, red here)");
 });
 
 test("cadence shape: push + PR triggers, the full ladder, and nothing that pushes/deploys/reaches a model", () => {

@@ -93,6 +93,47 @@ export const wallSlots: readonly WallSlot[] = [
  * amber-lit, visible unobstructed from the entry spawn. */
 export const ROADMAP_STRETCH_SLOTS = ["L4", "L5", "L6", "R3", "R4", "R5"] as const;
 
+// Story 3.4 (AD-25/AD-12): the Pinball Corner slots — PRE-DECLARED but
+// unactivated in v1: authored core/room architecture INSIDE the
+// PINBALL_CORNER zone rect (zones.ts; the rect itself is never placed),
+// the same 0.70 x 0.60 footprint law as Wall Slots, facing +z off the
+// back end of the zone. The Layout System binds `cabinetType: "pinball"`
+// Manifests to these in registration order (layout.ts); they are exempt
+// from the Wall Slot fill scan and own their own revision id, so the
+// 1.3 Wall Slot pins (wallSlots, WALL_SLOT_REVISION, indices) stay
+// byte-untouched. v1 ships zero pinball placements — Epic 4 activates.
+export interface PinballSlot {
+  id: string;
+  /** Bind order within the zone (AD-10: registration order over authored
+   * slot order). */
+  index: number;
+  center: SlotCenter;
+  facing: SlotFacing;
+  /** Footprint: alongWall is the width along the zone's back line, depth
+   * sticks out toward the room — identical law to WallSlot. */
+  footprint: { alongWall: number; depth: number };
+}
+
+export const PINBALL_SLOT_REVISION = "pinballslots-r1-2026-12-01";
+
+function pinballSlot(id: string, index: number, x: number, z: number, facing: SlotFacing): PinballSlot {
+  return { id, index, center: { x, z }, facing, footprint: { alongWall: 0.7, depth: 0.6 } };
+}
+
+// P0..P2: back line of the Pinball Corner rect (z -6.25..-3.9), centre
+// 0.40m off the rect's back line on the Wall Slot anchor law, x spaced the
+// Wall Slot pitch (1.40). P2's footprint envelope spans x -6.15..-5.45
+// (center -5.8 ± 0.35); B0's spans x -4.55..-3.85 — 0.90m of clear floor
+// between the NEAREST edges (P2's east end x -5.45 to B0's west end
+// x -4.55), and neither slot sits in the other's +z facing corridor
+// (disjoint x bands). (inference, spec 3.4 Design Notes — "pre-declared
+// but unactivated in v1".)
+export const PINBALL_SLOTS: readonly PinballSlot[] = [
+  pinballSlot("P0", 0, -8.6, -5.85, BACK),
+  pinballSlot("P1", 1, -7.2, -5.85, BACK),
+  pinballSlot("P2", 2, -5.8, -5.85, BACK),
+];
+
 /** Empty-slot baseplate: Wall Panel, 0.70 x 0.62, raised 0.02 off the
  * carpet — the "same visual language" anchor 1.4's shell sits on
  * (inference, spec Design Notes item 3). */

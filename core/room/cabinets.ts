@@ -1,8 +1,10 @@
 // Story 1.4 (AC1-AC4): the ONE authored stand-up shell — Moon Patrol's, in
 // slot B0, the composition _bmad-output/planning-artifacts/ux-designs/
 // ux-local-arcade-2026-11-20/mockups/cabinet-close-up.html draws — as
-// authored data beside its siblings (slot-config.ts, zones.ts): the shell spec, one
-// placement record (a room-data record, NOT a Layout System fill — AD-10),
+// authored data beside its siblings (slot-config.ts, zones.ts): the shell spec,
+// the placement record type (Story 3.4, AD-10: the shape moved to layout.ts
+// and the one placement is now GENERATED output re-exported here —
+// generated/game-placements.ts — never hand-authored),
 // the coin-door state + toggle + pose law, the attract-phase state + step +
 // paint-step law, and the exported pin constants. The screen is alive by
 // kernel phase, never by wall clock (AD-3/AD-15): state mutates only when
@@ -13,8 +15,14 @@
 // "tuned by eye at the smoke" (1.3 precedent).
 
 import { math } from "../contract/index.ts";
-import { GLOW_CYAN, GLOW_MARQUEE } from "./tokens.ts";
-import { wallSlots } from "./slot-config.ts";
+import { PINBALL_SLOTS, wallSlots } from "./slot-config.ts";
+import { gamePlacements } from "../../generated/game-placements.ts";
+import type { CabinetPlacement } from "./layout.ts";
+
+// The record types live in layout.ts now (Story 3.4) — re-exported so every
+// consumer (scene.ts, the audio manager, the scheduler, collision-volumes,
+// main.ts) keeps its cabinets.ts import unchanged.
+export type { CabinetPlacement, ScreenZones } from "./layout.ts";
 
 // --- Shell spec (Story 2.0 rebuild — the owner brief's stand-up silhouette) --
 // Body footprint 0.60m x 0.60m x 1.80m is the room-layout stand-up contract
@@ -147,59 +155,19 @@ export const SHELL_PART_LABELS: readonly string[] = [
 
 export const SHELL_PART_MESHES = SHELL_PART_LABELS.length;
 
-// --- Placement (this story authors a placement RECORD; AD-10 keeps the
-// Layout System's fill function Epic 3's) -------------------------------------
+// --- Placement (Story 3.4, AD-10: the authored placement RECORD retires) ----
+// The record shape (CabinetPlacement/ScreenZones, docs in layout.ts) and the
+// placement list itself now belong to the Layout System: layoutRoom() replays
+// the arcade-ledger.json history over the slot config at BUILD time and
+// tools/gen-placements.mjs freezes the answer into
+// generated/game-placements.ts. This module re-exports the generated list
+// under the old name — every consumer (scene.ts, the audio manager, the
+// scheduler, collision-volumes, main.ts) rides it unchanged, and the census
+// tests re-anchor to "generated census, same value": the shipped room is
+// value-identical to the deleted authored record (plus the additive
+// cabinetType field). The B0 baseplate anchor (slot-config) is untouched.
 
-export interface ScreenZones {
-  /** Attract zone: the game title, painted with the phase-shifted scan band. */
-  attract: string;
-  /** Steady NEXT signal at the 0.18m authored minimum. */
-  next: string;
-  /** Score rows — honestly empty until scores exist (Story 1.8; CAP-8
-   * "no fake strangers": the zone renders nothing until filled). */
-  score: readonly string[];
-}
-
-export interface CabinetPlacement {
-  /** Collision-volume id (also the interact registry key). */
-  volumeId: string;
-  /** Wall Slot this shell stands on (referenced by id; slot config stays
-   * UNCHANGED — the baseplate under B0 remains as the anchor). */
-  slotId: string;
-  /** Marquee lettering: the game-title record ONLY (AD-24) — the mockup's
-   * string on this exact composition; inventory names Moon Patrol the first
-   * v1 machine Story 1.5 seats here. */
-  title: string;
-  screenZones: ScreenZones;
-  /** The cabinet's own glow family (screen + halo; the mockup marks its
-   * attract title and halo as this game's family). */
-  hue: number;
-  /** Marquee lettering/spill hue — DESIGN's token name IS the fiction:
-   * marquees are amber. */
-  marqueeHue: number;
-  /** Story 1.5: the registry gameId this shell is wired to (a room-data
-   * link, authored — no manifest, no ledger). Absent means a plain 1.4
-   * cabinet: E toggles the coin door and nothing is seated. */
-  gameId?: string;
-  /** Story 1.6 (AD-23): a busy machine runs autoplay when nobody claims
-   * it — the second E joins the queue instead of sitting. Room data, not
-   * hand-typed scheduler ids: the scheduler reads THIS flag off the
-   * placement (the occupancy law keys on placements, never on game ids). */
-  busy?: boolean;
-}
-
-export const cabinetPlacements: readonly CabinetPlacement[] = [
-  {
-    volumeId: "cabinet-B0",
-    slotId: "B0",
-    title: "MOON PATROL",
-    screenZones: { attract: "MOON PATROL", next: "NEXT", score: [] },
-    hue: GLOW_CYAN,
-    marqueeHue: GLOW_MARQUEE,
-    gameId: "moon-patrol",
-    busy: true, // Story 1.6: the one busy machine — a Patron actually plays
-  },
-];
+export const cabinetPlacements: readonly CabinetPlacement[] = gamePlacements;
 
 // --- Placement geometry (derived from the slot record — coord-free) ---------
 
@@ -222,8 +190,11 @@ export interface PlacementGeometry {
 }
 
 export function placementGeometry(slotId: string): PlacementGeometry {
-  const slot = wallSlots.find((s) => s.id === slotId);
-  if (slot == null) throw new Error(`cabinet placement: wall slot "${slotId}" does not exist`);
+  // Story 3.4 (AD-25): a placement may stand on a Wall Slot OR a Pinball
+  // Corner slot — both carry the same center/facing/footprint contract, so
+  // the geometry law is identical; only the lookup pool grows.
+  const slot = wallSlots.find((s) => s.id === slotId) ?? PINBALL_SLOTS.find((s) => s.id === slotId);
+  if (slot == null) throw new Error(`cabinet placement: slot "${slotId}" does not exist in the Wall Slot or Pinball Corner config`);
   const f = { x: slot.facing.x, z: slot.facing.z };
   // up x facing — axis-aligned for authored runs (-0 normalized away so
   // exact-equality pins and downstream pose math stay FP-hygienic).
