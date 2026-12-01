@@ -57,3 +57,5 @@
 2026-12-01T09:16:28Z	Story 3.2	fresh_check	env=clean-checkout tests=6 legs=95 result=pass order=forward,reverse 94/94+94/94 skipped=1(dist-absent sealed leg; honest)
 2026-12-01T09:16:28Z	Story 3.2	committed	sha=b34bde6 submodules=none ci=gh runs=46613905938 result=success
 2026-12-01T09:16:28Z	Story 3.2	story_cycle	plan_to_commit_min=~730 implement_passes=2 reviews=2 rework_iterations=1 rework_trigger=smoke(fresh-check CRLF pin) first_ci=gh ci_runs=3 ci_green=3 fresh_caught=1
+2026-12-01T09:38:34Z	Story 3.3	epic_context_compiled	sha=443d776 reason=planning_artifact_newer agent=epic-3-context-compile-3 tokens~2400 note=parity_with_accepted_iter2;folds CI-law+DW-80+CRLF-lesson+3-7-browser-tier
+2026-12-01T09:38:34Z	Story 3.3	stage_spawned	stage=plan spawn_at=2026-12-01T09:38:34Z agent_name=3-3-the-ledger-and-registration-plan-1 cycle_iteration=1
