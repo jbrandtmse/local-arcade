@@ -79,3 +79,4 @@
 2026-12-01T16:36:06Z	Story 3.3	committed	sha=dcdabcf ci=gh runs=46692060429 result=success
 2026-12-01T16:36:06Z	Story 3.3	story_cycle	plan_to_commit_min=~412 implement_passes=1 reviews=1 rework_iterations=0 first_ci=gh ci_runs=3 ci_green=3 fresh_caught=0 note=CR-1 med defect real (validator self-guard failed open on linked invocation -> build tamper gate validated nothing); fixed in-review + pinned; followup_review_recommended stands (skills text-tier until 3.9)
 2026-12-01T16:51:17Z	Story 3.4	epic_context_compiled	sha=608c5a5 reason=planning_artifact_newer(spine AD-12 sync @ dcdabcf) agent=epic-3-context-compile-4 tokens~2700 note=iter4;+14pct_iter3 all mandated content;folds 3.1-3.3 landed+CI-live+falsifiable-pin+ledger laws+AD-12 split+placement fill rules
+2026-12-01T16:54:27Z	Story 3.4	stage_spawned	stage=plan spawn_at=2026-12-01T16:54:27Z agent_name=3-4-the-layout-system-placement-plan-1 cycle_iteration=1
