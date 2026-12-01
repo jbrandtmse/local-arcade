@@ -50,3 +50,6 @@
 2026-12-01T05:42:43Z	Story 3.2	fresh_check	env=clean-checkout tests=6 result=fail order=forward,reverse failing=1(ci-config cadence-shape leg LF-assumption vs CRLF checkout) worktree=/tmp/fresh-32@35604ad
 2026-12-01T05:42:43Z	Story 3.2	rework_opened	cycle_iteration=2 iteration=1 trigger=smoke items=[Smoke]ci-config-LF-pin->line-ending-agnostic+audit-LF-assumptions
 2026-12-01T05:43:03Z	Story 3.2	stage_spawned	stage=implement spawn_at=2026-12-01T05:43:03Z agent_name=3-2-the-gate-goes-deterministic-implement-2 cycle_iteration=2 rework_iteration=1 story_base=13565a0
+2026-12-01T07:55:21Z	Story 3.2	dev_complete	cycle_iteration=2 rework_iteration=1 spawn_at=2026-12-01T05:43:03Z build_sha=ed461ea baseline_revision=d223f84 followup_review_recommended=false deferred=0 files=2 fix=[Smoke]ci-config-CRLF-pins(witness_leg+autocrlf-hermetic) review=4layers_11rows_patched8
+2026-12-01T07:55:21Z	Story 3.2	adr_verifications_complete	tool=cli acs=AD-20 result=pass note=rework-touched-pin_re-demonstrated(branches-filter->cadence+witness red; normalizer-drop->witness red LF + cadence red CRLF-clone; SKILL-md prose->skill-leg-only; reverted byte-identical; executed CRLF witness leg)
+2026-12-01T07:55:54Z	Story 3.2	stage_spawned	stage=code-review spawn_at=2026-12-01T07:55:54Z agent_name=3-2-the-gate-goes-deterministic-cr-2 cycle_iteration=2 rework_iteration=1 scoped=rework
