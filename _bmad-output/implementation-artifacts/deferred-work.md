@@ -488,6 +488,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-30T18:24:22Z status=routed owner=burndown by=harvest note=human:owner_only(AGENTS.md);add node ci/manifest-lint.mjs to the loop-command row at the decision sheet
 - 2026-12-01T05:28:06Z occurrence=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil
 - 2026-12-01T05:28:37Z note=CR-2 occurrence: this story lands .github/workflows/ci.yml, making the AGENTS.md line 'Still no CI workflow (lands Epic 3, stories 3.2/3.15)' false; loop row also omits l1-gate/sealed-check/touched-games + the registry-drift pair
+- 2026-12-01T10:03:43Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone note=build-chain now also runs ledger-validate; AGENTS.md loop-command row ages again
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
