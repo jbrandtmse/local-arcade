@@ -2,7 +2,7 @@
 title: 'The gate goes deterministic — L0/L1 scripts, contract-test skill, CI cadence'
 type: 'feature'
 created: '2026-11-30'
-status: 'done'
+status: 'in-progress'
 review_loop_iteration: 0
 followup_review_recommended: true
 baseline_revision: 'b6da58d7c65ef53493b9eb4e85549a133b6b0166'
@@ -92,6 +92,7 @@ deferred: []
 - Given the `contract-test` skill invoked for a game, then it orchestrates the scripts and relays exit codes; a fixture game with one red L1 leg produces a non-zero verdict ("red gate = cannot be placed") that consumer Story 3.3's Registration will read (the first ledger-checking consumer; CI itself is the consumer in this story) and no gate logic exists in the skill body.
 - Given `player.teleport` called with a non-finite/missing `pitch`, then TypeError and unchanged pose; a browser-style `{x,z,yaw}` call can no longer null the camera (DW-55).
 - Every pinning test gets a `mutation:` line in the same pass (Rule 19).
+- [ ] [Smoke] fresh-environment check (clean Windows checkout at 35604ad, /tmp/fresh-32) red: `ci/ci-config.test.ts` "cadence shape" leg (ci/ci-config.test.ts:142) matches multi-line regexes (`/^on:\n\s+push:\n\s+pull_request:/m` etc.) against the CHECKED-OUT `.github/workflows/ci.yml`, which arrives CRLF under git's text normalization — the pin passes only in the LF working copy the stage authored. The fix must make every byte/text pin in `ci-config.test.ts` over checked-out repo files line-ending-agnostic (normalize or `/\r?\n/` matching) so the pin holds on any checkout platform, pin strength unchanged, and re-demonstrate its `mutation:` line; audit the suite for the same LF assumption in other pins over checked-out files (`contract-test` SKILL.md body-law pin is the named suspect — it passed, but check why and pin it honestly).
 
 ### Review Findings (CR pass 2026-11-30 — bmad-code-review Tier-1)
 
