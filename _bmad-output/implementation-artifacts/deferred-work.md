@@ -139,6 +139,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-1-4-the-standard-stand-up-cabinet-shell-marquee-live-screen.md | severity: low | fix-risk: low | footprint: in-footprint
 - evidence: spec 1.4 Design Notes AD-24 boundary note: screen zone kinds declared in core/room/cabinets.ts; DESIGN lists the screen as a surface treatment outside the four paper stocks; no spine amendment claimed by 1.4
 - 2026-11-23T05:39:33Z status=routed owner=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=lead note=adjudicate at 3.5's plan: extend the lint family taxonomy or amend AD-24 (U7 bounds); marquee kind already declared in the signage.ts whitelist home
+- 2026-12-02T08:43:27Z status=resolved-by:3-5-instruction-cards-from-the-manifest-and-the-character-lint by=lead note=character-lint family taxonomy (ci/character-lint.mjs Leg B): screen-zone family law attract=placement-title words / next=NEXT / score rows marker+banned-free, fixtures planted incl populated score rows (M-scorelegs, M-D); no AD-24 amendment — pre-answered extend-taxonomy branch
 
 ### DW-22: drawScreen score-rows branch unreachable until a score zone has rows (1.4 shipped an honestly-empty score zone; the branch paints rows but no authored data reaches it)
 - source: spec-1-4-the-standard-stand-up-cabinet-shell-marquee-live-screen | severity: low | fix-risk: low | footprint: in-story
@@ -484,6 +485,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: games+presentation
 - evidence: owner verbatim: 'Another problem, it's not real clear what the game controls are.'
 - 2026-11-30T05:06:30Z status=routed owner=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=lead note=lands on the story already chartered for exactly this (3.5 instruction cards); keep it as a cited requirement on that story's intake
+- 2026-12-02T08:43:28Z status=resolved-by:3-5-instruction-cards-from-the-manifest-and-the-character-lint by=lead note=CONTROLS block on every instruction card derived from the single SEAT_KEYS table the kernel routes from (core/input/seat-keys.ts); unbound-slot refusal witnessed in gen-cards.test; per-game controls land end-to-end in the clone chain (tools/card-e2e-qa.test.ts leg 1 plants second winner with distinct CONTROLS)
 
 ### DW-79: AGENTS.md Running-and-verifying loop-command row lacks the new ci/manifest-lint.mjs gate
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: low | footprint: agent-instructions
@@ -494,6 +496,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-01T10:03:43Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone note=build-chain now also runs ledger-validate; AGENTS.md loop-command row ages again
 - 2026-12-01T16:09:39Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=AGENTS.md still claims no CI workflow (ci.yml landed at 3.2); loop row lacks ledger-validate
 - 2026-12-01T20:59:21Z occurrence=loop list now also misses gen-placements drift verb + layout-lint leg (3.4 build chain grew); note=human stands
+- 2026-12-02T08:43:26Z occurrence=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=cr note=loop-command row now also misses npm run cards + gen-cards drift verb + character-lint leg (build chain grew again at 3.5)
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
@@ -555,3 +558,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-5 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
 - evidence: spec-3-5 deferred item 2; core/room/cards.ts CARD_EM_WIDTH; label stays in module header
 - 2026-12-02T05:07:42Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=reopen_if: 3.7 L2 audit exercises real-font text metrics; lead CLI smoke cannot witness glyph advance
+
+### DW-92: census-shape trust x4: cross-join is Set membership — duplicate records for one gameId green L0; missing gameId collapses both sides to empty-string cross-match; non-array screenZones.score silently skipped by both scans; Design Notes 'exactly one and vice versa' overstates Set.has (CR row 12)
+- source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint review pass 2 (iteration 2) | severity: low | fix-risk: low | footprint: in-story
+- evidence: spec-3-5 Review Findings row 12 (edge-case-hunter x4); only writers are the three pinned generators; hand-edit of generated/ dies at drift gate
+- 2026-12-02T08:43:26Z status=wontfix-theoretical owner=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=cr note=reopen_if: any census producer other than the three pinned generators, or a generator regression emitting duplicate/id-less/non-array records
+
+### DW-93: append ladder has no card-generability leg: an 11-line rules asset / unbound slot / declared aim passes every ladder leg, lands its ledger row, reddens only the CI drift step AFTER append — fix needs a NEW revision (CR row 11)
+- source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint review pass 2 (iteration 2) | severity: low | fix-risk: high | footprint: in-epic
+- evidence: spec-3-5 Review Findings row 11; spec-pinned posture (build chain never regenerates); QA leg 2 + mutation M-E execute that posture at repo scale
+- 2026-12-02T08:43:26Z status=routed owner=burndown by=cr note=correct-course candidate: a scratch --out gen-cards leg in the ladder edits the AC6-pinned ladder shape + the spec's Decided posture — owner/decision-sheet call, paired with the AD-11 wording row
+
+### DW-94: spine AD-11/AD-24 literal 'build ... generates ... Instruction Cards' vs the build chain that never regenerates cards (registry+placements identical posture since 3.3/3.4) (CR row 16)
+- source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint review pass 2 (iteration 2) | severity: low | fix-risk: low | footprint: planning-artifact
+- evidence: spec-3-5 Review Findings row 16 (acceptance-auditor); intent satisfied: sealed drift-gated bundle, no runtime loading
+- 2026-12-02T08:43:26Z status=routed owner=burndown by=cr note=human: spine text amend is an escalate category — via bmad-architecture or accept wording; decide alongside the ladder-leg row at the decision sheet
+
+### DW-95: .gitattributes pins only *.ts text eol=lf — core.autocrlf=true smudges .mjs/.json/.yml on checkout, byte drift invisible to git diff; mutation-witness restores need the cat-file/hash-object idiom
+- source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint QA stage + review pass 2 row 18 | severity: low | fix-risk: low | footprint: repo-checkout-config
+- evidence: QA M-D line in tests/test-summary.md; CR pass 2 verified all 7 restores sha256sum-identical with the idiom; blob set already LF-normalized
+- 2026-12-02T08:43:27Z status=routed owner=burndown by=cr note=one-line hygiene fix (*.mjs,*.json,*.yml text eol=lf) pins checkout shape; repo-wide checkout-behavior change = owner call, not a review-stage patch; next tooling story or owner
