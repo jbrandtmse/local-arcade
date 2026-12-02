@@ -48,7 +48,7 @@ const seatRows = new Map<string, string[]>();
 // binds, WITHOUT touching the Manifest after its ledger row is hashed (the
 // ref stays consistent; the refusal must be the slot leg, not a ledger
 // drift red herring).
-function plant(root: string, id: string, opts: { title?: string; attribution?: string; rules: string | null; axes?: string[]; buttons?: string[]; tableButtons?: string[] }): void {
+function plant(root: string, id: string, opts: { title?: string; attribution?: string; rules: string | null; axes?: string[]; buttons?: string[]; tableButtons?: string[]; buttonCodes?: string }): void {
   mkdirSync(path.join(root, "games", id, "assets"), { recursive: true });
   const manifest = {
     id,
@@ -62,7 +62,7 @@ function plant(root: string, id: string, opts: { title?: string; attribution?: s
   if (opts.rules !== null) writeFileSync(path.join(root, "games", id, "assets", "rules.txt"), opts.rules);
   const rows = seatRows.get(root) ?? [];
   rows.push(
-    `  ${JSON.stringify(id)}: { axes: {${(opts.axes ?? ["move"]).map((s) => ` ${s}: { minus: ["ArrowLeft"], plus: ["ArrowRight"] },`).join("")} }, buttons: {${(opts.tableButtons ?? opts.buttons ?? ["fire"]).map((s) => ` ${s}: ["KeyZ"],`).join("")} } },`,
+    `  ${JSON.stringify(id)}: { axes: {${(opts.axes ?? ["move"]).map((s) => ` ${s}: { minus: ["ArrowLeft"], plus: ["ArrowRight"] },`).join("")} }, buttons: {${(opts.tableButtons ?? opts.buttons ?? ["fire"]).map((s) => ` ${s}: [${JSON.stringify(opts.buttonCodes ?? "KeyZ")}],`).join("")} } },`,
   );
   seatRows.set(root, rows);
   writeFileSync(
@@ -174,6 +174,37 @@ test("unwrappable word: the death NAMES the offending source line — a too-wide
   assert.equal(res.status, 1);
   assert.match(res.stderr, /instruction card overflow — heading "X{100}" carries a single word/, "the citation names WHICH source carries the unwrappable word (mutation: drop unwrappableSource and recite fit.headingRows/bodyRows — the folded 'heading 0' count returns and this citation loses the source, red here):\n" + res.stderr);
   assert.ok(!existsSync(out), "no partial artifact");
+});
+
+test("unwrappable citation branches (review pass): rules, CONTROLS, and attribution sources each NAME their own line — the heading branch is one of four, not the whole law (unwrappableSource walks in draw order)", () => {
+  // rules branch: a 73-char single word clears the 80-char print budget
+  // but passes the model's 72-em-char body width — only the fit leg sees
+  // it, and the citation must name the RULES line.
+  const rulesRoot = fixture();
+  plant(rulesRoot, "mini", { rules: "x".repeat(73) });
+  const rulesOut = path.join(rulesRoot, "out.ts");
+  const res = genCards(rulesRoot, rulesOut);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /instruction card overflow — rules line 1 "x{73}" carries a single word/, "the rules branch of unwrappableSource (mutation: delete the rulesLines loop from unwrappableSource and the citation falls through to the generic 'a card source line', red here):\n" + res.stderr);
+  assert.ok(!existsSync(rulesOut), "no partial artifact");
+  // controls branch: an unmapped 73-char seat-table code prints VERBATIM
+  // (the card never invents a label), so the CONTROLS line carries the
+  // over-wide word.
+  const ctrlRoot = fixture();
+  plant(ctrlRoot, "mini", { rules: "Burn the loops.", buttonCodes: "Q".repeat(73) });
+  const ctrlOut = path.join(ctrlRoot, "out.ts");
+  const res2 = genCards(ctrlRoot, ctrlOut);
+  assert.equal(res2.status, 1);
+  assert.match(res2.stderr, /instruction card overflow — controls line 2 "fire: Q{73}" carries a single word/, "the controls branch, line index included (line 1 is the move axis; mutation: drop the controlsLines loop and the citation names the attribution instead — wrong source named, red here):\n" + res2.stderr);
+  assert.ok(!existsSync(ctrlOut), "no partial artifact");
+  // attribution branch: one 73-char word, everything else short.
+  const attrRoot = fixture();
+  plant(attrRoot, "mini", { rules: "Burn the loops.", attribution: "y".repeat(73) });
+  const attrOut = path.join(attrRoot, "out.ts");
+  const res3 = genCards(attrRoot, attrOut);
+  assert.equal(res3.status, 1);
+  assert.match(res3.stderr, /instruction card overflow — attribution "y{73}" carries a single word/, "the attribution branch (mutation: drop the attribution check and the citation degrades to 'a card source line', red here):\n" + res3.stderr);
+  assert.ok(!existsSync(attrOut), "no partial artifact");
 });
 
 test("unbound declared slot (DW-78): a controls slot absent from the seat-key table refuses naming gameId:slot", () => {

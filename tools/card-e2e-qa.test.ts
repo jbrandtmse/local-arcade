@@ -388,7 +388,11 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
 
   // AD-24 off-card law at scale: marquee/screen/flyer canvases carry no
   // attribution-shaped line; the marquee stays title-only PER cabinet.
-  const cardCanvases = w.created.filter((c) => c.texts.includes(CARD_CONTROLS_HEADING));
+  // Review-pass guard: CONTROLS-bearing is only a card discriminator at 4+
+  // lines (heading + rules + CONTROLS + attribution minimum) — a candidate
+  // titled "CONTROLS" would otherwise have its ONE-line marquee exempted
+  // from this off-card scan below.
+  const cardCanvases = w.created.filter((c) => c.texts.length >= 4 && c.texts.includes(CARD_CONTROLS_HEADING));
   assert.equal(cardCanvases.length, 2, "exactly two CONTROLS-bearing canvases — one per cabinet (the shipped room could never falsify this count)");
   for (const c of w.created) {
     if (cardCanvases.includes(c)) continue;

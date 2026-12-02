@@ -166,10 +166,13 @@ const FLYER_T = 0.005; // the paper sheet, thin as paper
 // Story 3.5 (AD-24/FR-9): the Instruction Card sheet — paper-thin like the
 // flyer, mounted WORLD-side on the body front plane just proud of it: the
 // sheet spans [0.30075, 0.30325] in cabinet-local z, inside the coin-door
-// frame's 0.004 proud protrusion and behind the CLOSED coin door's 0.02
-// panel [0.30, 0.32] (the card sits BEHIND the coin door; AD-25's fixture
-// law untouched — the card is a passive painted surface regardless of
-// door state, and the 1.4 E-cycle is unchanged).
+// frame's 0.004 proud protrusion and INSIDE the CLOSED coin door's 0.02
+// panel slab [0.30, 0.32] — the closed panel's face (local z 0.32) stands
+// 0.01675 m in front of the sheet's face, so a closed door occludes the
+// card's central band and the sheet reads around the panel's edges (the
+// card is never IN FRONT of the door; AD-25's fixture law untouched — the
+// card is a passive painted surface regardless of door state, and the 1.4
+// E-cycle is unchanged).
 const CARD_T = 0.0025;
 const CARD_FRONT_STANDOFF = 0.002; // sheet CENTRE proud of the front plane (local z 0.30)
 

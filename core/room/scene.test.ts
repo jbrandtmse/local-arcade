@@ -27,6 +27,7 @@ import { EMPTY_BASEPLATE, wallSlots } from "./slot-config.ts";
 import { CASUAL_ALLEY, PINBALL_CORNER, SNACK_BAR, WORKSHOP, ZONE_LIGHT_DISTANCE, ZONE_LIGHT_INTENSITY, roadmap, zones } from "./zones.ts";
 import { WELCOME_FLYER, signSurfaces } from "./signage.ts";
 import { CARD_SHEET_HEIGHT_M, CARD_SHEET_WIDTH_M } from "./cards.ts";
+import { gameCardContent } from "../../generated/game-card-content.ts";
 import {
   CABINET_FACE_ILLUMINANCE_CEILING,
   CABINET_FACE_ILLUMINANCE_FLOOR,
@@ -1408,4 +1409,34 @@ test("DW-43 placement injection: opts.placements builds the injected census — 
   assert.equal(profileMeshes.length, 6, "profiled contour extrusions repeat per placement: SIDE_PROFILE x2 + INNER_PROFILE core x1 per placement — 6 across two (mutation: mount only one side panel — 5 here, the shell stands asymmetric, red)");
   // The default path is untouched: the shipped `built` rig still shows one.
   assert.deepEqual(built.handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0"], "no opts.placements still means the generated shipped census exactly");
+});
+
+// Story 3.5 review pass: the OTHER leg of the cardContentFor law needs an
+// executed host. The DW-43 test above deliberately retargets its injected
+// record to a LIVE gameId (moon-patrol) so the card-repeat leg can run —
+// nothing in the suite ever fed cardContentFor a gameId with no generated
+// record, so its throw had no witness. This test injects exactly that.
+test("3.5 cardContentFor: an injected placement whose gameId has no generated card record throws loud at scene build — never a blank or wrong card (mutation: replace cardContentFor's throw with a gameCardContent[0] fallback and this leg builds silently — the B2 cabinet would paper GHOST GAME's marquee with MOON PATROL's card, red here)", () => {
+  const ghost: CabinetPlacement = {
+    volumeId: "cabinet-B2",
+    slotId: "B2",
+    title: "GHOST GAME",
+    screenZones: { attract: "GHOST GAME", next: "NEXT", score: [] },
+    hue: GLOW_PINK,
+    marqueeHue: GLOW_MARQUEE,
+    gameId: "ghost-game",
+    busy: true,
+    cabinetType: "stand-up",
+  };
+  assert.ok(
+    gameCardContent.every((c) => c.gameId !== "ghost-game"),
+    "no generated record exists for the injected gameId — the census gap this throw answers",
+  );
+  const f = fakeThree();
+  const w = fakeWorld();
+  assert.throws(
+    () => buildRoomScene(f.three, w.scene, w.factory, { placements: [cabinetPlacements[0]!, ghost] }),
+    (err: unknown) => /cabinet-B2/.test(String(err)) && /ghost-game/.test(String(err)),
+    "the throw names volumeId AND gameId — cards ride placements (AD-10/AD-24): tools/gen-cards.mjs must emit one record per placed gameId",
+  );
 });

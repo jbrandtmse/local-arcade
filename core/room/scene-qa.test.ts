@@ -220,7 +220,11 @@ test("build-time text law: every painted string is an authored record's string �
   // placement by index below — a find() inside the placement loop would
   // hand every placement the SAME card canvas, silently passing while the
   // room holds one cabinet and quietly pinning the wrong pair at two.
-  const cardCanvases = withText.filter((t) => t.includes(CARD_CONTROLS_HEADING));
+  // Review-pass guard: the CONTROLS line alone is not a discriminator — a
+  // game literally titled "CONTROLS" letteres its ONE-line marquee (and its
+  // attract screen) with exactly that string. A real card canvas carries at
+  // least heading + rules + CONTROLS + attribution = 4 lines.
+  const cardCanvases = withText.filter((t) => t.length >= 4 && t.includes(CARD_CONTROLS_HEADING));
   assert.equal(cardCanvases.length, cabinetPlacements.length, "exactly one instruction-card canvas per placement (the per-placement legs below are scoped, not first-match)");
   // Verbatim in the metric-robust form (rework pass 1 word-wrap moved the
   // split points): substring membership + character order, nothing invented.

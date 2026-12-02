@@ -203,8 +203,13 @@ async function main() {
     }
   }
 
-  // Anti-vacuous green: an empty inventory verified nothing.
+  // Anti-vacuous green: an empty inventory verified nothing. Collected Leg
+  // A citations print FIRST — a shape-violated census is empty BY
+  // DEFINITION (no title/screenZones records count toward the inventory),
+  // and exiting on the EMPTY line alone would discard the citations that
+  // say WHY it is empty.
   if (inventory === 0) {
+    for (const e of errors) console.error(`${MARK} ${e}`);
     console.error(`${MARK} ${root} yields an EMPTY lettering inventory — no room-text records, no placement lettering, no cards: this leg verified nothing (anti-vacuous-green posture)`);
     process.exit(1);
   }

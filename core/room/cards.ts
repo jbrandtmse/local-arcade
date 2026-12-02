@@ -95,7 +95,12 @@ export function modelWrapRows(text: string, capM: number): number {
   const maxChars = Math.max(0, Math.floor(usableWidthM() / (CARD_EM_WIDTH * capM)));
   let rows = 0;
   let current = 0;
-  for (const word of text.split(/\s+/).filter((w) => w !== "")) {
+  // The split law is the PAINTER's law: surfaces.ts wrapWords breaks at
+  // single spaces ONLY, so a tab/NO-BREAK SPACE inside a source line is
+  // word glyphs here too, never a wrap point. Splitting on /\s+/ would
+  // promise the generator a legal wrap the painter never honors — green
+  // fit at generation, paint-time throw at runtime.
+  for (const word of text.split(" ").filter((w) => w !== "")) {
     if (word.length > maxChars) return -1;
     const joined = current === 0 ? word.length : current + 1 + word.length;
     if (joined <= maxChars) current = joined;

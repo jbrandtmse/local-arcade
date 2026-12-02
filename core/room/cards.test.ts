@@ -74,6 +74,12 @@ test("the em-width wrap model counts rows and names the unwrappable word — the
     "two max-fit words take two rows (mutation: change the join arithmetic (no space counted) and this stops being two — the fit model would under-count rows, red here)",
   );
   assert.equal(modelWrapRows("x".repeat(bodyMaxChars + 1), CARD_BODY_CAP_M), -1, "a single word past the usable width is the -1 overflow signal (mutation: return a row count for an unwrappable word and the generator emits a card the painter will throw on, red here)");
+  // The tab/NBSP pins straddle the row boundary: under the single-space
+  // split (the painter's law) a tab- or NBSP-joined pair is ONE word past
+  // the width — the -1 signal — where a /\s+/ split would falsely report
+  // two wrappable rows.
+  assert.equal(modelWrapRows("x".repeat(bodyMaxChars) + "\t" + "y".repeat(bodyMaxChars), CARD_BODY_CAP_M), -1, "a TAB is not a legal wrap point — the model splits at single spaces, surfaces.ts wrapWords' exact law: the tabbed pair is ONE over-wide word (mutation: restore the split to /\\s+/ in modelWrapRows and this pair reports 2 rows while the painter still sees ONE measured word — the generator promises a wrap the painter throws on, red here)");
+  assert.equal(modelWrapRows("x".repeat(bodyMaxChars) + "\u00A0" + "y".repeat(bodyMaxChars), CARD_BODY_CAP_M), -1, "a NO-BREAK SPACE is likewise charged as word glyphs, never a wrap point (same mutation as the tab pin, red here)");
   assert.ok(bodyMaxChars >= 70, "the model's body width clears the 68-char shipped longest line — em width 0.55 is above the fallback stack's average advance (header-labeled (inference); the lead's browser smoke is the real-font witness)");
 });
 

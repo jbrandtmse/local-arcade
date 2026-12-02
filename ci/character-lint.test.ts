@@ -181,6 +181,59 @@ test("leg C: UX-DR19 — a banned non-diegetic UI marker in ANY room lettering r
   assert.match(res2.stderr, /game-card-content\.ts: mini rule line 1: prints the banned non-diegetic UI marker "minimap"/, "the rules line rides the card into the room, so the ban rides it:\n" + res2.stderr);
 });
 
+test("legs B/C judge the SCORE rows by index — the score: [] fixtures elsewhere make the score sub-loops vacuous, these plant one (DW-21 family, UX-DR19)", () => {
+  const markerScore = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini Machine", screenZones: { attract: "Mini Machine", next: "NEXT", score: ["a ChatGPT highlight"] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: CLEAN_CARDS,
+  });
+  const res = spawnGate(TOOL, ["--root", markerScore]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /screen zone score\[0\]: attribution marker "ChatGPT" outside instruction-card content/, "the score-row marker scan bites — every other fixture carries score: [], so deleting the score sub-loop in leg B leaves this census green (mutation: drop the score loop from leg B and this citation vanishes, red here):\n" + res.stderr);
+  const bannedScore = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini Machine", screenZones: { attract: "Mini Machine", next: "NEXT", score: ["Watch the HUD"] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: CLEAN_CARDS,
+  });
+  const res2 = spawnGate(TOOL, ["--root", bannedScore]);
+  assert.equal(res2.status, 1);
+  assert.match(res2.stderr, /screen zone score\[0\]: prints the banned non-diegetic UI marker "HUD"/, "UX-DR19 binds the whole screen-zone family, score rows included (mutation: scan only attract/next in leg C and this census greens at L0, red here):\n" + res2.stderr);
+});
+
+test("leg C's banned scan covers the lettering sites the first fixture missed — room-text, card heading, CONTROLS lines, attribution (UX-DR19: the ban is per lettering site, not per kind)", () => {
+  const bannedRoom = censusFixture({
+    surfaces: 'export const signSurfaces = [{ id: "welcome-flyer", kind: "room-sign", text: "MOVE: W A S D — press tooltip to continue" }];\n',
+    placements: CLEAN_PLACEMENTS,
+    cards: CLEAN_CARDS,
+  });
+  const res = spawnGate(TOOL, ["--root", bannedRoom]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /core\/room\/signage\.ts: welcome-flyer: prints the banned non-diegetic UI marker "tooltip"/, "authored room-text rides the banned scan (leg B scans markers only — dropping the roomSurfaces loop from leg C greens this census, red here):\n" + res.stderr);
+  const bannedCard = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: CLEAN_PLACEMENTS,
+    cards: 'export const gameCardContent = [{ gameId: "mini", kind: "instruction-card", heading: "MINI WAYPOINT", rulesLines: ["Burn the loops."], controlsLines: ["fire: crosshair"], attribution: "a minimap of provenance" }];\n',
+  });
+  const res2 = spawnGate(TOOL, ["--root", bannedCard]);
+  assert.equal(res2.status, 1);
+  assert.match(res2.stderr, /mini heading: prints the banned non-diegetic UI marker "waypoint"/, "the heading site (mutation: scan only rulesLines in the card loop and the heading slips, red here):\n" + res2.stderr);
+  assert.match(res2.stderr, /mini control line 1: prints the banned non-diegetic UI marker "crosshair"/, "the CONTROLS site (mutation: drop the controlsLines loop and paper prints a reticle instruction, red here):\n" + res2.stderr);
+  assert.match(res2.stderr, /mini attribution: prints the banned non-diegetic UI marker "minimap"/, "the attribution site (mutation: drop the attribution scan and the card's one honest line smuggles a UI token, red here):\n" + res2.stderr);
+});
+
+test("leg A placement shape errors keep their citations when the EMPTY-inventory exit fires — the anti-vacuous verdict must say WHY it is empty", () => {
+  const malformed = censusFixture({
+    surfaces: "export const signSurfaces = [];\n",
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: "export const gameCardContent = [];\n",
+  });
+  const res = spawnGate(TOOL, ["--root", malformed]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /cabinet-B0: placement carries no title string/, "the marquee-shape citation prints even though the census is EMPTY (mutation: delete the error-print loop from the inventory === 0 branch and only the EMPTY line survives — the shape violation is discarded, red here)");
+  assert.match(res.stderr, /cabinet-B0: placement carries no screenZones record/, "the screen-zone-shape citation too (mutation: drop the screenZones shape check and the malformed placement greens Leg A entirely, red here)");
+  assert.match(res.stderr, /EMPTY lettering inventory/, "and the emptiness verdict itself still fires (anti-vacuous-green posture intact):\n" + res.stderr);
+});
+
 test("anti-vacuous-green: an empty lettering inventory is red, and a root with neither whitelist home nor generated census is red (never a silent 0)", () => {
   const empty = censusFixture({
     surfaces: "export const signSurfaces = [];\n",
