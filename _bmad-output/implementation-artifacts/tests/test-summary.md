@@ -1,3 +1,55 @@
+# Test Automation Summary — Story 3.6 (QA stage, 2026-12-02)
+
+Target: the implemented deliverable of Story 3.6 (`fd8be03..adae1de` — 22 files, +1986/−104: the `SHELL_BY_TYPE` map + sit-down shell in `core/room/cabinets.ts`, the `treatmentHue` branch + `GLOW_SITDOWN`, the scene shell branch + loud throw, the DW-77 tick-state zoom + dominance fit law in `core/seat.ts`, the DW-76 per-volume "QUEUED" slate (surfaces + main glue), the shell-keyed camera branch, the cue-panner keying). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency. CLI-only tier: no browser, :5174 (the owner's Vite server) untouched, the ledger and every ledger script untouched, the shipped census stays exactly 1 — clone scratch only.
+
+## Gap-hunt result
+The four gap targets from the dispatch, adjudicated and executed:
+1. **Review-authored integration legs falsify — confirmed.** `core/audio/manager.test.ts` sit-down cue-panner leg: dropping the `cabinetType` argument from `coinDoorPoseFor` reddens ONLY that leg (1 fail / 33, stand-up census legs green). `core/seat.test.ts` sit-down-through-`SeatTrackEntry.placement`-seam leg: dropping the `entry.placement ??` arm of `placementFor` reddens exactly it (1 fail / 14). Both are real falsifiers, not incidental greens.
+2. **DW-76 repaint guard cannot mask a never-repainting face — proven by construction AND by mutation.** The leg asserts `repaintGuard < 60` after the pump-until-paint loop; starving the B0 face of every composite (`volumeId === "cabinet-B0"` skip in the composite loop) exhausts the guard and reddens that assert — a silent face is a RED face, never a skipped one. (For a PRESENTED face like B0's, paints flow every frame regardless of the flip gate, so the guard's slack is never load-bearing for the slate reading itself.)
+3. **The two matrix rows the reject list called census-2-only are now executed at scratch tier.** `tools/sitdown-boot-slate-qa.test.ts` (QA, new): a scratch clone grows a second busy sit-down cabinet (planted Manifest + minimal contract sim + no-op presentation, clone gen-registry/placements/cards regenerated), the CLONE's shipped `core/main.ts` boots in-process on the boot-qa fake-browser rig, the E wait-claim lands at B1 only, and the LIVE faces show exactly one QUEUED per repaint at B1's face while B0's face letters NEXT on every repaint and NEVER a QUEUED (M10: re-keying the trailing queued arg to `announceByVolume` reddens the never-face assert exactly). `core/main-boot-qa.test.ts` [DW-77 ramp-OUT] leg (QA): the scheduler's visitor-seated gameEnded flip (no E, no synthetic attract — the matrix row's named provenance) walks the live camera strictly back out on tick state within PLAY_ZOOM_RAMP_TICKS while the Visitor stays seated (M9: deleting `st.instance.attract()` runs the flip-guard out red).
+4. **Dominance arithmetic pin can fail — confirmed.** `PLAY_VIEW_DOMINANCE_FLOOR` 0.6→0.9 reddens the seat fit-law pin (stand-up close pose 0.79 fails the floor).
+
+Implement's AC witnesses were ALSO each re-demonstrated at QA with lighter mutations (shell-throw softening, treatment-line delete, seam drop, floor widen, census plant straight into `generated/game-placements.ts`, queued arg → false) — ten mutations observed red, ten byte-identical restores (`git -c core.autocrlf=input checkout HEAD -- <path>`, `git hash-object` == HEAD blob), all recorded with hashes in the spec's `## Verification`.
+
+## Generated Tests
+- [x] `core/main-boot-qa.test.ts` (QA extension) — "Story 3.6 boot tier [DW-77 ramp-OUT]": scheduler-canonical-end zoom-out at the shipped camera, chair law intact, FOV invariant in both directions; self-arming, leaves the visitor standing; passes solo (regex pattern) and in-file (18/18).
+- [x] `tools/sitdown-boot-slate-qa.test.ts` (QA, new) — clone-boot slate personal-vs-room row above; hermetic (temp clone removed on exit, repo `generated/` drift-pinned at the end, per-file process isolation).
+
+## First-run failures (recorded per Rule 19 hermeticity)
+- **DW-77 boot leg was SOLO-RED on the clean tree** (the file's own solo-pass law violated): its 8000-tick handover bound sits below the shipped derived-seed autoplay run lengths — measured first-break ticks 9593 / 12547 / 9672 for runCounts 0/1/2 of seed 1982 (autoplay suite pins worst end 13648). Full-file CI stayed green because earlier legs catch a mid-run Patron. Patched: bound 8000→14500 (observation slack only, no law touched); DW-77 solo + full-file green. The new ramp-OUT leg rides the same bound.
+- Clone-boot stance: a pitch-0 center-of-view ray sails OVER the sit-down cabinet (shell top 1.45 m < eye 1.6 m) — `targetId` null, no claim. Fixed by pitching the stance −0.45 (the sit-down room's own aim scale) and asserting `player.state.targetId === "cabinet-B1"` (the targeting law now witnessed at sit-down scale).
+
+## Coverage
+- AC1 (shell render + loud throw): QA mutation at scene tier; clone chain stands.
+- AC2 (equips by Manifest): layout mutation red; clone census hue/marquee/busy pins green.
+- AC3 (playPoseFor shell-keyed + seam): seam mutation red; seat suite green.
+- AC4 (zoom + dominance): floor mutation red; NEW boot ramp-OUT leg closes the mode-provenance-at-boot gap the review had rejected as duplicable — dispatch overrode, executed.
+- AC5 (QUEUED slate): drop-flag mutation red at DW-76; NEW clone-boot leg lands the per-volume isolation row at room scale (scratch census-2), falsifiable by announce/global/wrong-volume keying.
+- AC6 (census stays 1): straight-into-`generated/` plant reddens the emission/census legs + the manager reopen probe; every QA clone pins the repo `generated/` byte-untouched.
+- Stays (labelled, not faked): comfort/dominance FINALS → DW-96/3.7; perceptual halves (dominance-as-felt, QUEUED-as-legible) → DW-97/3.7 L2+L3; sit-down shipped-room behavior → 3.9 census growth. The ramp-OUT mid-stance camera numbers stay provisional per DW-60 posture.
+
+## Decisions (small ambiguities decided at the stage, unattended run)
+- Stage-file "lead commits" note superseded by the dispatch's explicit LOCALE commit contract (no push) — followed the dispatch.
+- DW-77 solo-red guard: patched (hermeticity is a binding file law) rather than reported-only; the patch is a bound number + comment, zero law text.
+- The clone-boot file overlays the whole causal chain (main.ts, scheduler.ts, seat.ts, surfaces.ts + the sitdown list) rather than the scene-only list — the boot's routing lives in main.ts; at a clean HEAD every overlay is a byte-identical no-op. `core/input/seat-keys.ts` is deliberately NOT overlaid (the planted row is clone-native).
+- Sitty's planted sim emits NO events (never breaks) — chosen so the B1 claim stands forever mid-leg (no handover can flip the witness); the sit-down cabinet's E-stance pitch is asserted, not assumed.
+- Mutation targets chosen lighter than implement's where the same pin bites (generated/ file plant vs full ledger plant; single-line arg drops) — each documented with the suite that reddens.
+
+## Verification run (post-QA)
+- `npm test`: **791/791 pass** (789 at review finalize + the 2 QA legs; ~80 s).
+- `npm run typecheck`: clean. `node ci/depcheck.mjs`: exit 0. `node ci/lint-bans.mjs`: exit 0.
+- `node tools/gen-registry.mjs && git diff --exit-code -- generated/`: DRIFT-OK (1 entry, byte-unchanged).
+- `npm run build`: green; sealed-check dist GREEN (only the pre-existing chunk-size notice).
+- New legs: solo + full-file green; boot-qa file 18/18; clone-boot 1/1 standalone (~6 s).
+- Rule 19: 10 QA mutations observed red, 10 byte-identical restores; recorded in the spec's `## Verification` QA witness block.
+
+## Next Steps
+- 3.7 inherits: comfort/dominance FINAL config, perceptual L2+L3 tier (the two clone/boot witnesses here prove the MACHINERY of isolation and provenance; legibility stays 3.7's).
+- 3.9's real second placement re-runs the slate-isolation row against the shipped census and reopens the manager focus probe — the clone-boot rig here is the pattern for that.
+- Nothing deferred to `deferred-work.md` from this stage (stage forbids ledger writes); observations above ride this summary.
+
+---
+
 # Test Automation Summary — Story 3.5 (QA stage, 2026-12-01)
 
 Target: the implemented deliverable of Story 3.5 (`01378cc..bf12736` — 25 files, +1953/−80: the fit law `core/room/cards.ts`, the generator `tools/gen-cards.mjs`, the third byte-stable artifact `generated/game-card-content.ts`, the L0 leg `ci/character-lint.mjs`, the card mount in `core/room/scene.ts`, the `core/input/seat-keys.ts` extraction, and the ladder/build/ci-config wiring + the story's own pins). Acceptance criteria: the spec's Tasks & Acceptance + I/O & Edge-Case Matrix. Framework: the project's existing convention — `node --test` over co-located `*.test.ts` (`npm test`); no new dependency. Real-runtime tier (Rule 3): the CLI tier — the REAL generator/lint scripts as named subprocesses (exit codes + stdout citations + emitted-module imports) against scratch clones, and the clone's law modules loaded in-process. CLI-only stage: no browser, :5174 untouched, the ledger and every ledger script untouched, `generated/` never written at the repo.

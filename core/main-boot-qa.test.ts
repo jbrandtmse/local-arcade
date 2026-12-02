@@ -65,7 +65,12 @@
 // observational) so the DW-76 queue-slate leg can read the LIVE B0 face
 // canvas after a pump, and rides the same real-camera readability for the
 // DW-77 zoom pump: the seated camera's standoff/yaw/pitch/fov sampled
-// across the ramp. No shipped law is edited by either leg.
+// across the ramp. Story 3.6 QA adds the ramp-OUT leg: the scheduler's
+// canonical-end attract flip (gameEnded under a seated Visitor — the
+// matrix row's named provenance, never a synthetic attract()) walks the
+// live camera back out on TICK state while the Visitor stays seated — the
+// zoom's mode-provenance witnessed at the boot tier, not just the seat
+// tier. No shipped law is edited by any leg.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -1272,8 +1277,14 @@ test("Story 3.6 boot tier [DW-77] (mutation: advance the zoom inside frame() —
   pressE(); // first press: the 1.4 coin-door law intact at the boot tier
   pressE(); // second press mid-play: the DW-67 wait-claim
   assert.equal(cabB0().queue.length, 1, "the claim stands (queue 1) — the handover comes at the Patron's break");
+  // QA (Story 3.6): the guard was 8000 — SOLO-red on the shipped derived
+  // seeds: the derived autoplay runs break only at ticks 9593/12547/9672
+  // (runCounts 0/1/2 of seed 1982; the autoplay suite's pinned worst end is
+  // 13648). In full-file context earlier legs catch a mid-run Patron and the
+  // wait is short; solo the wait is the FULL first run. The bound is now
+  // observation slack above that worst case — the handover law never moves.
   let guard = 0;
-  while (debug.seat.state().seated !== true && guard < 8000) {
+  while (debug.seat.state().seated !== true && guard < 14500) {
     pump(1);
     guard += 1;
   }
@@ -1307,4 +1318,76 @@ test("Story 3.6 boot tier [DW-77] (mutation: advance the zoom inside frame() —
   pump(1);
   assert.ok(Math.abs(cam.position.y - EYE_HEIGHT) <= BOB_AMPLITUDE, "the camera is back on the standing eye height — the null branch restored (the glue pin's executed twin)");
   assert.equal(cam.fov, fov0, "and the FOV never moved for the whole leg (final census)");
+});
+
+test("Story 3.6 boot tier [DW-77 ramp-OUT] (mutation: delete the scheduler's visitor-seated gameEnded flip (st.instance.attract()) — the machine never returns to attract under a seated Visitor, the bounded flip-guard runs out red, and the camera never leaves the close cap; skip the seat's zoom-out branch instead — the flip lands but the stance stays at the cap, red at the first OUT ramp assert): the zoom's provenance at the boot tier is the scheduler's canonical end — the seated Visitor's own run ends (gameEnded under occupancy visitor-seated, NO E press, no synthetic attract), the machine flips to attract IN PLACE, and the same tick-mode zoom law walks the live camera strictly back out to the sit stance and off within PLAY_ZOOM_RAMP_TICKS pumps while the Visitor stays seated, the FOV never moves, and the chair law holds (Enter would restart seat-local — pinned in seat.test.ts, not pressed here)", () => {
+  waitPatronAtB0(3000);
+  const cam = boot1.cameras[0]! as unknown as {
+    fov: number;
+    position: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; order: string };
+  };
+  const fov0 = cam.fov;
+  const inst = debug.instances.get("moon-patrol") as { mode(): string };
+  assert.ok(inst, "debug.instances carries the shipped moon-patrol instance (the flip is read off the LIVE instance, not a rig twin)");
+  const near = { x: b0Geom.front.x + b0Geom.facing.x * 0.45, z: b0Geom.front.z + b0Geom.facing.z * 0.45 };
+  debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(b0Geom.facing.x, b0Geom.facing.z), pitch: 0 });
+  pressE(); // the 1.4 coin-door leg first
+  pressE(); // wait-claim — honoured at the Patron's break (the 3.6 DW-77 handover)
+  let guard = 0;
+  while (debug.seat.state().seated !== true && guard < 14500) {
+    pump(1);
+    guard += 1;
+  }
+  assert.equal(debug.seat.state().seated, true, "handover seated the Visitor through the shipped scheduler (the bound rides the derived autoplay worst run — see the DW-77 leg's note)");
+  const standoffOf = (): number => (cam.position.x - b0Geom.front.x) * b0Geom.facing.x + (cam.position.z - b0Geom.front.z) * b0Geom.facing.z;
+  const lateralOf = (): number => (cam.position.x - b0Geom.front.x) * b0Geom.right.x + (cam.position.z - b0Geom.front.z) * b0Geom.right.z;
+  // Ramp IN first — the leg's premise is a camera AT the close cap when the
+  // machine's mode flips out of play. The kernel play seed is random per run
+  // (kernelSeed), so every wait below is bounded and re-observed, never a
+  // pinned tick count.
+  let inGuard = 0;
+  while (standoffOf() > SHELL.play.closeStandoff + 1e-12 && inGuard < PLAY_ZOOM_RAMP_TICKS + 60) {
+    pump(1);
+    inGuard += 1;
+  }
+  assert.ok(Math.abs(standoffOf() - SHELL.play.closeStandoff) < 1e-12, "the zoom rode to the close cap BEFORE the canonical end (the ramp-OUT starts from the cap, solo-deterministic)");
+  assert.equal(inst.mode(), "play", "the Visitor's own run is live — the OUT ramp's trigger has NOT fired yet");
+  // The scheduler's canonical end: no input, the Visitor's ship flies itself
+  // into the surface until the lives run out — gameEnded drains under
+  // occupancy visitor-seated and the scheduler flips the instance to attract
+  // IN PLACE (the matrix row's named provenance; the seat's busy-skip leg
+  // means the seat service cannot do this flip for a busy cabinet).
+  let flipGuard = 0;
+  while (inst.mode() === "play" && flipGuard < 14500) {
+    pump(1);
+    flipGuard += 1;
+  }
+  assert.equal(inst.mode(), "attract", "the SHIPPED scheduler's gameEnded flip (occupancy visitor-seated) returned the machine to attract — not a synthetic attract(), not the E-stand (mutation: delete scheduler.ts's st.instance.attract() in that branch and this guard runs out with the mode still play — red)");
+  assert.equal(debug.seat.state().seated, true, "the flip left the Visitor SEATED (the chair law: game over returns the machine in place)");
+  assert.equal(cabB0().occupancy, "visitor-seated", "occupancy never left the chair — no Patron relaunch, no handover churn: the mode flip is the ONLY thing that moved the zoom");
+  // The OUT ramp on the live camera: tick-paced, front-axis, same law.
+  const o0 = standoffOf();
+  pump(1);
+  const o1 = standoffOf();
+  assert.ok(o1 > SHELL.play.closeStandoff + 1e-9 && o1 < SHELL.play.standoff - 1e-12, "one pump after the flip the stance already left the close cap, strictly between the shell's two standoffs — the zoom-out is the SAME seat law, mode-keyed (mutation: freeze zoomTicks outside play and the stance stays AT the cap, red)");
+  assert.ok(o1 > o0, "the OUT ramp advances on the very next pump — TICK state, not a wall-clock lerp");
+  assert.ok(Math.abs(lateralOf()) < 1e-9, "the OUT ramp rides the FRONT AXIS — no lateral drift, no orbit");
+  pump(20);
+  assert.ok(standoffOf() > o1, "monotone back out (per tick, deterministic)");
+  assert.ok(debug.seat.playViewPose() !== null, "the play-view pose stays LIVE mid-ramp — the null branch has not returned early");
+  assert.ok(Math.abs(cam.rotation.x) > 1e-6, "the seated re-aimed pitch still steers the camera mid-ramp (the pose, not a crop, owns the view)");
+  pump(PLAY_ZOOM_RAMP_TICKS);
+  assert.equal(debug.seat.playViewPose(), null, "the pose is NULL within PLAY_ZOOM_RAMP_TICKS pumps of the flip — the OUT ramp is bounded by the same named ticks as the IN ramp (the falsifiable arms for the branch law are THIS plus the mid-ramp advances above: at the rest stance the two camera branches coincide numerically — the player still stands at the sit pose — so no camera number alone separates them here)");
+  assert.ok(Math.abs(standoffOf() - SHELL.play.standoff) < 0.05, "the last seated frames land back on the SIT stance before the branch flips (the ramp ends at the authored standoff, not past it)");
+  assert.equal(cam.rotation.x, debug.player.state.pitch, "the camera writes the STANDING branch's literal — the player's own pitch (the sit pose's authored re-aim; the seated branch's CLOSE-stance atan2 pitch — steeper than the play pose's — has withdrawn)");
+  assert.ok(Math.abs(cam.position.y - EYE_HEIGHT) <= BOB_AMPLITUDE, "the standing eye height restored — the null branch is the shipped branch, not a camera residue");
+  assert.equal(inst.mode(), "attract", "the machine sits in attract UNDER the seated Visitor — Enter would restart seat-local (seat.test.ts pins that); no start code pressed here");
+  assert.equal(debug.seat.state().seated, true, "the Visitor is STILL seated after the full zoom-out — the chair law witnessed at the boot tier in both zoom directions");
+  assert.equal(cam.fov, fov0, "FOV never moved across the whole sit->close->out ride — DW-77's Never, now proven in both directions at the shipped camera");
+  // Leave the fixture standing (every boot leg self-arms; the stand law then
+  // re-arms B0 for any leg that runs after this one).
+  pressE();
+  assert.equal(debug.seat.state().seated, false, "cleanup: E stands (the 1.5 law intact after the scheduler flip)");
+  pump(2);
 });
