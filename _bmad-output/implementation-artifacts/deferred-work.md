@@ -377,6 +377,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-28T14:02:49Z status=open owner=2-4-the-settings-page-comfort-presets-on-at-first-visit by=harvest note=
 - 2026-11-28T17:03:01Z by=cr note=cr accepts QA verdict: focus-mix hop unfalsifiable until a 2nd cabinet placement ships; reopen probe pins census==1
 - 2026-11-28T17:18:21Z status=routed owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=adjudication note=restated (cr-accepted QA verdict 2026-11-28T17:03:01Z): boot-tier composition hop unfalsifiable while the placement census is 1 (one chain, seated focus self, gate-zeroed); QA reopen probe in core/audio/manager.test.ts asserts census==1 and goes RED the moment 3.6 places the second cabinet — the focusStrength-through-shipped-glue pin becomes falsifiable and MUST land in 3.6's verification (boot tier + committed non-default strength observed on the other side of the mix)
+- 2026-12-02T21:18:52Z owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=lead note=3-6_plan_declined_it_only_closable_at_census==2;census-1_probe_stays_armed_at_3-6 (REPO emission pin + cabinets.test census legs + manager.test.ts:800-842 probe green byte-unchanged);3-9 literalizes with Game #2 registration
 
 ### DW-62: Story 2.4 boot-tier legs share main-boot-qa.test.ts boot narrative (boot-2 handle, boot2AtPump, absolute panelCount/matchMedia counters) instead of per-test hermetic legs — deterministic in declaration order only
 - source: harvest Story 2.4 (spec frontmatter deferred, review pass VG-o1) | severity: low | fix-risk: low | footprint: core
@@ -474,12 +475,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: owner verbatim: 'There needs to be some way of seeing you are in the queue, maybe a queued subtext above the game, or something. Some type of confirmation.' The shipped 2.6 announce law covers busy/NEXT panels, not the personal queued state.
 - 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=affordance gap on the 2.6 queue ritual
 - 2026-11-30T05:12:56Z owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=burndown note=owner walk 2026-11-29 asked for queued confirmation; the shell story owns at-cabinet affordance presentation
+- 2026-12-02T21:19:52Z status=resolved-by:3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=lead note=queued-slate_law_landed: SCREEN_QUEUED_TEXT on live faces with non-empty queue, per-volume queuedByFlags (AD-23), announce/byte-unchanged fallback posture; boot-qa slate legs + CR fix closed the draw-fault leak (E1 faceFaulted gate) with the spec-named never-slate matrix leg
 
 ### DW-77: Playing view is wrong: sitting pulls the camera away so the screen is tiny; it should zoom IN until the cabinet screen dominates the view during play, then zoom back out when the game ends
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: med | footprint: core/presentation+games
 - evidence: owner verbatim: 'the experience should be that you zoom in to the point where the screen is most of what you see and then when the game ends, you zoom back out.' Current sit/present camera keeps the cabinet small.
 - 2026-11-30T05:05:05Z status=routed owner=burndown by=lead note=product direction stated by owner; likely X.0-story material at an epic gate
 - 2026-11-30T05:12:57Z owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=burndown note=owner-stated play camera law: zoom in until screen dominates, zoom out on game end; lands with the sit-down shell
+- 2026-12-02T21:19:52Z status=resolved-by:3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=lead note=zoom-IN law landed: PLAY_ZOOM_RAMP_TICKS=120 tick-state closeStandoff 0.15/eye 1.20 at sit-down shell; dominance floor pinned; ramp-OUT boot leg by scheduler canonical gameEnded flip (bound 14500, hermeticity defect patched); seat tier pins ramp in/out + Enter re-ramp
 
 ### DW-78: Game controls unclear once seated: nothing tells the player how to play the game itself (room sign covers WASD/mouse/E only); discoverability of per-game controls is the gap
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: games+presentation
@@ -528,6 +531,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-4 spec frontmatter deferred | severity: med | fix-risk: low | footprint: in-epic
 - evidence: spec-3-4 deferred item 3; core/room/layout.ts fill branch
 - 2026-12-01T20:59:20Z status=routed owner=3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=harvest note=3.6 shell selection pins per-cabinetType treatment
+- 2026-12-02T21:19:53Z status=resolved-by:3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife by=lead note=sit-down treatment branch pinned: layout.ts sit-down -> GLOW_SITDOWN (0x6fe0c2) + TOKEN_NAMES entry; layout.test mutation witness (sit-down->cyan reddens); stand-up/pinball branches byte-unchanged
 
 ### DW-86: refurbished row for an id not standing falls through to fill scan (claims fresh slot); validateLedger does not tie op history — 3.8 owns refuse-vs-replace semantics and pins it
 - source: 3-4 spec frontmatter deferred | severity: med | fix-risk: med | footprint: in-epic
@@ -583,8 +587,15 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
 - evidence: spec-3-6 deferred item 1; core/room/cabinets.ts, core/seat.ts named constants
 - 2026-12-02T16:21:08Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=3.7 one-config pass finalizes; DW-60 precedent posture
+- 2026-12-02T21:18:51Z occurrence=3-6-cr by=cr note=zoom_endpoint_eye_snap_1.2->1.6_at_sit_down_attract_endpoint;bench_slab_x_coin-door_frame_card_interpenetration;shared_shadowGeo_undersized_for_0.7_wide_shell — all census-1-unreachable, ride the 3-7 one-config provisional-dims pass (CR E7/E8)
 
 ### DW-97: Perceptual halves of 3.6 CLI-unfalsifiable: screen-dominance as felt + QUEUED subtext reading as queue confirmation to a first-time visitor — ride 3.7 L2 browser tier, documented L3 seat, DW-67 assistive-tech leg; analytic dominance fit law is the CLI stand-in
 - source: 3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife spec frontmatter deferred | severity: med | fix-risk: low | footprint: in-epic
 - evidence: spec-3-6 deferred item 2; core/seat.ts, core/room/surfaces.ts; DW-91 sibling (real-witness rides 3.7)
 - 2026-12-02T16:21:08Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=3.7 L2 audit + DW-67 leg witness; analytic fit law pinned at seat tier meanwhile
+- 2026-12-02T21:18:52Z occurrence=3-6-cr by=cr note=dominance_law_has_floor_no_ceiling;sit_down_rest_pose_dominance_1.37_overflows_viewport — attract-must-fit-at-rest is 3-7's by-eye content call (CR E13 label-check, never re-filed)
+
+### DW-98: presenter.figurePose rides the shell-keyed playPoseFor: a standing Patron figure at a sit-down cabinet lands at the sitting stance
+- source: Story 3.6 code review (E2, blind-hunter+verification-gap) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: core/presenter.ts figurePose->playPoseFor is now shell-keyed; unreachable at census-1 - no sit-down placement ships until 3.9 registers Game #2
+- 2026-12-02T21:18:39Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=cr note=census-2 makes it reachable; no existing DW row names a presenter/figure concern; fix or fold into 3.9 registration review
