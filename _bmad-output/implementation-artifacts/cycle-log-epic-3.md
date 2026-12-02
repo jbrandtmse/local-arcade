@@ -127,3 +127,4 @@
 2026-12-02T21:28:37Z	Story 3.6	fresh_check	tests=188 result=pass order=forward,reverse env_path=/tmp/fresh-36@09b1c8a note=clean-checkout + node_modules junction; 5 module-not-found on first pass were junction-setup artifact (mklink trailing-backslash), re-run green both orders
 2026-12-02T21:28:37Z	Story 3.6	committed	sha=0fee6ca runs=46972807793 intermediates=adae1de:46924720734:success,c9cf3b2:46934225547:success
 2026-12-02T21:28:37Z	Story 3.6	story_cycle	implement_passes=1 reviews=1 rework=0 ci_runs=3 ci_green=3 fresh_caught=0 smoke_caught=0 note=cr_caught_1_med_defect(E1 draw-fault QUEUED slate leak; prior-pass refutation overturned on scope — containment-only); tracker 3-6=done written by CR stage via sanctioned script, confirmed at this close
+2026-12-02T21:33:29Z	Story 3.7	stage_spawned	stage=plan spawn_at=2026-12-02T21:33:29Z agent_name=3-7-l2-room-audit-plan-1
