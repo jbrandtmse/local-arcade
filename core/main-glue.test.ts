@@ -240,7 +240,7 @@ test("1.5 seat wiring (1.6/1.7-moved pins): the seat service owns the game-cabin
   assert.ok(body.includes("pres.drawFrame(instance.snapshot());"), "the game half paints from the instance snapshot every frame");
   assert.ok(body.includes("compositeScreen("), "the Core composites the game canvas under the Core-painted NEXT row");
   assert.match(body, /compositeScreen\(\s*s\.canvas,\s*faceZones,/, "1.8 pin moved by 2.6: the COMPOSITE path keeps the raw authored zones SPREAD (never the Core table — the vendored presentation's session HI-SCORE is not the table, AD-16) and hands the composite the announce-gated compose — the gate stays data-shaped, no signature change");
-  assert.ok(body.includes("!containment.faultedFor(placement.gameId) &&"), "1.7: a quarantined sim half takes the fallback painter (the face gate widens past 'has a presentation')");
+  assert.ok(body.includes("(containment.faultedFor(placement.gameId) || drawFaulted.has(placement.gameId));"), "1.7: a quarantined sim half takes the fallback painter (the face gate widens past 'has a presentation'; 3.6 review: the fault reading is ONE variable — faceFaulted — also gating the fallback's queued flag)");
   assert.ok(body.includes("if (faceComposites) continue;"), "a compositing face still skips the paint-step fallback (the 1.5 gate law survives under the wider gate)");
 });
 
@@ -396,9 +396,10 @@ test("1.7 containment wiring: the boot body lives behind attachGameEntries with 
 
   // The frame's face gate and draw legs.
   const body = frameBody(MAIN);
+  assert.ok(body.includes("const faceFaulted ="), "the frame reads a face's fault status through ONE variable — containment OR draw (3.6 review: the same reading gates the fallback's queued flag)");
   assert.ok(body.includes("const faceComposites ="), "the frame decides the face path through ONE gate variable");
-  assert.ok(body.includes("presentations.has(placement.gameId) &&"), "a face with no live presentation falls back (boot-half fault or never-wired cabinet)");
-  assert.ok(body.includes("!drawFaulted.has(placement.gameId);"), "a face whose draw leg faulted once falls back FOREVER (bounded logging — the Never against silent per-frame retry, DW-3)");
+  assert.ok(body.includes("presentations.has(placement.gameId) && !faceFaulted;"), "a face with no live presentation OR a faulted one falls back (boot-half fault, never-wired cabinet, quarantined sim, dead draw leg)");
+  assert.ok(body.includes("containment.faultedFor(placement.gameId) || drawFaulted.has(placement.gameId)"), "a face whose draw leg faulted once falls back FOREVER (bounded logging — the Never against silent per-frame retry, DW-3)");
   assert.ok(body.includes("if (faceComposites) continue;"), "and the fallback body runs for exactly the gated faces");
   assert.ok(MAIN.includes("const drawFaulted = new Set<string>();"), "the draw-fault flip is persistent state, not a frame-local");
   assert.ok(body.includes('containment.faultedFor(placement.gameId) || drawFaulted.has(placement.gameId)) continue;'), "the draw loop skips faulted faces BEFORE invoking (one fault per face, forever — not one per frame)");
@@ -677,7 +678,7 @@ test("2.5 site-page boot block: page mounted before the renderer, probe gate bef
 test("2.6 glue: busyGate defers playingFor/claimWait, the frame composes the NEXT leg through the announce gate on BOTH paint paths, the repaint gate widens to announce flips, and the audio block drains the wait cues before the mix tick", () => {
   const body = frameBody(MAIN);
   assert.ok(body.includes('c.occupancy === "patron-autoplay" || c.queue.length > 0'), "announce = Patron mid-play OR a held claim, read from scheduler.state() — visitor-seated does NOT announce (Design Notes 6; mutation: add visitor-seated and a seated Cabinet keeps its NEXT row — red here)");
-  assert.ok(body.includes("if (paintStep !== lastScreenPaintStep || announceChanged)"), "occupancy/queue transitions ARE paint steps: an announce flip repaints inside a steady paint step (matrix transition row)");
+  assert.ok(body.includes("if (paintStep !== lastScreenPaintStep || flagsChanged)"), "occupancy/queue transitions ARE paint steps: an announce flip repaints inside a steady paint step (matrix transition row)");
   assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? tableZones.next : ""'), "the FALLBACK face gates NEXT on the announce data — empty zone renders nothing (the score-row empty-zone precedent; AD-28 geometry untouched)");
   assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? placement.screenZones.next : ""'), "the COMPOSITE face gates NEXT the same way — both paint paths honour the gate (AC2)");
   assert.ok(body.includes("lastAnnounce = announceByVolume;"), "the gate records the announce map it just painted (a gate that never records would repaint every frame — the 1.5 cost law intact)");
@@ -715,4 +716,9 @@ test("3.6 glue: the camera branches on a seat.playViewPose() READ (null = the pr
   assert.ok(body.includes("lastQueued.get(volumeId) !== queuedByVolume.get(volumeId)"), "a queued flip alone IS a paint step (mutation: compare announce only and the 1->0 clear at a still-occupied cabinet never repaints — red here)");
   assert.ok(body.includes("lastQueued = queuedByVolume;"), "the gate records the queued map it just painted (the lastAnnounce posture — else every frame repaints)");
   assert.equal((body.match(/queuedByVolume\.get\(placement\.volumeId\) === true/g) ?? []).length, 2, "the queued flag reaches BOTH paint paths (fallback repaint + live composite) as the trailing paint argument");
+  // AD-28's byte posture at the shipped entry (AC5's error cell, 3.6 review):
+  // the DRAW-fault path keeps the queue alive kernel-side (the scheduler's
+  // void is containment-only), so the FALLBACK site's flag must be
+  // fault-gated — a faulted face's painting stays byte-unchanged, no slate.
+  assert.ok(body.includes("!faceFaulted && queuedByVolume.get(placement.volumeId) === true,"), "the queued flag never reaches a faulted face's fallback paint (mutation: drop the !faceFaulted arm and the new boot-qa fallback leg letters QUEUED on the faulted face — red there; the composite site needs no gate: its face is fault-free by gate construction)");
 });

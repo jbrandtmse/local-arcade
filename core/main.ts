@@ -1016,26 +1016,33 @@ function bootArcade(): void {
       announceByVolume.set(c.volumeId, c.occupancy === "patron-autoplay" || c.queue.length > 0);
       queuedByVolume.set(c.volumeId, c.queue.length > 0);
     }
-    let announceChanged = false;
+    let flagsChanged = false;
     for (const [volumeId, announce] of announceByVolume) {
       // DW-76: a queued flip alone is a paint step too (the announce flag
-      // alone would miss the queue 1->0 clear at a still-autoplay cabinet).
+      // alone would miss the queue 1->0 clear at a still-autoplay cabinet)
+      // — the name counts BOTH flips it actually compares.
       if (lastAnnounce.get(volumeId) !== announce || lastQueued.get(volumeId) !== queuedByVolume.get(volumeId)) {
-        announceChanged = true;
+        flagsChanged = true;
         break;
       }
     }
-    if (paintStep !== lastScreenPaintStep || announceChanged) {
+    if (paintStep !== lastScreenPaintStep || flagsChanged) {
       lastScreenPaintStep = paintStep;
       lastAnnounce = announceByVolume;
       lastQueued = queuedByVolume;
       for (const s of handles.screens) {
         const placement = placementByVolumeId(s.id);
-        const faceComposites =
+        // 3.6 (AC5's error cell, review): ONE fault reading for the face —
+        // containment or draw — and the fallback's queued flag is gated on
+        // it: a DRAW fault voids nothing kernel-side (the scheduler's void
+        // is containment-only), so the queue can be live while the face is
+        // not — and AD-28's byte posture says the fallback face carries no
+        // slate (the 2.6 queue-slate matrix row's third clause).
+        const faceFaulted =
           placement.gameId != null &&
-          presentations.has(placement.gameId) &&
-          !containment.faultedFor(placement.gameId) &&
-          !drawFaulted.has(placement.gameId);
+          (containment.faultedFor(placement.gameId) || drawFaulted.has(placement.gameId));
+        const faceComposites =
+          placement.gameId != null && presentations.has(placement.gameId) && !faceFaulted;
         if (faceComposites) continue;
         // 1.8 (AC3/AD-28): the table feeds the EXISTING score-zone painter
         // path through a re-composed ScreenZones at paint time — the authored
@@ -1069,7 +1076,7 @@ function bootArcade(): void {
           // (the stand-up shell keeps 0.52 — byte-identical face bytes);
           // DW-76's queued flag rides as the trailing paint argument.
           shellForType(placement.cabinetType).screen.height,
-          queuedByVolume.get(placement.volumeId) === true,
+          !faceFaulted && queuedByVolume.get(placement.volumeId) === true,
         );
         three.markTextureUpdated(s.texture);
       }

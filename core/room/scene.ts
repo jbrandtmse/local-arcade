@@ -670,18 +670,20 @@ export function buildRoomScene(
     const geo = isSit ? sitdownGeos() : standupGeos;
     // Per-shell mount constants. The stand-up column is the Story 2.0/3.5
     // law byte-for-byte (real-three pins bind these values); the sit-down
-    // column is provisional by-eye data (3.7's pass). Retainer y stays a
+    // column reads the `sd` constants table — the same table that sizes the
+    // geometry (one source; values provisional by-eye data, 3.7's pass).
+    // Retainer y stays a
     // literal pair per shell (recomputing 1.7125 - 0.08 in FP risks the
     // exact-equality pin — literals for both shells).
     const m = isSit
       ? {
           sideLeftX: -0.331, sideRightX: 0.35, coreX: 0.331,
-          frontY: 0.41, frontZ: 0.04,
-          artX: 0.351, artY: 0.385, artZ: -0.125, artW: 0.35, artH: 0.55,
-          screenGroupZ: 0.0, screenLean: -0.0872,
-          controlY: 0.7375, controlZ: -0.025, controlTilt: 0.2286,
-          overlayW: 0.62, overlayD: 0.17,
-          marqueeZ: 0.0225, retainerYLow: 1.335, retainerYHigh: 1.445, retainerZ: 0.0315,
+          frontY: sd.frontPanel.centerY, frontZ: 0.04,
+          artX: 0.351, artY: 0.385, artZ: -0.125, artW: sd.sideArt.width, artH: sd.sideArt.height,
+          screenGroupZ: sd.screen.groupZ, screenLean: sd.screen.lean,
+          controlY: sd.control.centerY, controlZ: sd.control.centerZ, controlTilt: sd.control.tilt,
+          overlayW: sd.overlay.width, overlayD: sd.overlay.depth,
+          marqueeZ: sd.marqueeFaceZ, retainerYLow: 1.335, retainerYHigh: 1.445, retainerZ: sd.retainerZ,
         }
       : {
           sideLeftX: -0.281, sideRightX: 0.3, coreX: 0.281,
@@ -820,7 +822,7 @@ export function buildRoomScene(
       const sg = sitdownGeos();
       mount(sg.benchPanelGeo, sideMats, -0.331, 0, 0, 0, -math.HALF_PI);
       mount(sg.benchPanelGeo, sideMats, 0.35, 0, 0, 0, -math.HALF_PI);
-      mount(sg.benchSeatGeo, vinylMat, 0, 0.395, 0.175);
+      mount(sg.benchSeatGeo, vinylMat, 0, sd.benchSeat.centerY, sd.benchSeat.centerZ);
     } else {
       // 4d speaker grille: three slats on the sloped underside between
       // INNER_PROFILE points 7 and 8 (decorative, purely). The sit-down

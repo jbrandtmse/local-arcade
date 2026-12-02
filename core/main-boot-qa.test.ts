@@ -1391,3 +1391,71 @@ test("Story 3.6 boot tier [DW-77 ramp-OUT] (mutation: delete the scheduler's vis
   assert.equal(debug.seat.state().seated, false, "cleanup: E stands (the 1.5 law intact after the scheduler flip)");
   pump(2);
 });
+
+test("Story 3.6 boot tier [DW-76 fallback] (mutation: drop main.ts's `!faceFaulted &&` arm at the fallback paint site — the faulted face letters QUEUED under the NEXT row and the never-slate assert reddens; delete the draw-fault flip `drawFaulted.add` — on the solo arm composite attempts never stop and the flip-guard runs out red; starve the fallback of the queued flip's repaint — the bounded repaint guard reddens, the 2.6 repaint law stays witnessed): the matrix row's THIRD clause executed — 'faulted cabinet: fallback face paints byte-unchanged — no slate' on the DRAW-fault path: a draw-faulted cabinet KEEPS its wait-claim queue (the scheduler's queue void is containment-only, scheduler.ts:290-297 — the sim half is healthy, 1.7's halves-fault-independently law), the shipped frame() flips its face to the fallback painter FOREVER, and that face still never letters the slate", () => {
+  waitPatronAtB0(3000);
+  const face = b0FaceCanvas();
+  // Arm the draw fault deterministically: compositeScreen calls the face
+  // ctx's drawImage every frame inside supervisor.invoke hook "draw" — a
+  // throw there is the shipped 1.7 path (bounded log, face flips to the
+  // fallback painter forever). No presentation state-hunt: the throw lands
+  // on the very next draw leg. The recorder counts ATTEMPTS — once the flip
+  // lands, the draw loop skips this face (main.ts :1088) and the count
+  // freezes, which is the leg's proof the fallback owns the face. Solo,
+  // THIS arm flips it; in full-file context an earlier leg's own draw fault
+  // (DW-77's deep-autoplay pumps throw inside the vendored presentation —
+  // an in-rig fact the file already rides) has already flipped it. The
+  // forever-flip law makes the premise identical either way; the leg reads
+  // the fallback face + live queue, never the fault's provenance.
+  const ctx = face.getContext("2d") as Record<string, unknown>;
+  let drawAttempts = 0;
+  ctx.drawImage = () => {
+    drawAttempts += 1;
+    throw new Error("boot-qa draw-fault arm");
+  };
+  // Claim the wait AT the playing, now draw-faulted cabinet: the 1.4 door
+  // press first, then the DW-67 wait-claim. Nothing kernel-side faults —
+  // containment is untouched — so the claim sticks and announces.
+  const near = { x: b0Geom.front.x + b0Geom.facing.x * 0.45, z: b0Geom.front.z + b0Geom.facing.z * 0.45 };
+  debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(b0Geom.facing.x, b0Geom.facing.z), pitch: 0 });
+  pressE(); // the 1.4 coin-door leg first (the frame after it, the armed throw has already flipped the face)
+  pressE(); // the DW-67 wait-claim
+  assert.equal(cabB0().queue.length, 1, "the wait-claim STANDS at the draw-faulted cabinet (queue 1) — the scheduler's queue void is containment-only and the draw fault never reaches kernel state (mutation candidate rejected: widening the void would delete healthy sim state; the FACE is what AD-28 protects)");
+  // The flip proof: bounded wait for composite ATTEMPTS to stop (three
+  // consecutive no-attempt pumps — the draw loop's forever-skip is the only
+  // shipped path that stops them while containment stays false).
+  let idle = 0;
+  let flipGuard = 0;
+  while (idle < 3 && flipGuard < 120) {
+    const before = drawAttempts;
+    pump(1);
+    idle = drawAttempts === before ? idle + 1 : 0;
+    flipGuard += 1;
+  }
+  assert.ok(idle >= 3, "the composite attempts stopped — the face lives on the fallback painter FOREVER (the 1.7 forever-flip executed; solo-targeted mutation: delete the drawFaulted.add flip and the arm's throw never sticks, attempts keep coming, red here)");
+  assert.equal(cabB0().queue.length, 1, "the premise holds at the reading moment: queue LIVE on a fallback face (the containment path can never stage this — its void empties the queue first; this is the matrix's draw-fault cell)");
+  // Read the NEXT fallback repaint (the DW-76 pattern: pump-until-repaint
+  // under the paint-step bound, never a blind tick — here the queued flip
+  // has already fired the gate, the paint step re-opens it inside 10
+  // tempo-gated cabinet ticks).
+  face.clearPaints();
+  let repaintGuard = 0;
+  while (face.paints.length === 0 && repaintGuard < 60) {
+    pump(1);
+    repaintGuard += 1;
+  }
+  assert.ok(repaintGuard < 60, "a fallback repaint lands inside the paint-step bound (the DW-76 bounded-wait posture on the faulted face)");
+  assert.ok(!face.paints.some((p) => p.text === "QUEUED"), "the faulted fallback face NEVER slates — the queued flag is fault-gated at the fallback paint site (mutation: drop the !faceFaulted arm and QUEUED letters under the NEXT row on this face — AC5's error cell violated, red here)");
+  assert.ok(face.paints.some((p) => p.text === placement.screenZones.next.toUpperCase()), "the announced NEXT row keeps its letters on the fallback face (the 2.6 announce law intact — the gate withholds the slate, not the row)");
+  // Cleanup: the out-of-reach dwell releases the claim (the fault itself is
+  // forever by law — the draw loop skips the face, the armed throw never
+  // fires again; nothing to restore).
+  const farX = b0Geom.center.x > 0 ? -8 : 8;
+  debug.player.teleport({ x: farX, z: ENTRY_SPAWN.z, yaw: 0, pitch: 0 });
+  let releaseGuard = 0;
+  while (cabB0().queue.length > 0 && releaseGuard < WAIT_LEAVE_DWELL_TICKS + 600) {
+    pump(1);
+    releaseGuard += 1;
+  }
+  assert.equal(cabB0().queue.length, 0, "cleanup: the claim releases through the out-of-reach dwell (the file's last legs leave no queue live for any later file)");
+});
