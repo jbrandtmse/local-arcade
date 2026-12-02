@@ -36,6 +36,8 @@ jobs:
         run: node ci/lint-bans.mjs
       - name: AD-1/AD-2 dependency direction
         run: node ci/depcheck.mjs
+      - name: L0 character lint (AD-24/DW-21/UX-DR19)
+        run: node ci/character-lint.mjs
       - name: L1 for the touched game(s) (AD-8/DW-80)
         run: |
           BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
@@ -67,6 +69,7 @@ jobs:
         run: |
           node tools/gen-registry.mjs
           node tools/gen-placements.mjs
+          node tools/gen-cards.mjs
           git diff --exit-code -- generated/
       - name: Sealed build (AD-18/AD-26)
         run: npm run build

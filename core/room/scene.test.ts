@@ -26,6 +26,7 @@ import { DOOR_TOP, INTERIOR, WALL_T, WALL_TOP, collisionVolumes } from "./collis
 import { EMPTY_BASEPLATE, wallSlots } from "./slot-config.ts";
 import { CASUAL_ALLEY, PINBALL_CORNER, SNACK_BAR, WORKSHOP, ZONE_LIGHT_DISTANCE, ZONE_LIGHT_INTENSITY, roadmap, zones } from "./zones.ts";
 import { WELCOME_FLYER, signSurfaces } from "./signage.ts";
+import { CARD_SHEET_HEIGHT_M, CARD_SHEET_WIDTH_M } from "./cards.ts";
 import {
   CABINET_FACE_ILLUMINANCE_CEILING,
   CABINET_FACE_ILLUMINANCE_FLOOR,
@@ -546,8 +547,8 @@ test("empty Wall Slots get baseplate meshes (20, Wall Panel, raised), and the on
   );
   assert.equal(
     built.canvasTexts.length,
-    4 + 4 * cabinetPlacements.length,
-    "painted canvases: carpet + flyer + the 1.9 street glazing sheet + ONE shared contact shadow, plus marquee + screen + side-art + control overlay per placement (2.0 rebuild)",
+    4 + 5 * cabinetPlacements.length,
+    "painted canvases: carpet + flyer + the 1.9 street glazing sheet + ONE shared contact shadow, plus marquee + screen + side-art + control overlay + instruction card per placement (2.0 rebuild + 3.5 card) (mutation: delete the card paint from the placement loop and this census reddens)",
   );
 });
 
@@ -653,11 +654,14 @@ test("static authored scene: the build emits exactly one mesh per NON-cabinet vo
     wallSlots.length +
     signSurfaces.length +
     SHELL_PART_MESHES * cabinetPlacements.length +
+    cabinetPlacements.length + // 3.5: one instruction card per placement — WORLD-mounted (paper on the body front plane behind the coin-door panel), OUTSIDE SHELL_PART_MESHES so the 2.0 shell-label pins ride byte-unchanged
     FRONT_DOOR_FURNITURE_MESHES; // 1.9: awning + glazing + handle
-  assert.equal(built.meshes.length, expectedMeshes, "mesh count derives from the authored data");
+  assert.equal(built.meshes.length, expectedMeshes, "mesh count derives from the authored data (mutation: delete the card mesh in scene.ts and this reddens)");
   // 2.0: 24 of the 28 shell parts live INSIDE the per-cabinet group; only
-  // the coin-door family (4) is world-mounted. The scene graph adds the
-  // world meshes, one group per placement, the lights and the ambient.
+  // the coin-door family (4) is world-mounted — and 3.5's instruction card
+  // joins the WORLD side (it rides the body front plane, not the shell).
+  // The scene graph adds the world meshes, one group per placement, the
+  // lights and the ambient.
   const groupChildren = (SHELL_PART_MESHES - 4) * cabinetPlacements.length;
   assert.equal(
     built.objects.length,
@@ -1348,6 +1352,10 @@ test("Story 2.3 (AC1, consumer Integration): handles.cabinetLights names each pl
 // injected record is exactly what that table has never seen, and the
 // old coinDoorPose call would throw on it.
 test("DW-43 placement injection: opts.placements builds the injected census — two cabinet groups, per-placement handles for both, and a geometry-posed coin door for a record the global table has never seen (mutation: build the coin door via coinDoorPose(volumeId) again — this leg DIES on the B1 record's table miss, which is the whole point of the seam; mutation: hoist the shared geometries into the per-placement loop — the geometry census doubles, red below)", () => {
+  // 3.5 note: gameId is a LIVE census id ("moon-patrol") — the injected
+  // record is still one the global volumeId table has never seen (the
+  // seam's point), and an instruction card rides gameId (AD-10), so both
+  // injected cabinets get one from the single generated record.
   const second: CabinetPlacement = {
     volumeId: "cabinet-B1",
     slotId: "B1",
@@ -1355,7 +1363,7 @@ test("DW-43 placement injection: opts.placements builds the injected census — 
     screenZones: { attract: "SECOND RUN", next: "NEXT", score: [] },
     hue: GLOW_PINK,
     marqueeHue: GLOW_MARQUEE,
-    gameId: "second-run",
+    gameId: "moon-patrol",
     busy: true,
     cabinetType: "stand-up",
   };
@@ -1384,8 +1392,18 @@ test("DW-43 placement injection: opts.placements builds the injected census — 
     wallSlots.length +
     signSurfaces.length +
     SHELL_PART_MESHES * 2 +
+    2 + // 3.5: one instruction card per injected placement
     FRONT_DOOR_FURNITURE_MESHES;
   assert.equal(f.meshes.length, injectedMeshes, "mesh count follows the formula with SHELL_PART_MESHES * 2 — every shell assembly repeats per injected placement (mutation: skip the per-placement group for the second record or hoist an assembly out of the loop — the count leaves the formula, red here)");
+  // 3.5 (FR-9/AD-10): the card repeats per cabinet through the seam too —
+  // two world-mounted PAPER_CARD sheets at the generated sheet size, one
+  // per injected placement, whatever the volumeId (card content rides the
+  // gameId). (mutation: paint the card only for volumeIds in the shipped
+  // table — the B1 sheet is missing, red here — mutation: make the card a
+  // SHELL_PART entry and the formula leaves the census, red above)
+  const injectedCards = f.meshes.filter((m) => m.geo.w === CARD_SHEET_WIDTH_M && m.geo.h === CARD_SHEET_HEIGHT_M);
+  assert.equal(injectedCards.length, 2, "one instruction-card mesh per injected cabinet");
+  for (const c of injectedCards) assert.equal(c.mat.params["color"], PAPER_CARD, "the card sheet stands on PAPER_CARD stock (paper family, never cabinet stock)");
   const profileMeshes = f.meshes.filter((m) => m.geo.kind === "extrude");
   assert.equal(profileMeshes.length, 6, "profiled contour extrusions repeat per placement: SIDE_PROFILE x2 + INNER_PROFILE core x1 per placement — 6 across two (mutation: mount only one side panel — 5 here, the shell stands asymmetric, red)");
   // The default path is untouched: the shipped `built` rig still shows one.

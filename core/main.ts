@@ -50,6 +50,7 @@ import { createKernelLoop, type EventRecord, type KernelLoop } from "./loop.ts";
 import { math, type GameInstance } from "./contract/index.ts";
 import { attachGameEntries, type Containment } from "./containment.ts";
 import { createInputService } from "./input/index.ts";
+import { SEAT_KEYS } from "./input/seat-keys.ts";
 import { createEntrySequence, type EntrySequence } from "./entry.ts";
 import { mountWorkbench } from "./workbench.ts";
 import {
@@ -78,7 +79,7 @@ import {
   type SitePage,
 } from "./site-page.ts";
 import { createPlayerController, EYE_HEIGHT, type PlayerController } from "./player.ts";
-import { createSeatService, type BusyGate, type SeatKeyMap, type SeatService } from "./seat.ts";
+import { createSeatService, type BusyGate, type SeatService } from "./seat.ts";
 import { createPatronScheduler, type PatronScheduler } from "./patrons/scheduler.ts";
 import { createFigurePresenter, type FigurePresenter } from "./patrons/presenter.ts";
 import { browserStoragePort, createStorageService, type StorageService } from "./storage.ts";
@@ -412,16 +413,10 @@ function bootArcade(): void {
       aimMultiplier: () => aimMultiplier(settings.rows()),
     },
   );
-  // Story 1.5 (AC4): the seat service owns the E-law for game-wired cabinets.
-  // The raw-code legend mapping stays kernel-side (AD-7); the authored keys
-  // mirror the vendored control legend ("ARROWS or A D ... FIRE Z/J ...
-  // JUMP X/K ... PRESS ENTER").
-  const SEAT_KEYS: Record<string, SeatKeyMap> = {
-    "moon-patrol": {
-      axes: { move: { minus: ["ArrowLeft", "KeyA"], plus: ["ArrowRight", "KeyD"] } },
-      buttons: { start: ["Enter"], jump: ["KeyX", "KeyK"], fire: ["KeyZ", "KeyJ"] },
-    },
-  };
+  // Story 3.5: the seat-key legend table moved to its single home
+  // core/input/seat-keys.ts (the same table tools/gen-cards.mjs derives the
+  // cabinet CONTROLS blocks from — one source, DW-78). The wiring below at
+  // SEAT_KEYS[p.gameId] is unchanged from Story 1.5.
   // Story 1.6: the figure presenter holds the reaction library + figure
   // state; the Patron scheduler owns occupancy per busy placement. The seat
   // and the scheduler see ONLY their injected slices of each other (BusyGate

@@ -14,7 +14,10 @@ import assert from "node:assert/strict";
 import { buildRoomScene, type Placed, type RoomScene, type Three } from "./scene.ts";
 import { DOOR_HALF_W, INTERIOR, WALL_T, WALL_TOP } from "./collision-volumes.ts";
 import { signSurfaces, WELCOME_FLYER } from "./signage.ts";
+import { CARD_CONTROLS_HEADING } from "./cards.ts";
 import { cabinetPlacements } from "./cabinets.ts";
+import { gameCardContent } from "../../generated/game-card-content.ts";
+import { ATTRIBUTION_MARKER } from "../../ci/character-lint.mjs";
 import { zones } from "./zones.ts";
 import { FRONT_DOOR_LIGHTS } from "./door.ts";
 import { GLOW_CYAN, GLOW_MARQUEE, GLOW_RED, ROOM_BLACK, toCss } from "./tokens.ts";
@@ -198,10 +201,10 @@ test("front-wall wainscot bands stop at the door faces: nothing intrudes into th
 
 // --- AC6/AD-24 at build time: all painted text comes from authored records --
 
-test("build-time text law: every painted string is an authored record's string — the flyer's verbatim line, each placement's title words, and its zone strings; nothing invented (AD-24 whitelist + 1.4)", () => {
+test("build-time text law: every painted string is an authored record's string — the flyer's verbatim line, each placement's title words, its zone strings, and its generated instruction card; nothing invented (AD-24 whitelist + 1.4 + 3.5)", () => {
   const DOT = String.fromCharCode(0xb7);
   const withText = built.canvasTexts.filter((t) => t.length > 0);
-  assert.equal(withText.length, 1 + 2 * cabinetPlacements.length, "flyer + one marquee + one screen canvas per placement carry the only text");
+  assert.equal(withText.length, 1 + 3 * cabinetPlacements.length, "flyer + one marquee + one screen + one instruction-card canvas per placement carry the only text (mutation: delete the card paint in scene.ts and this census reddens)");
   // Story 2.0: the rebuild adds side-art, control-overlay and contact-
   // shadow canvases — pure shape painters, zero text (the AD-24 law
   // extended, never relaxed: textless canvases must STAY textless).
@@ -213,6 +216,12 @@ test("build-time text law: every painted string is an authored record's string �
   );
   const flyerCanvas = withText.find((t) => t.some((s) => WELCOME_FLYER.text.includes(s)));
   assert.ok(flyerCanvas, "the flyer canvas carries the verbatim line");
+  // Story 3.5: the card canvases are collected ONCE and consumed per
+  // placement by index below — a find() inside the placement loop would
+  // hand every placement the SAME card canvas, silently passing while the
+  // room holds one cabinet and quietly pinning the wrong pair at two.
+  const cardCanvases = withText.filter((t) => t.includes(CARD_CONTROLS_HEADING));
+  assert.equal(cardCanvases.length, cabinetPlacements.length, "exactly one instruction-card canvas per placement (the per-placement legs below are scoped, not first-match)");
   // Verbatim in the metric-robust form (rework pass 1 word-wrap moved the
   // split points): substring membership + character order, nothing invented.
   for (const t of flyerCanvas) assert.ok(WELCOME_FLYER.text.includes(t), `painted line "${t}" is a substring of the verbatim string`);
@@ -221,7 +230,7 @@ test("build-time text law: every painted string is an authored record's string �
     WELCOME_FLYER.text.split(` ${DOT} `).join("").replace(/\s+/g, ""),
     "painted characters rebuild the verbatim string in order",
   );
-  for (const p of cabinetPlacements) {
+  for (const [pi, p] of cabinetPlacements.entries()) {
     const titleWords = p.title.toUpperCase().split(/\s+/);
     // Story 2.0 contract change 4: the marquee is ONE line — the whole
     // uppercased title joined with single spaces, never stacked words.
@@ -237,6 +246,29 @@ test("build-time text law: every painted string is an authored record's string �
     const allowed = new Set([...titleWords, ...attractWords, p.screenZones.next.toUpperCase(), ...p.screenZones.score]);
     for (const s of screen) assert.ok(allowed.has(s), `screen painted "${s}", which is no zone string of the record`);
     assert.ok(!screen.includes(p.screenZones.next.toUpperCase()), "the boot screen canvas carries no NEXT row (mutation: restore the ungated boot paint in scene.ts and this reddens)");
+
+    // Story 3.5 (FR-9/AD-24/AD-10): the instruction-card canvas — anchored
+    // by the derived CONTROLS heading — rebuilds the GENERATED record in
+    // paint order (metric-robust character-order law, the flyer's own),
+    // and it is the ONLY canvas allowed to carry attribution-shaped text
+    // (the marker regex is imported from ci/character-lint.mjs — one law,
+    // never a second copy).
+    const rec = gameCardContent.find((c) => c.gameId === p.gameId);
+    assert.ok(rec, `generated card content exists for placement ${String(p.gameId)} (AD-10: content rides the placement)`);
+    const card = cardCanvases[pi];
+    assert.ok(card, `the ${String(pi + 1)}th card canvas answers placement ${String(p.gameId)} — canvases are consumed in placement order, never first-match (mutation: at two placements every leg below judges the SAME canvas twice — with index scoping the second placement's own rebuild reddens; the shipped one-cabinet room pins this scoping at the census line above)`);
+    assert.equal(
+      card.join("").replace(/\s+/g, ""),
+      [rec.heading.toUpperCase(), ...rec.rulesLines, CARD_CONTROLS_HEADING, ...rec.controlsLines, rec.attribution]
+        .join("")
+        .replace(/\s+/g, ""),
+      "the card's painted characters rebuild heading + rules + CONTROLS + controls + attribution in order — nothing invented (mutation: hand-author a card line in surfaces.ts/scene.ts and this reddens)",
+    );
+    for (const t of withText) {
+      if (cardCanvases.includes(t)) continue; // ALL card canvases are the allowlist, not just this placement's
+      for (const s of t) assert.ok(!ATTRIBUTION_MARKER.test(s), `canvas line "${s}" is attribution-shaped but sits OUTSIDE the instruction card (AD-24: attribution only on cards)`);
+    }
+    assert.ok(card.some((s) => ATTRIBUTION_MARKER.test(s)), "the shipped attribution rides INSIDE the card canvas — the off-card law above is never vacuously green (mutation: drop the attribution from the paint and both card legs reddens)");
   }
   assert.equal(signSurfaces.length, 1, "the paper signage whitelist still holds exactly one surface");
 });

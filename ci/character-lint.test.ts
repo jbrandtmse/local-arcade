@@ -1,0 +1,203 @@
+// Story 3.5 (AD-24/DW-21/UX-DR19/AD-8): the character lint tested — the
+// shipped repo greens all three legs; the vocabulary cross-pin (the lint's
+// PRINT_KINDS vs the SignKind union in core/room/signage.ts — "one law,
+// never two" enforced as a byte-level pin); and per I/O-matrix fixture
+// trees: undeclared family, attribution marker off-card (refused) vs the
+// SAME marker inside generated card content (legal — the shipped
+// attribution's posture), a planted model token in screen attract lettering,
+// banned non-diegetic UI markers, an empty-inventory (anti-vacuous-green)
+// refusal, missing census modules, and usage exit 2. Fixture trees are
+// self-contained lettering-data modules (the lint imports them for VALUES).
+// Spawn style + startup-crash retry from tools/spawn-retry.ts. Rule 19:
+// mutation lines in-assertion.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnGate } from "../tools/spawn-retry.ts";
+import { ATTRIBUTION_MARKER, BANNED_UI_TOKENS, PRINT_KINDS, SCREEN_ZONE_FAMILY } from "./character-lint.mjs";
+import { signSurfaces } from "../core/room/signage.ts";
+
+const TOOL = path.resolve(import.meta.dirname, "character-lint.mjs");
+const REPO = path.resolve(import.meta.dirname, "..");
+
+const fixtureRoots: string[] = [];
+process.on("exit", () => {
+  for (const d of fixtureRoots) rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+});
+
+interface Census {
+  surfaces?: string;
+  placements?: string;
+  cards?: string;
+}
+
+// Build a fixture root from lettering-data source strings (default: one
+// clean family-declared census for each record kind).
+function censusFixture(c: Census): string {
+  const root = mkdtempSync(path.join(os.tmpdir(), "character-lint-"));
+  writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "character-lint-fixture", private: true, type: "module" }));
+  mkdirSync(path.join(root, "core", "room"), { recursive: true });
+  mkdirSync(path.join(root, "generated"), { recursive: true });
+  if (c.surfaces !== undefined) writeFileSync(path.join(root, "core", "room", "signage.ts"), c.surfaces);
+  if (c.placements !== undefined) writeFileSync(path.join(root, "generated", "game-placements.ts"), c.placements);
+  if (c.cards !== undefined) writeFileSync(path.join(root, "generated", "game-card-content.ts"), c.cards);
+  fixtureRoots.push(root);
+  return root;
+}
+
+const CLEAN_SURFACES = 'export const signSurfaces = [{ id: "welcome-flyer", kind: "room-sign", text: "MOVE: W A S D" }];\n';
+const CLEAN_PLACEMENTS = 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini Machine", screenZones: { attract: "Mini Machine", next: "NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n';
+const CLEAN_CARDS = 'export const gameCardContent = [{ gameId: "mini", kind: "instruction-card", heading: "MINI MACHINE", rulesLines: ["Burn the loops."], controlsLines: ["move: LEFT ARROW / RIGHT ARROW", "fire: Z"], attribution: "an AI-generated showcase, honestly labeled" }];\n';
+
+// The shipped card's own attribution contains an attribution-shaped token
+// ("not model-authored") and passes because it sits inside card content —
+// the fixture's CLEAN_CARDS mirrors that posture with a DIFFERENT marker so
+// the allowlist pin is not vacuous.
+
+test("the shipped repo passes all three legs: quartet families, attribution inside the card, screen-zone laws, no banned UI markers", () => {
+  const res = spawnGate(TOOL, ["--root", REPO]);
+  assert.equal(res.status, 0, `the shipped lettering census must green (mutation: plant an attribution marker in a marquee title in generated/game-placements.ts — or in the Welcome Flyer's text — and this leg reddens):\n${res.stderr}`);
+  assert.match(res.stdout, /attribution confined to cards, screen-zone laws hold, no banned UI markers \(GREEN\)/, "the lint's own report relayed:\n" + res.stdout);
+});
+
+test("the lint's PRINT_KINDS vocabulary IS the SignKind union in the whitelist home — one taxonomy, pinned byte-for-byte (AD-24)", () => {
+  const signage = readFileSync(path.join(REPO, "core", "room", "signage.ts"), "utf8").replace(/\r\n/g, "\n");
+  const line = signage.split("\n").find((l) => l.includes("export type SignKind"));
+  assert.ok(line, "signage.ts declares the SignKind union on one line");
+  const kinds = [...(line.matchAll(/"([a-z-]+)"/g))].map((m) => m[1]);
+  assert.deepEqual(kinds, [...PRINT_KINDS], "the union members and the lint's PRINT_KINDS are the same list in the same order (mutation: add a fifth kind to the union without teaching the lint — the lint would call it an undeclared family, and this pin reddens first, naming the drift)");
+  assert.equal(SCREEN_ZONE_FAMILY, "screen-zone", "the DW-21 declared family name is pinned data (extension branch: the print quartet stays AD-24's verbatim)");
+  // The shipped census obeys the quartet through the type tier; at runtime:
+  for (const s of signSurfaces) assert.ok(PRINT_KINDS.includes(s.kind), `authored surface ${s.id} declares quartet kind ${s.kind}`);
+  // UX-DR19's list is the spec's six, pinned as named data:
+  assert.deepEqual([...BANNED_UI_TOKENS], ["HUD", "crosshair", "waypoint", "minimap", "tooltip", "are you sure"], "the banned-marker vocabulary, exactly the six the spec names (mutation: soften the list and this pin reddens — UX-DR19's machine check shrinks silently)");
+  assert.ok(ATTRIBUTION_MARKER.test("not model-authored") && ATTRIBUTION_MARKER.test("AI-generated") && ATTRIBUTION_MARKER.test("ChatGPT") && ATTRIBUTION_MARKER.test("language model"), "the marker family catches the shipped attribution's word AND the planted variants (mutation: narrow the pattern and the shipped card's honest label still greens while smuggled variants slip, red here)");
+});
+
+test("leg A: a text record mapping to no declared family is refused — room-text kind and card kind both (mutation: remove the quartet check and the record ships lettering the taxonomy never sanctioned)", () => {
+  const undeclaredSurface = censusFixture({
+    surfaces: 'export const signSurfaces = [{ id: "backwall-graffiti", kind: "graffiti", text: "FREE PIE TODAY" }];\n',
+    placements: CLEAN_PLACEMENTS,
+    cards: CLEAN_CARDS,
+  });
+  const res = spawnGate(TOOL, ["--root", undeclaredSurface]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /core\/room\/signage\.ts: backwall-graffiti: text record kind "graffiti" maps to no declared family/, "citation names source + record + kind + the family law (DW-21/AD-24):\n" + res.stderr);
+
+  const undeclaredCard = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: CLEAN_PLACEMENTS,
+    cards: 'export const gameCardContent = [{ gameId: "mini", kind: "poster", heading: "MINI", rulesLines: [], controlsLines: [], attribution: "fixture" }];\n',
+  });
+  const res2 = spawnGate(TOOL, ["--root", undeclaredCard]);
+  assert.equal(res2.status, 1);
+  assert.match(res2.stderr, /generated\/game-card-content\.ts: mini: card record kind "poster" maps to no declared family/, "the generated census is judged by the same law — nameplate stays Epic-4 vocabulary until a record claims it legitimately:\n" + res2.stderr);
+});
+
+test("leg A cross-join (AD-10): the placement census and the card census must name the same gameIds — an orphan on either side is refused", () => {
+  const cardless = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: CLEAN_PLACEMENTS,
+    cards: 'export const gameCardContent = [{ gameId: "other", kind: "instruction-card", heading: "OTHER", rulesLines: ["x"], controlsLines: [], attribution: "fixture" }];\n',
+  });
+  const res = spawnGate(TOOL, ["--root", cardless]);
+  assert.equal(res.status, 1, "a seated placement with no card record is refused (mutation: delete the placement<->card cross-join and this census greens at L0 — the scene then throws in cardContentFor only at scene build, i.e. the loud death moves to runtime, red here)");
+  assert.match(res.stderr, /game-placements\.ts: mini: placement has no instruction-card record/, "the citation names the placement's gameId and points at the generator that seats it:\n" + res.stderr);
+  const orphanCard = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: "export const gamePlacements = [];\n",
+    cards: CLEAN_CARDS,
+  });
+  const res2 = spawnGate(TOOL, ["--root", orphanCard]);
+  assert.equal(res2.status, 1);
+  assert.match(res2.stderr, /game-card-content\.ts: mini: card record has no placement/, "the same drift seen from the paper side: a card with no cabinet under its gameId (mutation: check only placements->cards and this leg greens, red here):\n" + res2.stderr);
+});
+
+test("leg B: an attribution marker OFF-card reddens, the SAME marker inside generated card content stays legal (the shipped attribution's posture)", () => {
+  // Off-card: the marquee announces machine authorship. attract mirrors the
+  // title so ONLY the marker leg answers (isolation of the refusal).
+  const offCard = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "AI-GENERATED RUN", screenZones: { attract: "AI-GENERATED RUN", next: "NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: CLEAN_CARDS,
+  });
+  const res = spawnGate(TOOL, ["--root", offCard]);
+  assert.equal(res.status, 1, "the same words legal inside the card are refused on the marquee — placement, not vocabulary, carries the law");
+  assert.match(res.stderr, /marquee title: attribution marker "AI-GENERATED" outside instruction-card content/, "citation names the lettering source AND the marker (mutation: delete the card allowlist from ci/character-lint.mjs and CLEAN_CARDS below reddens with the same citation — the honest attribution on paper becomes a violation, red here):\n" + res.stderr);
+  const roomText = censusFixture({
+    surfaces: 'export const signSurfaces = [{ id: "welcome-flyer", kind: "room-sign", text: "MOVE: W A S D — a ChatGPT showcase" }];\n',
+    placements: CLEAN_PLACEMENTS,
+    cards: CLEAN_CARDS,
+  });
+  const res2 = spawnGate(TOOL, ["--root", roomText]);
+  assert.equal(res2.status, 1);
+  assert.match(res2.stderr, /core\/room\/signage\.ts: welcome-flyer: attribution marker "ChatGPT"/, "authored room-text is scanned too — the marker family catches the model-name tokens verbatim:\n" + res2.stderr);
+  // In-card: the marker-bearing CLEAN_CARDS census greens the whole lint
+  // (this is the allowlist's other half — never vacuously green alone:
+  // the off-card legs above prove the pattern bites).
+  const insideCard = censusFixture({ surfaces: CLEAN_SURFACES, placements: CLEAN_PLACEMENTS, cards: CLEAN_CARDS });
+  const ok = spawnGate(TOOL, ["--root", insideCard]);
+  assert.equal(ok.status, 0, `marker inside card content must stay legal (the shipped attribution ends "not model-authored" for exactly this reason):\n${ok.stderr}`);
+});
+
+test("leg C: the screen-zone family's own laws — attract must be the placement title's words, next must be NEXT; a planted model token in attract lettering reddens (DW-21)", () => {
+  const zoneLaw = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini Machine", screenZones: { attract: "NOW SHOWING", next: "UP NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: CLEAN_CARDS,
+  });
+  const res = spawnGate(TOOL, ["--root", zoneLaw]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /cabinet-B0 screen zone attract: screen-zone law broken/, "attract citation names the zone (mutation: accept any attract string and the DW-21 family has no laws at all — red here):\n" + res.stderr);
+  assert.match(res.stderr, /screen zone next: screen-zone law broken/, "next citation too (mutation: let next vary and the announce glyph's law loses its machine check, red here)");
+  const plantedToken = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Claude Engine", screenZones: { attract: "Claude Engine", next: "NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: CLEAN_CARDS,
+  });
+  const res2 = spawnGate(TOOL, ["--root", plantedToken]);
+  assert.equal(res2.status, 1, "a model token planted in attract lettering is refused (matrix row 7)");
+  assert.match(res2.stderr, /screen zone attract: attribution marker "Claude"/, "the marker leg judges the screen-zone family like the print kinds — the family is not an allowlist (mutation: skip zones in leg B and this citation vanishes while the zone laws still green — red here):\n" + res2.stderr);
+});
+
+test("leg C: UX-DR19 — a banned non-diegetic UI marker in ANY room lettering reddens, card paper included", () => {
+  const bannedScreen = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "HUD", screenZones: { attract: "HUD", next: "NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+    cards: CLEAN_CARDS,
+  });
+  const res = spawnGate(TOOL, ["--root", bannedScreen]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /marquee title: prints the banned non-diegetic UI marker "HUD"/, "citation names the source + the banned token (UX-DR19) (mutation: match case-sensitively and 'hud' in lettering slips past — the match here is /i with word boundaries, red on mutation):\n" + res.stderr);
+  const bannedCard = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: CLEAN_PLACEMENTS,
+    cards: 'export const gameCardContent = [{ gameId: "mini", kind: "instruction-card", heading: "MINI", rulesLines: ["Watch the minimap for coins."], controlsLines: [], attribution: "fixture" }];\n',
+  });
+  const res2 = spawnGate(TOOL, ["--root", bannedCard]);
+  assert.equal(res2.status, 1, "card content is room paper too — the marker ban is not print-kind-only");
+  assert.match(res2.stderr, /game-card-content\.ts: mini rule line 1: prints the banned non-diegetic UI marker "minimap"/, "the rules line rides the card into the room, so the ban rides it:\n" + res2.stderr);
+});
+
+test("anti-vacuous-green: an empty lettering inventory is red, and a root with neither whitelist home nor generated census is red (never a silent 0)", () => {
+  const empty = censusFixture({
+    surfaces: "export const signSurfaces = [];\n",
+    placements: "export const gamePlacements = [];\n",
+    cards: "export const gameCardContent = [];\n",
+  });
+  const res = spawnGate(TOOL, ["--root", empty]);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /EMPTY lettering inventory/, "zero records verified nothing — red, not green:\n" + res.stderr);
+  const bare = censusFixture({ surfaces: CLEAN_SURFACES }); // no placements, no cards
+  const res2 = spawnGate(TOOL, ["--root", bare]);
+  assert.equal(res2.status, 1, "a missing generated census module is red — the lettering census must exist to be judged (mutation: skip absent modules silently and a pre-generation checkout green-passes having seen nothing, red here)");
+  assert.match(res2.stderr, /generated\/game-placements\.ts missing/);
+});
+
+test("usage: --root without a value exits 2", () => {
+  const res = spawnGate(TOOL, ["--root"]);
+  assert.equal(res.status, 2, "--root requires a value — usage errors stay distinct from verdicts (mutation: default --root to cwd with no flag and a stray invocation lints the wrong tree, red here)");
+  assert.match(res.stderr, /--root requires a value/);
+});

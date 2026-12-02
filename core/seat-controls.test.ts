@@ -6,7 +6,8 @@
 // KeyZ/KeyJ fire) and the speed legend's arrow half (ArrowLeft/ArrowRight)
 // — the mapping paths the seat suite leaves at the move-letter level.
 // Plus the consistency law at the established source-pin tier (DW-15): the
-// adapter's on-screen legend, core/main.ts's authored SEAT_KEYS block, and
+// adapter's on-screen legend, the authored SEAT_KEYS table in its single
+// home core/input/seat-keys.ts (Story 3.5 moved it out of core/main.ts), and
 // the key set these tests execute are ONE set in both directions — the
 // defect class that once advertised PAUSE/MUTE on a screen whose declared
 // vocab could never honour them.
@@ -28,8 +29,9 @@ import { gameRegistry } from "../generated/game-registry.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 
-// The executed key set — identical to core/main.ts's authored SEAT_KEYS
-// block (the legend-consistency test below pins that equality, both ways).
+// The executed key set — identical to the authored SEAT_KEYS table in its
+// home core/input/seat-keys.ts (the legend-consistency test below pins that
+// equality, both ways).
 const MOON_KEYS: SeatKeyMap = {
   axes: { move: { minus: ["ArrowLeft", "KeyA"], plus: ["ArrowRight", "KeyD"] } },
   buttons: { start: ["Enter"], jump: ["KeyX", "KeyK"], fire: ["KeyZ", "KeyJ"] },
@@ -244,7 +246,7 @@ function codesOf(text: string): string[] {
 
 test("the on-screen legend, the authored kernel key map, and the keys these tests execute are ONE set in both directions (UX-DR24 legend law; source-pin tier per DW-15 precedent)", () => {
   const adapter = readFileSync(path.join(REPO, "games", "moon-patrol", "presentation", "adapter.js"), "utf8");
-  const main = readFileSync(path.join(REPO, "core", "main.ts"), "utf8");
+  const keysTable = readFileSync(path.join(REPO, "core", "input", "seat-keys.ts"), "utf8");
 
   // The four attract-legend lines exactly as the screen draws them.
   const speedLine = /'([^']*CONTROL SPEED[^']*)'/.exec(adapter)?.[1];
@@ -257,13 +259,14 @@ test("the on-screen legend, the authored kernel key map, and the keys these test
   assert.ok(jumpLine.includes("X or K"), "jump is advertised as X or K");
   assert.ok(startLine.includes("ENTER"), "start is advertised as ENTER");
 
-  // The kernel's authored map (core/main.ts SEAT_KEYS block) and the set
-  // the executed tests above drive — each must equal the screen's set.
-  // 1.9 moved this block: the whole boot body now lives inside bootArcade(),
-  // so SEAT_KEYS' closing brace sits at two-space indent — fixed-width anchor,
-  // never \s* (an inner 4-space `};` would truncate the block).
-  const block = /const SEAT_KEYS[\s\S]*?\n {2}\};/.exec(main)?.[0];
-  assert.ok(block != null, "core/main.ts authors a SEAT_KEYS legend map");
+  // The kernel's authored map (core/input/seat-keys.ts — Story 3.5 moved
+  // it out of core/main.ts so tools/gen-cards.mjs derives the card's
+  // CONTROLS block from the same table, DW-78) and the set the executed
+  // tests above drive — each must equal the screen's set. The table now
+  // sits at module top level, closing brace at column 0 — fixed-width
+  // anchor, never \s* (an inner `};` would truncate the block).
+  const block = /\nexport const SEAT_KEYS[\s\S]*?\n\};/.exec(keysTable)?.[0];
+  assert.ok(block != null, "core/input/seat-keys.ts authors the SEAT_KEYS legend map");
   const advertised = ["ArrowLeft", "ArrowRight", "Enter", "KeyA", "KeyD", "KeyJ", "KeyK", "KeyX", "KeyZ"];
   assert.deepEqual(codesOf(block), advertised, "SEAT_KEYS advertises exactly the nine keys the screen teaches (no dead key advertised, no working key hidden)");
   assert.deepEqual(codesOf(JSON.stringify(MOON_KEYS)), advertised, "and the key set the executed pins above drive is the same nine (authored and executed never drift apart)");

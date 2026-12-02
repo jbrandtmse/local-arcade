@@ -134,6 +134,24 @@ function fixtureTree(simKind = "green", manifest: Record<string, unknown> = {}, 
         "export const gameRegistry = [{ id: \"mini\", seed: 4242, createSim: mini }];\n"
       : "export const gameRegistry = [];\n",
   );
+  // Story 3.5 (AD-8 ladder leg): the character-lint step gates every
+  // append, so the fixture carries its own lettering census — one
+  // room-text record, mini's placement (marquee title + screen zones),
+  // and mini's instruction card. Self-contained data modules: the lint
+  // imports the census for values, no law imports.
+  mkdirSync(path.join(root, "core", "room"), { recursive: true });
+  writeFileSync(
+    path.join(root, "core", "room", "signage.ts"),
+    'export const signSurfaces = [{ id: "fixture-flyer", kind: "room-sign", text: "MOVE: W A S D" }];\n',
+  );
+  writeFileSync(
+    path.join(root, "generated", "game-placements.ts"),
+    'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini", screenZones: { attract: "Mini", next: "NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
+  );
+  writeFileSync(
+    path.join(root, "generated", "game-card-content.ts"),
+    'export const gameCardContent = [{ gameId: "mini", kind: "instruction-card", heading: "MINI", rulesLines: ["Burn the loops."], controlsLines: ["move: LEFT ARROW / RIGHT ARROW", "fire: Z"], attribution: "fixture" }];\n',
+  );
   mkdirSync(path.join(root, "ci"), { recursive: true });
   writeFileSync(
     path.join(root, "ci", "l1-budgets.json"),
@@ -335,6 +353,27 @@ test("append onto a tampered history is refused: the drift is caught inside the 
   assert.match(res.stderr, /ledger-append: ci\/layout-lint\.mjs exited 1/, "layout-lint is now the FIRST leg to see ledger drift — validateLedger is the one validator and it rides the ladder (mutation: drop the layout-lint step and the citation below must come from append's own pre-append validation instead — still refused either way, pinned both paths)");
   assert.match(res.stderr, /manifestRef does not match sha256/, "the drift citation is relayed at append time:\n" + res.stderr);
   assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger untouched");
+});
+
+// Story 3.5 (AD-8/AD-24): the character leg rides the ladder — a smuggled
+// off-card attribution marker reddens the append BEFORE placement and L1,
+// and the ledger is never touched.
+test("a planted character violation refuses the append: an attribution marker in the fixture's room lettering reddens the 3.5 leg, the ledger stays byte-identical (mutation: delete the ci/character-lint.mjs step from the ladder in tools/ledger-append.mjs — the marker passes every remaining leg, the row LANDS, and AD-24's attribution law becomes unenforceable at registration; every assertion here reddens)", () => {
+  const root = fixtureTree();
+  plantLedger(root);
+  // Plant: the fixture's own room flyer announces machine authorship —
+  // legal words, the wrong place (AD-24).
+  writeFileSync(
+    path.join(root, "core", "room", "signage.ts"),
+    'export const signSurfaces = [{ id: "fixture-flyer", kind: "room-sign", text: "MOVE: W A S D — an AI-generated showcase" }];\n',
+  );
+  const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const res = runAppend(root);
+  assert.equal(res.status, 1, "an off-card attribution marker refuses the append (AD-8: Registration refuses a red gate)");
+  assert.match(res.stderr, /ledger-append: ci\/character-lint\.mjs exited 1/, "the character-lint step is the refusal point (mutation: delete the step from the ladder and this citation never appears — the marker's row lands, red here):\n" + res.stderr);
+  assert.ok(!/layout-lint|l1-gate/.test(res.stdout + res.stderr), "the refusal came BEFORE the placement and L1 legs ever ran — neither leg's report line (GREEN or red) appears in the relayed output (mutation: move the ci/character-lint.mjs step after ci/l1-gate.mjs in the ladder and the L1 leg runs this fixture first — its 'l1-gate: mini L1 GREEN' line lands in stdout, red here):\n" + res.stdout);
+  assert.match(res.stderr, /attribution marker "AI-generated" outside instruction-card content/, "the lint's own AD-24 citation is relayed verbatim:\n" + res.stderr);
+  assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger byte-identical — red gate = nothing appended");
 });
 
 // The sealed-check posture (contract-test step 5): run ONLY when dist/ exists.

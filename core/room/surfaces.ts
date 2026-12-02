@@ -7,6 +7,16 @@
 
 import { math } from "../contract/index.ts";
 import { MARQUEE_LETTER_SPACING_EM_FLOOR, type ScreenZones } from "./cabinets.ts";
+import {
+  CARD_BODY_CAP_M,
+  CARD_CONTROLS_HEADING,
+  CARD_HEADING_CAP_M,
+  CARD_LEADING_MIN_RATIO,
+  CARD_MARGIN_M,
+  CARD_SHEET_HEIGHT_M,
+  CARD_SHEET_WIDTH_M,
+  type CardContentRecord,
+} from "./cards.ts";
 
 /** The drawing surface a painter may use - the subset of the 2D canvas API
  * these painters touch. OffscreenCanvas satisfies it in the browser; the
@@ -82,6 +92,45 @@ export const FLYER_MARGIN_PX = 12;
  * the legibility leading floor, rework pass 1). */
 export const FLYER_LEADING_MIN_RATIO = 1.35;
 
+/** Marquee/screen/card texture density (px per metre) — same scale as the
+ * flyer (inference); pins derive from it. Declared beside the flyer family
+ * because the Story 3.5 Instruction Card painter shares the 1000 px/m
+ * density AND the flyer's wrap/leading law (one paper-family law home). */
+export const SURFACE_PX_PER_M = 1000;
+
+/**
+ * The paper family's shared word-wrap leg (Story 3.5 extraction — one law,
+ * never two: paintFlyer and paintCard both wrap measured words at spaces
+ * through this helper). Words that would overflow the usable width throw
+ * loudly with the caller's label and sheet noun (the message text stays
+ * byte-identical to the 1.3 flyer law — the label/noun arrive as
+ * parameters). Returns the wrapped lines of ONE source segment.
+ */
+function wrapWords(
+  ctx: PaintContext,
+  segment: string,
+  maxLineWidth: number,
+  label: string,
+  sheetNoun: string,
+): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of segment.split(" ")) {
+    if (word === "") continue;
+    if (ctx.measureText(word).width > maxLineWidth) {
+      throw new Error(`${label}: word "${word}" does not fit the ${sheetNoun} (${maxLineWidth}px usable)`);
+    }
+    if (current !== "" && ctx.measureText(`${current} ${word}`).width <= maxLineWidth) {
+      current += ` ${word}`;
+    } else {
+      if (current !== "") lines.push(current);
+      current = word;
+    }
+  }
+  if (current !== "") lines.push(current);
+  return lines;
+}
+
 /**
  * Paint the Welcome Flyer: a Paper Card sheet carrying the verbatim control
  * line, split on the escaped middot separator as before. Rework pass 1: the
@@ -121,20 +170,7 @@ export function paintFlyer(
   const maxLineWidth = canvas.width - 2 * FLYER_MARGIN_PX;
   const lines: string[] = [];
   for (const segment of text.split(" \u00b7 ")) {
-    let current = "";
-    for (const word of segment.split(" ")) {
-      if (word === "") continue;
-      if (ctx.measureText(word).width > maxLineWidth) {
-        throw new Error(`paintFlyer: word "${word}" does not fit the flyer sheet (${maxLineWidth}px usable)`);
-      }
-      if (current !== "" && ctx.measureText(`${current} ${word}`).width <= maxLineWidth) {
-        current += ` ${word}`;
-      } else {
-        if (current !== "") lines.push(current);
-        current = word;
-      }
-    }
-    if (current !== "") lines.push(current);
+    lines.push(...wrapWords(ctx, segment, maxLineWidth, "paintFlyer", "flyer sheet"));
   }
   const leading = canvas.height / (lines.length + 1);
   if (leading < FLYER_LEADING_MIN_RATIO * capPx) {
@@ -143,6 +179,99 @@ export function paintFlyer(
     );
   }
   lines.forEach((line, i) => ctx.fillText(line, canvas.width / 2, leading * (i + 1)));
+  return canvas;
+}
+
+// --- Story 3.5 (AD-24/FR-9): the Instruction Card painter -------------------
+// The sheet metres come from the card law home (core/room/cards.ts), the
+// content from the generated record — the painter adds no words of its
+// own beyond the derived CONTROLS heading. Rows paint at the pinned caps
+// (heading CARD_HEADING_CAP_M in the narrow era-print stack, rules/controls
+// at CARD_BODY_CAP_M, attribution in the plain Archivo stack) with each
+// row's baseline advancing exactly CARD_LEADING_MIN_RATIO x its cap: the
+// leading floor is never paid away to squeeze a row in — if the laid-out
+// rows overrun the sheet, the painter THROWS (the loud runtime sibling of
+// the generator's em-width fit refusal; the generator's model dominates,
+// the painter's measure re-checks with whatever font the bundle actually
+// draws). Word-wrap shares the flyer's helper (one wrap law).
+
+/** Painted-sheet gutter in px at SURFACE_PX_PER_M (the paper-family gutter,
+ * same 12 px the flyer and marquee paint at). */
+export const CARD_MARGIN_PX = Math.round(CARD_MARGIN_M * SURFACE_PX_PER_M);
+
+/** Heading + rules/controls stack: the flyer's narrow era-print family
+ * (never loaded as a webfont — the fallback chain is what ships). */
+const CARD_NARROW_STACK = `"Archivo Narrow", "Arial Narrow", sans-serif`;
+/** Attribution stack: the plain Archivo family (provenance print, lighter
+ * than the 600 heading/rules weight). */
+const CARD_BODY_STACK = `"Archivo", "Arial", sans-serif`;
+
+/**
+ * Paint one Instruction Card (heading + rules lines + CONTROLS block +
+ * attribution, verbatim from the generated record) on a paper sheet at the
+ * cards.ts geometry/floors. Canvas aspect == mesh aspect (no stretch), the
+ * same texture law as every painted room surface.
+ */
+export function paintCard(
+  makeCanvas: CanvasFactory,
+  content: CardContentRecord,
+  paperCss: string,
+  inkCss: string,
+): PaintSurface {
+  const canvas = makeCanvas(
+    Math.round(CARD_SHEET_WIDTH_M * SURFACE_PX_PER_M),
+    Math.round(CARD_SHEET_HEIGHT_M * SURFACE_PX_PER_M),
+  ); // the mesh follows these sheet metres (no texture stretch)
+  const ctx = need2d(canvas);
+  ctx.fillStyle = paperCss;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = inkCss;
+  ctx.textAlign = "center";
+  const maxLineWidth = canvas.width - 2 * CARD_MARGIN_PX;
+  const headingCapPx = Math.round(CARD_HEADING_CAP_M * SURFACE_PX_PER_M);
+  const bodyCapPx = Math.round(CARD_BODY_CAP_M * SURFACE_PX_PER_M);
+  const headingFont = `600 ${headingCapPx}px ${CARD_NARROW_STACK}`;
+  const bodyFont = `600 ${bodyCapPx}px ${CARD_NARROW_STACK}`;
+  const attributionFont = `${bodyCapPx}px ${CARD_BODY_STACK}`;
+  // Wrap measures with the row's OWN font (the measureText law every
+  // painter pays): ctx.font is set for each wrap group before wrapping —
+  // the fake-canvas sibling pins throw on a measure with no px size, and
+  // a real 2d context would measure against the wrong family anyway.
+  const rows: { text: string; capPx: number; font: string }[] = [];
+  ctx.font = headingFont;
+  for (const line of wrapWords(ctx, content.heading.toUpperCase(), maxLineWidth, "paintCard", "card sheet")) {
+    rows.push({ text: line, capPx: headingCapPx, font: headingFont });
+  }
+  ctx.font = bodyFont;
+  for (const src of content.rulesLines) {
+    for (const line of wrapWords(ctx, src, maxLineWidth, "paintCard", "card sheet")) {
+      rows.push({ text: line, capPx: bodyCapPx, font: bodyFont });
+    }
+  }
+  rows.push({ text: CARD_CONTROLS_HEADING, capPx: bodyCapPx, font: bodyFont });
+  for (const src of content.controlsLines) {
+    for (const line of wrapWords(ctx, src, maxLineWidth, "paintCard", "card sheet")) {
+      rows.push({ text: line, capPx: bodyCapPx, font: bodyFont });
+    }
+  }
+  ctx.font = attributionFont;
+  for (const line of wrapWords(ctx, content.attribution, maxLineWidth, "paintCard", "card sheet")) {
+    rows.push({ text: line, capPx: bodyCapPx, font: attributionFont });
+  }
+  // Leading law: every row's pitch is exactly its floor; the sheet is never
+  // squeezed below it (the generator's model proved the fit; this throw is
+  // the runtime guard against a real font that measures wider).
+  let baseline = CARD_MARGIN_PX;
+  for (const row of rows) {
+    baseline += CARD_LEADING_MIN_RATIO * row.capPx;
+    if (baseline > canvas.height - CARD_MARGIN_PX) {
+      throw new Error(
+        `paintCard: ${rows.length} laid-out lines do not fit the card sheet (${canvas.height}px) at the ${CARD_LEADING_MIN_RATIO}x leading floor (id ${content.gameId})`,
+      );
+    }
+    ctx.font = row.font;
+    ctx.fillText(row.text, canvas.width / 2, baseline);
+  }
   return canvas;
 }
 
@@ -190,9 +319,8 @@ export function paintCarpet(
 // caller (never hardcoded here). The era display stack is DESIGN.md's
 // provisional marquee family with its fallbacks.
 
-/** Marquee/screen texture density (px per metre) — same scale as the flyer
- * (inference); pins derive from it. */
-export const SURFACE_PX_PER_M = 1000;
+// SURFACE_PX_PER_M (the 1000 px/m density these bars share with the flyer
+// and the card) is declared above, in the paper-family law block.
 
 /** Painted-line gutter (px) for the marquee/screen bars (sibling of
  * FLYER_MARGIN_PX; inference). */

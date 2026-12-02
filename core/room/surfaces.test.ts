@@ -10,17 +10,34 @@
 // deterministic generous per-character estimate), the verbatim pins check
 // character order + substring membership (wrap points are metric-
 // dependent), and a containment pin guards the new fit contract.
+// Story 3.5 adds the Instruction Card painter's own executed host: the
+// card canvas CONTENT is pinned at the scene-QA tier; these pins hold the
+// painter's layout laws themselves — the two cap sizes, the exact floor
+// leading, and paintCard's runtime overflow throw.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CARD_MARGIN_PX,
   FLYER_LEADING_MIN_RATIO,
   FLYER_MARGIN_PX,
   FLYER_PX_PER_M,
   paintCarpet,
+  paintCard,
   paintFlyer,
+  SURFACE_PX_PER_M,
   type PaintContext,
   type PaintSurface,
 } from "./surfaces.ts";
+import {
+  CARD_BODY_CAP_M,
+  CARD_HEADING_CAP_M,
+  CARD_LEADING_MIN_RATIO,
+  CARD_MARGIN_M,
+  CARD_SHEET_HEIGHT_M,
+  CARD_SHEET_WIDTH_M,
+  type CardContentRecord,
+} from "./cards.ts";
+import { gameCardContent } from "../../generated/game-card-content.ts";
 import { WELCOME_FLYER } from "./signage.ts";
 import { CARPET_BASE, CARPET_PATTERN, CARD_INK, PAPER_CARD, toCss } from "./tokens.ts";
 
@@ -210,6 +227,75 @@ test("rework pass 1 fit law: a word wider than the usable sheet and an over-tall
   assert.throws(
     () => paintFlyer(factory, WELCOME_FLYER.text, toCss(PAPER_CARD), toCss(CARD_INK), WELCOME_FLYER.capHeight, WELCOME_FLYER.width, 0.5),
     /do not fit the flyer sheet height/,
+  );
+});
+
+// --- Story 3.5: the Instruction Card painter's own layout host ------------
+
+test("paintCard lays the shipped record at the two floor caps with EXACT floor leading, every row measuring inside the sheet (AC3 painter leg: the fit guard's fits side)", () => {
+  const { factory, sizes, rec } = makeRecorder();
+  const paper = toCss(PAPER_CARD);
+  const ink = toCss(CARD_INK);
+  const content = gameCardContent.find((c) => c.gameId === "moon-patrol");
+  assert.ok(content, "the generated census carries the shipped moon-patrol card");
+  paintCard(factory, content, paper, ink);
+  assert.equal(sizes.length, 1, "one canvas for the card");
+  const sheetW = CARD_SHEET_WIDTH_M * SURFACE_PX_PER_M;
+  const sheetH = CARD_SHEET_HEIGHT_M * SURFACE_PX_PER_M;
+  assert.deepEqual(sizes[0], [sheetW, sheetH], "the canvas follows the card sheet metres (no texture stretch)");
+  // Per-row cap size, derived from the fake's deterministic 0.92em metric:
+  // width / (0.92 x chars) is the px size the row was measured at. Only the
+  // two floors are legal; the leading before every row is EXACTLY 1.35x
+  // that row's cap \u2014 never squeezed, never padded.
+  const headingCapPx = CARD_HEADING_CAP_M * SURFACE_PX_PER_M;
+  const bodyCapPx = CARD_BODY_CAP_M * SURFACE_PX_PER_M;
+  let prevBaseline = CARD_MARGIN_M * SURFACE_PX_PER_M;
+  let sawHeadingRow = false;
+  for (const t of rec.texts) {
+    const px = t.w / (0.92 * t.text.length);
+    if (Math.abs(px - headingCapPx) < 1e-6) sawHeadingRow = true;
+    else assert.ok(Math.abs(px - bodyCapPx) < 1e-6, `row "${t.text}" paints at cap ${px}px \u2014 outside the two floors ${headingCapPx}/${bodyCapPx} (mutation: paint the heading at the body cap and this leg loses its heading row while the scene tier still sees the right strings \u2014 the painter law is ONLY pinned here, red here)`);
+    assert.ok(t.w <= sheetW - 2 * CARD_MARGIN_PX, `row "${t.text}" measures ${t.w}px \u2014 must stay inside ${sheetW}px minus 2x${CARD_MARGIN_PX}px gutter`);
+    assert.ok(
+      Math.abs(t.y - (prevBaseline + CARD_LEADING_MIN_RATIO * px)) < 1e-6,
+      `leading before "${t.text}" is not exactly ${CARD_LEADING_MIN_RATIO}x its ${px}px cap (mutation: pitch every row at the body floor and heading rows squeeze \u2014 one leading law for the paper family, lost, red here)`,
+    );
+    prevBaseline = t.y;
+  }
+  assert.ok(sawHeadingRow, "at least one row paints at the heading cap");
+  assert.ok(prevBaseline < sheetH - CARD_MARGIN_M * SURFACE_PX_PER_M, "the last baseline stays inside the sheet with gutter");
+  const styles = new Set([...rec.rects.map((r) => r.style), ...rec.texts.map((t) => t.style)]);
+  assert.deepEqual([...styles].sort(), [ink, paper].sort(), "Paper Card ground, Card Ink print, no third colour");
+});
+
+test("paintCard's fit guard is a real runtime throw: an over-tall layout and a word past the usable width both die loudly, never clip (the runtime half of the one fit law)", () => {
+  const { factory } = makeRecorder();
+  const paper = toCss(PAPER_CARD);
+  const ink = toCss(CARD_INK);
+  // Over-tall at the floors: 10 rule lines (16 words each, 3 fake-metric
+  // rows per line) + CONTROLS + 4 control rows + a long attribution far
+  // exceed the ~34 body baselines the 0.60 m sheet offers at 1.35x leading.
+  const fat: CardContentRecord = {
+    gameId: "fat-fixture",
+    kind: "instruction-card",
+    heading: "FAT",
+    rulesLines: Array.from({ length: 10 }, () => "word ".repeat(16).trim()),
+    controlsLines: ["move: LEFT ARROW / RIGHT ARROW", "start: ENTER", "jump: X", "fire: Z"],
+    attribution: "provenance ".repeat(60).trim(),
+  };
+  assert.throws(
+    () => paintCard(factory, fat, paper, ink),
+    /do not fit the card sheet/,
+    "the laid-out line count exceeds the sheet at the leading floor (mutation: delete the throw in paintCard's baseline loop and the rows run silently off the canvas bottom \u2014 the generator's pre-emission proof stays, the runtime guard against a wider real font is gone, red here)",
+  );
+  // Word past the usable width: a single 60-char word measures 60 x 0.92 x
+  // 12 = 662.4px against the 476px usable sheet \u2014 the shared wrap law
+  // refuses before any baseline is laid.
+  const wide: CardContentRecord = { ...fat, heading: "WIDE", rulesLines: ["x".repeat(60)], attribution: "fixture" };
+  assert.throws(
+    () => paintCard(factory, wide, paper, ink),
+    /paintCard: word "x{60}" does not fit the card sheet \(/,
+    'the wrap throw names the card noun (the flyer law stays byte-identical through the shared helper) (mutation: let wrapWords mid-word-split instead of throwing and the sheet prints a squeezed glyph column, red here)',
   );
 });
 

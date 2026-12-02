@@ -2,9 +2,10 @@
 title: 'Instruction Cards from the Manifest — and the character lint'
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
-review_loop_iteration: 0
-followup_review_recommended: false
+status: 'done'
+baseline_revision: '01378ccd45cf2f1cb641ee1ac5fa2649d735b29b'
+review_loop_iteration: 1
+followup_review_recommended: true
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
@@ -94,11 +95,36 @@ deferred:
 
 ## Spec Change Log
 
-(empty — first pass)
+- 2026-12-01 (review pass, iteration 1): the Design Notes "Decided in-stage" character-lint posture corrected — the old wording claimed a candidate's own Manifest/rules text is caught "by the ladder leg itself" at append time. It is not: the ladder leg judges the committed lettering census (authored room-text + generated placement/card records); candidate text enters that census when `gen-cards` regenerates, and the CI drift step forces that regeneration per registration. The ladder comment in `tools/ledger-append.mjs` was aligned the same pass. Honesty fix (intent-alignment + blind-hunter findings) — no AC, behavior, matrix, or scope change; the `<intent-contract>` is untouched.
+- 2026-12-01 (review pass, iteration 1): `docs/game-authoring.md` §7/§8 wording — "build refusal / refuses the build" renamed to what actually reddens: the generator's pre-emission death at `npm run cards` and the CI drift step (the build chain never regenerates the card artifact). Doc wording only; the two Design Notes bullets above record the law additions the review patches landed (aim-slot refusal; placement<->card cross-join).
 
 ## Review Triage Log
 
-(empty — first pass)
+### 2026-12-01 — Review pass (iteration 1)
+
+Layers: blind-hunter, edge-case-hunter, verification-gap, intent-alignment. **Verdict totals: 22 findings — high 0, medium 8, low 11, false 3.**
+
+| # | Entry (layers) | Sev | Disposition |
+|---|---|---|---|
+| 1 | Declared `aim` slots pass the CONTROLS derivation silently while the docstring claimed refusal — 3 findings (blind-hunter, verification-gap, intent-alignment) | medium | PATCHED — `cardControlsLines` refuses every declared aim slot (the seat table has no aim leg to bind); throw leg added to `core/room/cards.test.ts`; witness M-aim |
+| 2 | The ladder's character-leg comment AND this spec's Decided note overstate append-time coverage of a candidate's Manifest text — 2 findings (blind-hunter, intent-alignment) | medium | PATCHED — comment rewritten truthfully; Decided note corrected (Spec Change Log row 1); no behavior change |
+| 3 | `paintCard` had no executed test host — the overflow throw and the leading/cap laws were witnessed only through the scene tier at shipped content (verification-gap) | medium | PATCHED — two host tests in `core/room/surfaces.test.ts` on the fake recorder (fits side + both throws); witnesses M-throw, M-leading |
+| 4 | The coin-door slab occludes the card's central band when the door is closed (blind-hunter) | medium | REJECTED as code change — the mount posture is the spec's own pinned decision (card hangs on the front plane BEHIND the core-owned door, AD-25); the code implements it verbatim; moving the standoff would edit the intent contract. Carried as a residual risk for the lead's browser smoke / 3.7 realism witness |
+| 5 | `scene-qa.test.ts` card-canvas lookup is a `find` inside the placement loop — not per-placement scoped (edge-case-hunter) | medium | PATCHED — card canvases collected once, consumed by index, with a `cardCanvases == placements` count pin; NOT falsifiable on the shipped one-cabinet room (both variants green there) — forward robustness, the two-cabinet witness rides 3.9 |
+| 6 | The off-card attribution scan excludes only ONE card canvas — a second card's attribution would trip it (edge-case-hunter) | low | PATCHED with entry 5 — ALL card canvases form the allowlist |
+| 7 | `ci/character-lint.mjs` leg A never cross-joins placement <-> card gameIds: a seated placement with no card record greens L0 and dies only at scene build (verification-gap) | low | PATCHED — two-way cross-join + two fixture directions; witness M-crossjoin |
+| 8 | `gen-cards`' unwrappable death recites folded row counts (a wide heading prints "heading 0") and names no source (verification-gap) | low | PATCHED — `unwrappableSource` names the first offending source line; fixture leg added; witness M-offender |
+| 9 | `gen-cards.mjs` header promises the unwrappable citation "citing id + tripped budget + rows" — stale against entry 8's fix (self-introduced) | low | PATCHED — header distinguishes rows (too-tall) vs the named source (unwrappable) |
+| 10 | `docs/game-authoring.md` "refuses the build" names a gate that never regenerates the card (intent-alignment) | low | PATCHED — wording names the generation death + `npm run cards` / the CI drift step (Spec Change Log row 2) |
+| 11 | `CardContentRecord.heading` docstring claims the record stores the title as authored (blind-hunter) | low | PATCHED — docstring corrected: the generator emits the uppercased title; the painter's re-uppercase is idempotent |
+| 12 | `tools/ledger-append.test.ts` character-leg note asserted an unfalsifiable ordering claim (blind-hunter) | low | PATCHED — note rewritten; a REAL ordering pin added (no later-leg report line, GREEN or red, may appear in the relayed output); witness M-order |
+| 13 | The nameplate no-early-claim guard covers only the authored-side kind (blind-hunter) | low | REJECTED — no v1 producer emits a nameplate record; leg A's card-kind rule plus the SignKind<->PRINT_KINDS byte pin already hold the vocabulary; scenario is theoretical |
+| 14 | Sheet literals tuned 0.26x0.46 -> 0.5x0.6 (blind-hunter) | low | REJECTED — the spec's own Decided note pre-licenses this tuning within the floors (the >=20% slack requirement forces it); floors and budgets never moved |
+| 15 | `CARD_EM_WIDTH` 0.55 is an unvalidated wrap inference (blind-hunter) | low | ACCEPTED as already recorded — it is a frontmatter `deferred:` item; the lead's smoke / 3.7 real-font leg is the witness (restated in residual risks) |
+| — | Fallback font stacks unpinned; real glyph widths depend on the browser (intent-alignment) | low | REJECTED for this story — 3.7's browser tier owns the real-font witness; `paintCard`'s runtime throw (now host-tested, entry 3) is the code-side guard |
+| — | Deferred items should also land in `deferred-work.md` (intent-alignment) | false | REJECTED — the epic-cycle dispatch reserves deferrals to this spec's frontmatter `deferred:` list and forbids the ledger file; already covered there |
+| — | The lint's census-based reading duplicates AD-24's build-time law (intent-alignment) | false | REJECTED — the spec chose the census reading as the L0 posture; AD-24's build-time leg is the second tier; two tiers, not a duplicate |
+| — | Citations should point at source lines (intent-alignment) | false | REJECTED — `path: id: rule` is the pinned posture of the whole gate family (values carry the violation; source lines drift) |
 
 ## Design Notes
 
@@ -117,7 +143,9 @@ Decided in-stage:
 - Sheet: 0.26 m × 0.46 m centred at the coin-door centerY (spans 0.35–0.81 m within the 0.562×0.8 front panel); implement may tune geometry within the typography floors to reach ≥20% fit slack on shipped content, then re-pin the literals — floors and budgets never move.
 - CONTROLS block layout: one line per declared slot, diegetic "CONTROLS" heading, ASCII code labels via a named map (arrows spelled out, letters bare); the block is derived, never authored, so refurbish/registration needs no card edit.
 - Unbound declared slot = generation refusal (stronger than a keys-less line: paper must not advertise what the kernel won't route; also surfaces the seat-keys Core-home tension early — see frontmatter `deferred:` for 3.9).
-- character-lint is whole-tree (no `--game`): the attribution law is about where text appears; a candidate's Manifest text enters the scan set at append time only through the already-committed working tree — the ladder leg runs post-Manifest-on-disk (the Registration flow commits the Manifest via the skill before appending), so a smuggled off-card attribution is caught by the ladder leg itself.
+- character-lint is whole-tree (no `--game`): the attribution law is about where text appears. The ladder leg gates the ROOM's lettering census — the authored room-text records plus the generated placement/card records already on disk when it runs. A brand-new candidate's own Manifest/rules text enters that census only once `gen-cards` regenerates it; the CI drift step (regenerate all three generated/ artifacts + `git diff --exit-code`) forces that regeneration at every registration, so the candidate's lettering is linted on the next push. A smuggled marker in COMMITTED room lettering reddens at the ladder leg itself. (Corrected 2026-12-01 review pass — the prior wording overclaimed append-time coverage; see Spec Change Log.)
+- The CONTROLS derivation refuses EVERY declared aim slot by construction: the seat-key table (`SeatKeyMap`) has no aim leg, so a declared aim can never be a bound one — the paper cannot advertise a reticle the kernel does not route (DW-78; review pass, see triage entry 1).
+- The placement census and the card census cross-join at L0 (`ci/character-lint.mjs` leg A): every placement gameId owns exactly one card record and vice versa (AD-10 rides at the gate, not at scene build); review pass, triage entry 7.
 - Cards render per placement regardless of coin-door state; the 1.4 E-cycle (closed→open→sit) is untouched; the card is a painted surface, not an interaction.
 
 ## Verification
@@ -132,15 +160,43 @@ Decided in-stage:
 - `node ci/character-lint.mjs` -- (loop) exit 0: the shipped repo passes all three legs
 - `node tools/gen-registry.mjs && node tools/gen-placements.mjs && node tools/gen-cards.mjs && git diff --exit-code -- generated/` -- (loop) all three generated artifacts byte-stable
 - `node --test "core/room/cards.test.ts" "tools/gen-cards.test.ts" "ci/character-lint.test.ts" "core/room/scene.test.ts" "core/room/scene-qa.test.ts" "core/seat-controls.test.ts" "tools/ledger-append.test.ts" "ci/ci-config.test.ts"` -- (loop) new + re-anchored suites
+- `node --test "tools/placement-e2e-qa.test.ts"` -- (loop) 3.4 QA clone chain re-anchored: the ladder's character leg reads the card census from the root, so the scratch plant overlays this story's `core/room/cards.ts` + `generated/game-card-content.ts` from the working tree (a mid-story HEAD clone predates them; post-commit the copy is a byte-identical no-op)
 - `node --test "core/room/room.test.ts" "core/room/cabinets.test.ts" "core/room/cabinets-qa.test.ts" "core/room/surfaces.test.ts" "core/seat.test.ts" "core/main-glue.test.ts" "core/main-boot-qa.test.ts"` -- (loop) shared-surface witnesses green unchanged (flyer/surface pins byte-unchanged; seat glue rides the table move)
 - `npm test` -- (once) full suite green (~4-5 min at 3.4's 734-test baseline)
 - `npm run build` -- (once) chain green: ledger-validate → layout-lint → character-lint → vite → sealed-check
 
-**Pinning witnesses:** every AC pin gets a demonstrated `mutation:` line recorded here in the same pass it lands (Rule 19) — planned set: rules-verbatim pin (generator drops the asset read) [AC1]; CONTROLS deep-equal pin (table entry removed from the card derivation) [AC5]; overflow refusal leg (fit-model slack forced away) [AC2]; off-card marker leg (attribution allowlist removed from the lint) [AC4]; census leg (card mesh term deleted) [AC3]; ladder-step leg (character-lint step deleted from `ledger-append.mjs`) [AC6].
+**Pinning witnesses:** every AC pin gets a demonstrated `mutation:` line recorded here in the same pass it lands (Rule 19) — all six planned witnesses DEMONSTRATED in the implement pass (mutate → targeted suite red → restore → re-confirm green):
+- rules-verbatim pin [AC1]: generator's rules-asset read dropped — `tools/gen-cards.test.ts` 4 fail (missing/blank/budget/verbatim legs); restored, 9/9.
+- CONTROLS deep-equal pin [AC5]: seat-key table entry removed from the card derivation — `core/room/cards.test.ts` 2 fail (deep-equal + spelled-lines pins); restored, 8/8.
+- overflow refusal leg [AC2]: fit-model slack forced away (generator's fit check neutered) — `tools/gen-cards.test.ts` overflow-refusal leg 1 fail; restored, 9/9.
+- off-card marker leg [AC4]: attribution allowlist removed from the lint — `ci/character-lint.test.ts` 2 fail (shipped-repo green leg + off-card marker leg); restored, 8/8.
+- census leg [AC3]: card mesh term deleted from the scene mount — `core/room/scene.test.ts` scene-graph census red (58 !== 59); restored, suite green.
+- ladder-step leg [AC6]: character-lint step deleted from `ledger-append.mjs` — `tools/ledger-append.test.ts` planted-character-violation leg 1 fail (the row lands despite the red gate); restored, 16/16.
+
+Review-pass witnesses (iteration 1 — same protocol: mutate → targeted suite red → restore → `sha256sum -c` byte-identical → re-confirm green):
+- M-aim [AC2, matrix row 4]: aim-refusal loop deleted from `cardControlsLines` — `core/room/cards.test.ts` unbound-slot test red (1 of 8 — the new aim leg); restored, 8/8.
+- M-crossjoin [AC3/AC4]: the placement<->card cross-join block deleted from `ci/character-lint.mjs` — `ci/character-lint.test.ts` cross-join test red (1 of 9; both fixture directions), all other legs green; restored, 9/9.
+- M-throw [AC2 runtime half]: the baseline overflow `throw` deleted from `paintCard` — `core/room/surfaces.test.ts` over-tall leg red (1 of 7 — the rows run off the sheet silently); restored, 7/7.
+- M-leading [AC3 painter half]: every row pitched at the body floor (`row.capPx` -> `bodyCapPx`) — `core/room/surfaces.test.ts` exact-leading pin red at the heading row (1 of 7); restored, 7/7.
+- M-offender [AC2 citation law]: `unwrappableSource` replaced by the old folded row-count citation — `tools/gen-cards.test.ts` unwrappable-word test red (1 of 10 — the citation loses the heading source); restored, 10/10.
+- M-order [AC6 ladder posture]: the character step moved after `ci/l1-gate.mjs` — `tools/ledger-append.test.ts` planted-character test red on the new ordering pin (the L1 leg's GREEN line lands in stdout before the refusal); restored byte-identical, green.
+- Non-demonstrable in-pass (recorded per Rule 19 honesty, triage entries 5/6): the `scene-qa.test.ts` per-placement card-canvas scoping + all-card-canvas attribution allowlist — on the shipped ONE-cabinet room both variants green (the bug needs a second placement). The `cardCanvases == placements` count pin is live now; the two-cabinet falsifier rides 3.9 (Game #2 lands the second placement — mesh-side red-scaling for that case already exists in `core/room/scene.test.ts`).
+
+Review-pass re-verification (iteration 1, post-patch): every `(loop)` command green — L0 gates, three-generator drift gate (`git diff --exit-code -- generated/` clean after all three regenerators), batch 1 85/85, batch 2 (placement-e2e QA) 2/2, shared-surface batch 94/94. `(once)` lines after the last patch: `npm test` 764/764 green (760 baseline + 4 new tests), `npm run build` chain green ending `sealed-check: dist GREEN`.
 
 **Shared surfaces:** `SignKind` union (type-level extension only; `signSurfaces` authored list stays exactly one — `room.test.ts:459-477`, `scene-qa.test.ts:241` stay green); scene mesh + text-canvas census formulas (`scene.test.ts:649-657`, `scene-qa.test.ts:201-242` — text canvases `1 + 3*placements`); `generated/` becomes three drift-covered artifacts (ci-config drift pins); `package.json` scripts + build-chain shape + YAML node-gate list + contract-test MUST-list (ci-config pins); append ladder length (ledger-append step witnesses); `SEAT_KEYS` home `core/main.ts:419-424` → `core/input/seat-keys.ts` (seat-controls extraction regex re-anchor; boot/glue suites ride); `docs/game-authoring.md` §7/§8. Every test added or changed passes on a fresh environment, in either order.
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
+
+Run: unattended /epic-cycle implement stage of bmad-build-auto, iteration 1 (2026-12-01), baseline `01378cc`.
+
+**Files changed** (16 modified + 8 new, single finalize commit on `ARC-1-epic3`): new — `core/room/cards.ts` (+`.test.ts`), `core/input/seat-keys.ts`, `tools/gen-cards.mjs` (+`.test.ts`), `ci/character-lint.mjs` (+`.test.ts`), `generated/game-card-content.ts`; modified — `core/room/scene.ts`, `surfaces.ts` (+`.test.ts`), `signage.ts`, `scene.test.ts`, `scene-qa.test.ts`, `core/main.ts`, `core/seat-controls.test.ts`, `tools/ledger-append.mjs` (+`.test.ts`), `tools/placement-e2e-qa.test.ts`, `ci/ci-config.test.ts`, `package.json`, `.github/workflows/ci.yml`, `docs/game-authoring.md`, `.claude/skills/contract-test/SKILL.md` (sanctioned step-list adoption), this spec.
+
+**Findings breakdown** (full table in `## Review Triage Log`): 22 findings — 0 high, 8 medium, 11 low, 3 false; 9 grouped entries patched in-pass, 2 new law bullets in Design Notes (aim-slot refusal; placement<->card cross-join). Rejected findings and why: (4) coin-door occlusion — the spec's own pinned mount posture (card behind the core-owned door, AD-25); changing it edits the intent contract, legibility adjudication rides the lead's smoke/3.7; (13) nameplate early-claim authored-side guard — no v1 producer emits nameplates, the card-kind rule + SignKind byte pin hold the vocabulary; (14) sheet tuning 0.26x0.46 -> 0.5x0.6 — pre-licensed by the spec's Decided note (floors/budgets unmoved, >=20% slack forces it); font-stack pinning — 3.7's browser tier owns the real-font witness, the now host-tested painter throw is the code guard; (false x3) deferred-work.md — dispatch reserves deferrals to this frontmatter list; census reading — spec-chosen L0 tier, not a duplicate of AD-24's build-time leg; source-line citations — `path: id: rule` is the pinned family posture.
+
+**Verification performed:** every `(loop)` command green after the final patch (L0 gates incl. the new cross-join leg, three-generator drift gate clean, batches 85/85 + 2/2 + 94/94); `(once)` after the last patch: `npm test` 764/764, `npm run build` chain green (`sealed-check: dist GREEN`). Twelve total mutation witnesses demonstrated (six implement-pass, six review-pass — see the witness list; all restores verified byte-identical by `sha256sum -c`).
+
+**Residual risks (drive `followup_review_recommended: true`):** (1) `CARD_EM_WIDTH` 0.55 wrap model is an unvalidated inference — the fit law dominates what ships, but only the lead's browser smoke / 3.7's real-font leg measures what a real font draws (frontmatter deferred, low); (2) the coin-door slab occludes the card's central band when the door is CLOSED — implement-as-spec'd posture, but the card's *legibility through the door gap* is unverified until the lead's smoke walks up to a cabinet; (3) per-placement card-canvas scoping in the scene-QA tier is forward-robust but not falsifiable until 3.9 seats cabinet #2.

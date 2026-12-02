@@ -117,6 +117,22 @@ function plantFakeGame(root: string): void {
   );
 }
 
+// Story 3.5 re-anchor: the append ladder grew the character leg, which
+// reads the instruction-card census (generated/game-card-content.ts) and
+// its law home (core/room/cards.ts) FROM THE ROOT -- both land with this
+// story, so a clone of a mid-story HEAD predates them and the leg reports
+// a missing census: a checkout artifact, never a verdict. The plant
+// overlays the working tree's two files into the scratch before the plant
+// commit (same scratch-plant posture as preplantRegistryEntry's DW-83
+// bootstrap); once the story is committed the clone carries them at HEAD
+// and the copy is a byte-identical no-op -- mid-story QA and post-commit
+// QA answer the same tree either way.
+function overlayStory35(root: string): void {
+  for (const rel of ["core/room/cards.ts", "generated/game-card-content.ts"]) {
+    writeFileSync(path.join(root, ...rel.split("/")), readFileSync(path.join(REPO, ...rel.split("/"))));
+  }
+}
+
 // The 3.3 bootstrap posture (DW-83): l1-gate reads the root's generated
 // registry, whose entry the append can only emit after it lands -- so the
 // pre-append flow pre-plants the entry in the SCRATCH registry (the fixture
@@ -179,6 +195,7 @@ test("QA scratch clone Game #2 end-to-end: candidate verdict, real append ladder
     cloned = true;
   }
 
+  overlayStory35(scratch);
   plantFakeGame(scratch);
   preplantRegistryEntry(scratch);
   // The plant lands as a commit (game code + registry entry reach a repo that

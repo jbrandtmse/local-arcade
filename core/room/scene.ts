@@ -51,6 +51,7 @@ import {
   paintCarpet,
   paintContactShadow,
   paintControlOverlay,
+  paintCard,
   paintFlyer,
   paintMarquee,
   paintScreen,
@@ -79,6 +80,10 @@ import {
   type ProfilePoint,
 } from "./cabinets.ts";
 import type { CabinetPlacement } from "./layout.ts";
+import { CARD_SHEET_HEIGHT_M, CARD_SHEET_WIDTH_M, type CardContentRecord } from "./cards.ts";
+// Story 3.5 (AD-11/AD-24): the generated Instruction Card content — one
+// record per live winner (tools/gen-cards.mjs), painted per placement.
+import { gameCardContent } from "../../generated/game-card-content.ts";
 // Story 1.9: the street-side front-door furniture + swing law (door.ts).
 import {
   FRONT_DOOR_AWNING,
@@ -158,6 +163,29 @@ const WAINSCOT_INSET = 0.01; // keep the band off the wall face (z-fighting)
 const FLOOR_T = 0.04; // carpet slab thickness
 const BASEPLATE_T = EMPTY_BASEPLATE.thickness;
 const FLYER_T = 0.005; // the paper sheet, thin as paper
+// Story 3.5 (AD-24/FR-9): the Instruction Card sheet — paper-thin like the
+// flyer, mounted WORLD-side on the body front plane just proud of it: the
+// sheet spans [0.30075, 0.30325] in cabinet-local z, inside the coin-door
+// frame's 0.004 proud protrusion and behind the CLOSED coin door's 0.02
+// panel [0.30, 0.32] (the card sits BEHIND the coin door; AD-25's fixture
+// law untouched — the card is a passive painted surface regardless of
+// door state, and the 1.4 E-cycle is unchanged).
+const CARD_T = 0.0025;
+const CARD_FRONT_STANDOFF = 0.002; // sheet CENTRE proud of the front plane (local z 0.30)
+
+/** One card per placement: the generated record for the placement's
+ * gameId (cards ride placements, AD-10/AD-24). A gameId-wired placement
+ * without a generated record is an authoring gap — throw loud, never paint
+ * a blank or wrong card. */
+function cardContentFor(gameId: string, volumeId: string): CardContentRecord {
+  const rec = gameCardContent.find((c) => c.gameId === gameId);
+  if (rec == null) {
+    throw new Error(
+      `buildRoomScene: placement ${volumeId} (gameId ${JSON.stringify(gameId)}) has no generated Instruction Card — cards ride placements (AD-10/AD-24): tools/gen-cards.mjs must emit one record per placed gameId`,
+    );
+  }
+  return rec;
+}
 // Room-Black ambient fill (Design Notes item 7 — "tuned by eye at the
 // smoke"): a floor-lift above the near-no-op 0.15 floor, not the room's
 // fill — Room Black is a dark token by design; the zone/amber pools carry
@@ -495,6 +523,9 @@ export function buildRoomScene(
   const ballGeo = THREE.sphereGeometry(0.017, 12, 8);
   const doorGeo = THREE.boxGeometry(SHELL.coinDoor.width, SHELL.coinDoor.height, SHELL.coinDoor.thickness);
   const slotGeo = THREE.boxGeometry(SHELL.coinSlot.width, SHELL.coinSlot.height, SHELL.coinSlot.thickness);
+  // Story 3.5: the card sheet geometry is shared like every other part
+  // (brief section 7); only its texture (painted content) is per-cabinet.
+  const cardGeo = THREE.boxGeometry(CARD_SHEET_WIDTH_M, CARD_SHEET_HEIGHT_M, CARD_T);
 
   const vinylMat = THREE.standardMaterial({ color: CABINET_BLACK, roughness: 0.8 });
   const moldingMat = THREE.standardMaterial({ color: CABINET_MOLDING, roughness: 0.8 });
@@ -710,6 +741,27 @@ export function buildRoomScene(
     );
     reject.rotation.set(0, yaw, 0);
     scene.add(reject);
+
+    // Story 3.5 (FR-9/AD-24): the Instruction Card — exactly one per
+    // placement, WORLD-mounted on the body front plane behind the coin
+    // door (the census law: card meshes are placements.length, OUTSIDE
+    // SHELL_PART_MESHES — the 2.0 shell-label pins stay byte-unchanged).
+    // Paper Card stock + painted map, the flyer's idiom; content comes
+    // only from the generated record for this placement's gameId.
+    const card = cardContentFor(String(p.gameId), p.volumeId);
+    const cardMat = THREE.standardMaterial({
+      color: PAPER_CARD,
+      map: THREE.canvasTexture(paintCard(makeCanvas, card, toCss(PAPER_CARD), toCss(CARD_INK))),
+      roughness: 0.95,
+    });
+    const cardMesh = THREE.mesh(cardGeo, cardMat);
+    cardMesh.position.set(
+      g.front.x + g.facing.x * CARD_FRONT_STANDOFF,
+      SHELL.coinDoor.centerY,
+      g.front.z + g.facing.z * CARD_FRONT_STANDOFF,
+    );
+    cardMesh.rotation.set(0, yaw, 0);
+    scene.add(cardMesh);
 
     // Cabinet glow: marquee spill in the marquee family + screen halo in
     // the machine's family, at each face's height, CABINET_LIGHT_STANDOFF_M

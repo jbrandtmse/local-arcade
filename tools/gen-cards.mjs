@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+// Story 3.5 (FR-9/AD-11/AD-24): the Instruction Card generator — the third
+// byte-stable generated artifact. For every LIVE winner of arcade-ledger.json
+// (highest revision per id, op registered|refurbished), compose its cabinet's
+// Instruction Card: heading from Manifest.title, rules lines VERBATIM from
+// the Manifest's rules asset (CRLF-tolerant split — green on LF proves
+// nothing), CONTROLS lines derived from the seat service's OWN key table
+// (core/input/seat-keys.ts — one source, DW-78: a card never advertises
+// keys the kernel would not route), attribution VERBATIM from
+// Manifest.attribution. Composition follows the fit law in
+// core/room/cards.ts (the same model surfaces.ts paintCard re-checks at
+// runtime — one law, never two).
+//
+// Law legs:
+// - One validator, never two: validateLedger from tools/ledger-validate.mjs
+//   gates the history; winners are its output, never a second end-state
+//   computation.
+// - Pre-emission death: dead rules bytes (missing/empty/blank-only file —
+//   manifest-lint proves shape only), an 11th non-empty rule line, a line
+//   past CARD_RULE_LINE_MAX_CHARS, an unbound declared control slot, or a
+//   composed card that does not fit the sheet at the floors ALL stop the
+//   tool BEFORE a byte is written, citing id + tripped budget (the counted
+//   rows for a too-tall layout; the offending SOURCE line for an
+//   unwrappable word — folded row counts would misname the input to fix).
+// - Byte-stable emission (registry/placements precedent): fixed template,
+//   no timestamps, winners ordered by gameId, fixed field order — the
+//   drift gate `git diff --exit-code -- generated/` covers this file too.
+// - AD-1: the emitted module imports NO game code — types from
+//   core/room/cards.ts only.
+// - The seat-key table is READ from the root (dynamic import of
+//   <root>/core/input/seat-keys.ts): the generator writes nothing under
+//   core/ — a fixture second winner changes only that fixture's own table
+//   row, never the repo's Core (FR-8 posture + the 3.9 deferred tension).
+// Conventions (the ci/gate sibling law): `--root`/`--out`, flag-without-value
+// exits 2, citations `path: id: message` (generator posture), anti-vacuous-
+// green (a root with neither arcade-ledger.json nor games/ verifies nothing
+// — red). Deterministic (AD-18), zero LLM, no new dependency.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import { validateLedger } from "./ledger-validate.mjs";
+import {
+  CARD_BODY_CAP_M,
+  CARD_HEADING_CAP_M,
+  CARD_RULE_LINE_MAX_CHARS,
+  CARD_RULE_LINES_MAX,
+  cardControlsLines,
+  fitCardContent,
+  modelWrapRows,
+  usableHeightM,
+} from "../core/room/cards.ts";
+
+// Names the source line whose widest WORD has no legal wrap point (the
+// fit model's -1 passthrough only reports THAT some word is too wide, and
+// fitCardContent zeroes the offending group's row count — a citation that
+// recites those folded counts misdirects the author). Checked in draw
+// order so the citation names the first thing a reader would fix.
+function unwrappableSource(rec) {
+  if (modelWrapRows(rec.heading, CARD_HEADING_CAP_M) === -1) return `heading ${JSON.stringify(rec.heading)}`;
+  for (const [i, l] of rec.rulesLines.entries()) {
+    if (modelWrapRows(l, CARD_BODY_CAP_M) === -1) return `rules line ${String(i + 1)} ${JSON.stringify(l)}`;
+  }
+  for (const [i, l] of rec.controlsLines.entries()) {
+    if (modelWrapRows(l, CARD_BODY_CAP_M) === -1) return `controls line ${String(i + 1)} ${JSON.stringify(l)}`;
+  }
+  if (modelWrapRows(rec.attribution, CARD_BODY_CAP_M) === -1) return `attribution ${JSON.stringify(rec.attribution)}`;
+  return "a card source line";
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  for (const flag of ["--root", "--out"]) {
+    const i = args.indexOf(flag);
+    if (i >= 0 && args[i + 1] === undefined) {
+      console.error(`gen-cards: ${flag} requires a value`);
+      process.exit(2);
+    }
+  }
+  const rootIdx = args.indexOf("--root");
+  const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
+  const outIdx = args.indexOf("--out");
+  const outPath = path.resolve(outIdx >= 0 ? args[outIdx + 1] : path.join(root, "generated", "game-card-content.ts"));
+
+  // Anti-vacuous-green (the depcheck/layout-lint posture): a root with
+  // neither tree verifies NOTHING.
+  const hasLedger = existsSync(path.join(root, "arcade-ledger.json"));
+  const hasGames = existsSync(path.join(root, "games"));
+  if (!hasLedger && !hasGames) {
+    console.error(`gen-cards: ${root} has neither arcade-ledger.json nor games/ — this generator verified nothing (anti-vacuous-green posture)`);
+    process.exit(1);
+  }
+
+  // One validator, never two.
+  const { errors, winners } = validateLedger(root);
+  if (errors.length > 0) {
+    for (const e of errors) console.error(`gen-cards: ${e}`);
+    console.error(`gen-cards: ${errors.length} ledger violation(s) — cards derive from a valid history (AD-9/AD-11)`);
+    process.exit(1);
+  }
+  const live = winners.filter((w) => w.op === "registered" || w.op === "refurbished");
+
+  // The seat-key table, imported from the ROOT (one source law): the same
+  // table the kernel routes devices through. The generator only READS it —
+  // emission never touches core/ (the zero-Core-diff posture for adding a
+  // Game; the table's Core home itself is adjudicated at 3.9).
+  let seatKeys;
+  try {
+    const mod = await import(pathToFileURL(path.join(root, "core", "input", "seat-keys.ts")).href);
+    if (mod.SEAT_KEYS == null || typeof mod.SEAT_KEYS !== "object") {
+      console.error(`gen-cards: core/input/seat-keys.ts exports no SEAT_KEYS table — the CONTROLS block has no single source (DW-78)`);
+      process.exit(1);
+    }
+    seatKeys = mod.SEAT_KEYS;
+  } catch (err) {
+    console.error(`gen-cards: core/input/seat-keys.ts unreadable: ${String(err)} — the seat-key table is the card's one CONTROLS source`);
+    process.exit(1);
+  }
+
+  // Compose every winner's card, collecting citations; ANY violation dies
+  // before a byte is emitted.
+  const fatal = [];
+  const records = [];
+  for (const row of live) {
+    const id = row.gameId;
+    const cite = `games/${id}/manifest.json: ${id}:`;
+    const manifestPath = path.join(root, "games", id, "manifest.json");
+    let manifest;
+    try {
+      manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    } catch (err) {
+      fatal.push(`${cite} live winner's Manifest unreadable: ${String(err)}`);
+      continue;
+    }
+    if (typeof manifest.title !== "string" || manifest.title.trim() === "") {
+      fatal.push(`${cite} title must be a non-empty string — the card heading has no source (AD-12)`);
+      continue;
+    }
+    if (typeof manifest.attribution !== "string" || manifest.attribution.trim() === "") {
+      fatal.push(`${cite} attribution must be a non-empty string — an Instruction Card exists to carry it (AD-24/FR-9)`);
+      continue;
+    }
+    // Rules bytes: the bytes law lives HERE (manifest-lint proves the
+    // field's shape only). CRLF-tolerant split; blank-only/empty/missing
+    // asset is a pre-emission death citing id + path.
+    const rulesPath = typeof manifest.rulesText === "string" ? manifest.rulesText : "";
+    const rulesAbs = path.join(root, "games", id, rulesPath);
+    let rulesLines = [];
+    if (rulesPath === "" || !existsSync(rulesAbs)) {
+      fatal.push(`games/${id}/${rulesPath || "rulesText"}: ${id}: rules asset missing — the card's rules lines have no bytes (FR-9)`);
+    } else {
+      rulesLines = readFileSync(rulesAbs, "utf8").split(/\r?\n/).filter((l) => l.trim() !== "");
+      if (rulesLines.length === 0) {
+        fatal.push(`games/${id}/${rulesPath}: ${id}: rules asset carries no non-empty line — the card's rules lines have no bytes (FR-9)`);
+      } else if (rulesLines.length > CARD_RULE_LINES_MAX) {
+        fatal.push(`games/${id}/${rulesPath}: ${id}: instruction card budget tripped — ${String(rulesLines.length)} rule lines exceed the ${String(CARD_RULE_LINES_MAX)}-line cap (UX-DR7)`);
+      } else {
+        for (const [i, line] of rulesLines.entries()) {
+          if (line.length > CARD_RULE_LINE_MAX_CHARS) {
+            fatal.push(`games/${id}/${rulesPath}: ${id}: instruction card budget tripped — rule line ${String(i + 1)} is ${String(line.length)} chars, past CARD_RULE_LINE_MAX_CHARS ${String(CARD_RULE_LINE_MAX_CHARS)} (UX-DR7)`);
+          }
+        }
+      }
+    }
+    // CONTROLS block: derived from the seat-key table; an unbound declared
+    // slot refuses generation (DW-78).
+    let controlsLines = [];
+    try {
+      controlsLines = cardControlsLines(id, manifest.controls ?? {}, seatKeys[id]);
+    } catch (err) {
+      fatal.push(`${String(err)} — games/${id}/manifest.json controls vs core/input/seat-keys.ts`);
+    }
+    const record = {
+      gameId: id,
+      kind: "instruction-card",
+      heading: manifest.title.toUpperCase(),
+      rulesLines,
+      controlsLines,
+      attribution: manifest.attribution,
+    };
+    // Fit law (core/room/cards.ts model): rows x floor leading vs the
+    // sheet, plus the word-too-wide case — refuse naming the rows.
+    const fit = fitCardContent(record);
+    if (fit.unwrappable) {
+      fatal.push(`generated/game-card-content.ts: ${id}: instruction card overflow — ${unwrappableSource(record)} carries a single word past the card sheet's usable width at the typography floors (no legal wrap point; the offending source is named, not the folded row counts)`);
+    } else if (fit.usedHeightM > usableHeightM()) {
+      fatal.push(`generated/game-card-content.ts: ${id}: instruction card overflow — ${String(fit.headingRows + fit.bodyRows)} rows at the floor leading need ${fit.usedHeightM.toFixed(4)} m, the sheet offers ${usableHeightM().toFixed(4)} m (heading ${String(fit.headingRows)}, body ${String(fit.bodyRows)}: rules ${String(rulesLines.length)} + CONTROLS + controls ${String(controlsLines.length)} + attribution)`);
+    }
+    records.push(record);
+  }
+  if (fatal.length > 0) {
+    for (const e of fatal) console.error(`gen-cards: ${e}`);
+    console.error(`gen-cards: ${fatal.length} card violation(s) — no bytes emitted (pre-emission death posture)`);
+    process.exit(1);
+  }
+
+  // Byte-stable emission: fixed template, winners in gameId order (the
+  // validator's sort), fixed field order, no timestamps.
+  const provenance = live.map(
+    (row) => `//   winner ${row.gameId} rev ${String(row.revision)} ${row.op} ref ${row.manifestRef}`,
+  );
+  const emitted = `// GENERATED by tools/gen-cards.mjs — do not edit; regenerate.
+// Story 3.5 (FR-9/AD-24/AD-11): the Instruction Cards the build composes
+// from the winning ledger revisions — heading from Manifest.title, rules
+// lines VERBATIM from the Manifest's rules asset (CRLF-tolerant read),
+// CONTROLS derived from the seat service's own key table
+// (core/input/seat-keys.ts — the card never advertises what the kernel
+// will not route, DW-78), attribution VERBATIM from Manifest.attribution
+// (AD-12: the Manifest is its single source; AD-24: attribution appears
+// ONLY on instruction cards). Content rides the placements (AD-10); the
+// fit at the typography floors (core/room/cards.ts) was proved pre-emission.
+// Zero game-code imports (AD-1): types from core/room/cards.ts only.
+
+// Ledger winners provenance (live winners, gameId order — regenerate to refresh):
+${provenance.length > 0 ? provenance.join("\n") : "//   (no live winners — zero cards)"}
+import type { CardContentRecord } from "../core/room/cards.ts";
+
+export const gameCardContent: readonly CardContentRecord[] = [
+${records
+  .map(
+    (r) =>
+      `  { gameId: ${JSON.stringify(r.gameId)}, kind: ${JSON.stringify(r.kind)}, heading: ${JSON.stringify(r.heading)}, rulesLines: [${r.rulesLines.map((l) => JSON.stringify(l)).join(", ")}], controlsLines: [${r.controlsLines.map((l) => JSON.stringify(l)).join(", ")}], attribution: ${JSON.stringify(r.attribution)} },`,
+  )
+  .join("\n")}
+];
+`;
+
+  mkdirSync(path.dirname(outPath), { recursive: true });
+  writeFileSync(outPath, emitted, "utf8");
+  console.log(
+    `gen-cards: emitted ${String(records.length)} instruction card(s) from ${String(live.length)} live winner(s) to ${path.relative(root, outPath).replace(/\\/g, "/")} — budgets ${String(CARD_RULE_LINES_MAX)} lines x ${String(CARD_RULE_LINE_MAX_CHARS)} chars, fit at the floors proved pre-emission`,
+  );
+}
+
+main();

@@ -63,6 +63,16 @@ const steps = [
   { name: "ci/manifest-lint.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/lint-bans.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/depcheck.mjs", args: ["--root", root] },
+  // Story 3.5 (AD-24/DW-21/UX-DR19/AD-8): the character leg sits beside the
+  // depcheck whole-tree leg — it gates the ROOM's lettering census: the
+  // authored room-text records and the generated placement/card lettering
+  // already on disk when the ladder runs. A smuggled off-card attribution
+  // or banned UI marker in any committed room lettering reddens here and
+  // the ledger is never touched. A brand-new candidate's own Manifest/rules
+  // text enters that census only once gen-cards regenerates — the CI drift
+  // step regenerates all three generated/ artifacts and reddens a stale
+  // one, so the candidate's lettering is linted on the next push.
+  { name: "ci/character-lint.mjs", args: ["--root", root] },
   // Story 3.4 (AD-10/FR-17): the placement leg sits after the cheap L0 lint
   // legs and before the ~35 s L1 run — a room-full or aisle-lint refusal is
   // known in milliseconds, no reason to burn an L1 autoplay first.

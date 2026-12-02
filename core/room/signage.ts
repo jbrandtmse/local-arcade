@@ -8,15 +8,24 @@
 
 import { PAPER_CARD } from "./tokens.ts";
 
-/** AD-24 text-surface kinds (whitelist; later stories extend the members).
- * 1.4 adds "marquee": the cabinet marquee's game-title lettering declares
- * this kind — the kind vocabulary lives in this whitelist home, while the
- * marquee's RECORD lives with its placement (core/room/cabinets.ts); its
- * stock is not paper-card, so the signSurfaces list below stays unchanged.
- * The cabinet SCREEN's zone strings are Core-owned game-surface text (a
- * surface treatment outside the four paper stocks — DESIGN Components);
- * the Epic-3 character lint adjudicates that family (3.5). */
-export type SignKind = "room-sign" | "marquee";
+/** AD-24 text-surface kinds — the lint-able whitelist, now the spine's
+ * verbatim quartet (Story 3.5, DW-21's pre-answered extension branch; the
+ * spine and AD-24 are untouched). 1.4 added "marquee": the cabinet
+ * marquee's game-title lettering declares this kind — the kind vocabulary
+ * lives in this whitelist home, while the marquee's RECORD lives with its
+ * placement (core/room/cabinets.ts); its stock is not paper-card, so the
+ * signSurfaces list below stays unchanged. "instruction-card" is 3.5's:
+ * the generated Instruction Card (tools/gen-cards.mjs ->
+ * generated/game-card-content.ts, law home core/room/cards.ts) is the one
+ * surface allowed to carry model attribution (AD-24). "nameplate" is the
+ * Hall of Models vocabulary — reserved, first rendered at 4-3.
+ * The cabinet SCREEN's zone strings (ScreenZones attract|next|score,
+ * core/room/layout.ts) are Core-owned game-surface text OUTSIDE the four
+ * print kinds: 3.5 adjudicates them as the declared screen-ZONE family —
+ * a taxonomy entry ci/character-lint.mjs judges by its own laws (attract
+ * = the placement title's words, next = "NEXT", no attribution-shaped
+ * text), not a print kind and never paper stock. */
+export type SignKind = "room-sign" | "marquee" | "instruction-card" | "nameplate";
 
 /** In-world print stock (DESIGN.md token families). */
 export type SignStock = "paper-card";
