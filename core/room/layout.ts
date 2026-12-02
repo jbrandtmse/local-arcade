@@ -47,7 +47,7 @@
 // byte-equal to collision-volumes.ts by core/room/layout.test.ts — the same
 // mirror-and-cross-pin idiom as gen-registry's REACTIONS table.
 
-import { GLOW_CYAN, GLOW_MARQUEE, GLOW_VIOLET } from "./tokens.ts";
+import { GLOW_CYAN, GLOW_MARQUEE, GLOW_SITDOWN, GLOW_VIOLET } from "./tokens.ts";
 import { PINBALL_SLOTS, wallSlots, type PinballSlot, type WallSlot } from "./slot-config.ts";
 
 /** The screen-zone labels a placement draws (moved out of cabinets.ts with
@@ -238,7 +238,7 @@ function arrivalBlocksStanding(s: AnySlot, standing: readonly AnySlot[]): boolea
 
 // --- The law ---------------------------------------------------------------
 
-function makeRecord(gameId: string, slotId: string, manifest: LayoutManifestView, pinball: boolean): CabinetPlacement {
+function makeRecord(gameId: string, slotId: string, manifest: LayoutManifestView): CabinetPlacement {
   const title = manifest.title.toUpperCase();
   return {
     volumeId: `cabinet-${slotId}`,
@@ -248,13 +248,29 @@ function makeRecord(gameId: string, slotId: string, manifest: LayoutManifestView
     // carries the title, the next zone is the literal "NEXT", score zones
     // render from the storage service at play time — none at rest.
     screenZones: { attract: title, next: "NEXT", score: [] },
-    // Zone identity law (AD-25): pinball binds to the violet corner glow.
-    hue: pinball ? GLOW_VIOLET : GLOW_CYAN,
+    // Treatment law (Story 3.6, DW-85 — the explicit branch DW-85 demanded):
+    // every Manifest cabinetType names its own hue from tokens.ts — pinball
+    // keeps the violet corner glow (AD-25), sit-down claims the sit-down
+    // glow token, stand-up stays cyan exactly as Story 3.4 shipped it. The
+    // two-way ternary this replaces let a sit-down Manifest fall through to
+    // the cyan stand-up treatment.
+    hue: treatmentHue(manifest.cabinetType),
     marqueeHue: GLOW_MARQUEE,
     gameId,
     busy: manifest.busy > 0,
     cabinetType: manifest.cabinetType,
   };
+}
+
+/** The per-cabinetType treatment hue, named once (the vocabulary mirrors
+ * the Manifest schema enum, ci/manifest-schema.json): pinball -> violet,
+ * sit-down -> the sit-down glow, stand-up -> cyan. An unlisted type keeps
+ * the stand-up cyan (a Manifest outside the enum dies at manifest-lint long
+ * before this runs — and the render tier throws loudly, scene.ts). */
+function treatmentHue(cabinetType: string): number {
+  if (cabinetType === "pinball") return GLOW_VIOLET;
+  if (cabinetType === "sit-down") return GLOW_SITDOWN;
+  return GLOW_CYAN;
 }
 
 /**
@@ -383,7 +399,7 @@ export function layoutRoom(
     ownerBySlot.set(chosen.id, row.gameId);
     slotByGame.set(row.gameId, chosen.id);
     recordByGame.set(row.gameId, placements.length);
-    placements.push(makeRecord(row.gameId, chosen.id, manifest, pinball));
+    placements.push(makeRecord(row.gameId, chosen.id, manifest));
     rowOutcomes.push({ outcome: "placed", slotId: chosen.id });
   }
 

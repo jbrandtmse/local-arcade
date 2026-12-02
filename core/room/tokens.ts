@@ -23,6 +23,14 @@ export const GLOW_PINK = 0xff4fa3;
 export const GLOW_CYAN = 0x5bc8ff;
 export const GLOW_GREEN = 0x57e6a3; // Casual Alley
 export const GLOW_VIOLET = 0xb07cff; // Pinball Corner
+/** Story 3.6 (DW-85): the sit-down shell's treatment glow — a first-class
+ * layoutRoom branch hue for `cabinetType: "sit-down"` Manifests. (inference
+ * — the sit-down family reads as a cooler lounge teal against the stand-up
+ * cyan; distinct from cyan 0x5bc8ff, violet 0xb07cff, green 0x57e6a3 and
+ * the marquee amber; "tuned by eye at the smoke" rides 3.7's config pass.)
+ * tokens.ts is its only home — layout.ts and every consumer reference the
+ * NAME (the scene.test.ts hex-home guard binds the hex here). */
+export const GLOW_SITDOWN = 0x6fe0c2;
 export const GLOW_ORANGE = 0xff9a5c; // Snack Bar
 export const GLOW_RED = 0xff6b5e; // the front door
 export const GLOW_STEEL = 0x7fb0c9; // Workshop

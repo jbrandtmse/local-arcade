@@ -463,6 +463,17 @@ export function paintMarquee(
  * branch below stays byte-identical to the 1.4 law (CAP-8 honesty — the
  * 1.4 pins are untouched).
  */
+/** Story 3.6 (DW-76): the "QUEUED" queue-slate subtext painted under the
+ * NEXT row when the cabinet's queue is non-empty — diegetic (it rides the
+ * amber NEXT family, on the Core-painted face, no DOM), runtime-composed
+ * (the literal lives here once; no Manifest or zone carries it). Cap
+ * height (inference, provisional — "tuned by eye at the smoke" rides 3.7's
+ * config pass); the painted cap is clamped to the face's bottom margin so
+ * the subtext never touches the NEXT block on ANY shell face (the same
+ * clamp on every shell's face height keeps the layout law shell-agnostic). */
+export const SCREEN_QUEUED_CAP_M = 0.008;
+export const SCREEN_QUEUED_TEXT = "QUEUED";
+
 function drawScreen(
   surface: PaintSurface,
   zones: ScreenZones,
@@ -473,6 +484,7 @@ function drawScreen(
   attractCapM: number,
   nextCapM: number,
   faceHeightM: number,
+  queued?: boolean,
 ): void {
   const ctx = need2d(surface);
   const w = surface.width;
@@ -559,6 +571,19 @@ function drawScreen(
     fitLine(ctx, zones.next.toUpperCase(), nextCap, maxLineWidth);
     ctx.fillText(zones.next.toUpperCase(), w / 2, nextBaseline);
   }
+  // Story 3.6 (DW-76): the queue slate — "QUEUED" under the NEXT baseline,
+  // in the amber NEXT family, painted ONLY while the queue flag is set
+  // (falsy = the pre-3.6 bytes, byte-identical). The cap clamps to the
+  // face's bottom margin: glyphs fill the strip between the NEXT baseline
+  // and the face bottom on every shell face, never touching the NEXT
+  // block. Same width/spacing fit law as every other line here.
+  if (queued === true) {
+    const queuedCap = Math.min(Math.round(SCREEN_QUEUED_CAP_M * pxPerM), edge);
+    ctx.fillStyle = nextCss;
+    ctx.font = `600 ${queuedCap}px ${MARQUEE_FONT_STACK}`;
+    fitLine(ctx, SCREEN_QUEUED_TEXT, queuedCap, maxLineWidth);
+    ctx.fillText(SCREEN_QUEUED_TEXT, w / 2, nextBaseline + queuedCap);
+  }
 }
 
 /** Build a cabinet screen canvas at the face metres (mesh aspect == canvas
@@ -574,12 +599,13 @@ export function paintScreen(
   nextCapM: number,
   faceWidthM: number,
   faceHeightM: number,
+  queued?: boolean,
 ): PaintSurface {
   const canvas = makeCanvas(
     Math.round(faceWidthM * SURFACE_PX_PER_M),
     Math.round(faceHeightM * SURFACE_PX_PER_M),
   );
-  drawScreen(canvas, zones, step, backgroundCss, attractCss, nextCss, attractCapM, nextCapM, faceHeightM);
+  drawScreen(canvas, zones, step, backgroundCss, attractCss, nextCss, attractCapM, nextCapM, faceHeightM, queued);
   return canvas;
 }
 
@@ -596,8 +622,9 @@ export function repaintScreen(
   attractCapM: number,
   nextCapM: number,
   faceHeightM: number,
+  queued?: boolean,
 ): void {
-  drawScreen(surface, zones, step, backgroundCss, attractCss, nextCss, attractCapM, nextCapM, faceHeightM);
+  drawScreen(surface, zones, step, backgroundCss, attractCss, nextCss, attractCapM, nextCapM, faceHeightM, queued);
 }
 
 /**
@@ -620,6 +647,7 @@ export function compositeScreen(
   nextCss: string,
   nextCapM: number,
   faceHeightM: number,
+  queued?: boolean,
 ): void {
   const ctx = need2d(surface);
   if (typeof ctx.drawImage !== "function") {
@@ -667,6 +695,17 @@ export function compositeScreen(
     ctx.font = `600 ${nextCap}px ${MARQUEE_FONT_STACK}`;
     fitLine(ctx, zones.next.toUpperCase(), nextCap, maxLineWidth);
     ctx.fillText(zones.next.toUpperCase(), w / 2, nextBaseline);
+  }
+  // Story 3.6 (DW-76): the queue slate rides BOTH paint paths (the
+  // composite face is a live machine — the machine with a queue is exactly
+  // the one compositing). Same cap/clamp law as drawScreen, falsy flag =
+  // pre-3.6 bytes.
+  if (queued === true) {
+    const queuedCap = Math.min(Math.round(SCREEN_QUEUED_CAP_M * pxPerM), edge);
+    ctx.fillStyle = nextCss;
+    ctx.font = `600 ${queuedCap}px ${MARQUEE_FONT_STACK}`;
+    fitLine(ctx, SCREEN_QUEUED_TEXT, queuedCap, maxLineWidth);
+    ctx.fillText(SCREEN_QUEUED_TEXT, w / 2, nextBaseline + queuedCap);
   }
 }
 

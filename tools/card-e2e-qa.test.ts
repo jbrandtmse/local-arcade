@@ -99,7 +99,11 @@ function cloneRepo(label: string): string {
 // the CLONE's scene tier imports these; an uncommitted witness mutation in
 // them reaches the clone's build exactly as the 3.4 QA overlay reached the
 // ladder. generated/ is never overlaid (the scratch regen is the subject).
-const LAW_OVERLAYS = ["core/room/scene.ts", "core/room/surfaces.ts", "core/room/cards.ts"];
+// Story 3.6 widened the chain: the working tree's scene.ts imports the
+// sit-down shell constants, so cabinets.ts joins the overlay (at HEAD this
+// is still a byte-identical no-op; mid-stage it keeps the clone's scene
+// tier answerable at all).
+const LAW_OVERLAYS = ["core/room/scene.ts", "core/room/surfaces.ts", "core/room/cards.ts", "core/room/cabinets.ts"];
 function overlayLawFiles(scratch: string): void {
   for (const rel of LAW_OVERLAYS) {
     writeFileSync(path.join(scratch, ...rel.split("/")), readFileSync(path.join(REPO, ...rel.split("/"))));

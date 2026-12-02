@@ -208,6 +208,26 @@ test("pinball winner emission: binds P0, hue GLOW_VIOLET, busy 0 omits the busy 
   assert.ok(!bytes.includes("busy:"), "busy 0 omits the field (mutation: emit busy: false — a byte diff against the law here)");
 });
 
+test("sit-down winner emission (DW-85, Story 3.6): a sit-down game claims the next WALL slot, carries hue GLOW_SITDOWN and cabinetType \"sit-down\" in its record, and the emitted import line carries GLOW_SITDOWN in TOKEN_NAMES order between the marquee and the violet — while the stand-up sibling keeps its GLOW_CYAN record byte-identically (mutation: revert layout.ts treatmentHue to the 3.4 two-way ternary — the sit-down record prints hue: GLOW_CYAN and this leg reddens while the pinball leg above stays green; reorder TOKEN_NAMES so GLOW_SITDOWN sorts after GLOW_VIOLET — a future sit-down census churns bytes with the reorder, and the shipped REPO leg pins the current order against that)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "sitty", { title: "Sitty", cabinetType: "sit-down" });
+  plantManifest(dir, "standy", { title: "Standy" });
+  plantLedger(dir, [{ gameId: "sitty", revision: 1 }, { gameId: "standy", revision: 1 }]);
+  const out = outPath(dir);
+  runGenerator(dir, out);
+  const bytes = readFileSync(out, "utf8");
+  assert.ok(bytes.includes('import { GLOW_CYAN, GLOW_MARQUEE, GLOW_SITDOWN } from "../core/room/tokens.ts";'), "the sit-down glow joins the used-token import in TOKEN_NAMES order — fixed, filtered, no violet (mutation: import every token unconditionally — an unused GLOW_VIOLET import reds here and drifts the shipped bytes)");
+  assert.ok(!bytes.includes("GLOW_VIOLET"), "an unused violet import is never emitted");
+  assert.ok(
+    bytes.includes('{ volumeId: "cabinet-B0", slotId: "B0", title: "SITTY", screenZones: { attract: "SITTY", next: "NEXT", score: [] }, hue: GLOW_SITDOWN, marqueeHue: GLOW_MARQUEE, gameId: "sitty", busy: true, cabinetType: "sit-down" }'),
+    "the sit-down record rides the WALL fill (B0, first claim) with the new hue and its cabinetType — deleted-record shape intact (mutation: bind sit-down to the pinball pool — slotId P0, red here)",
+  );
+  assert.ok(
+    bytes.includes('{ volumeId: "cabinet-B1", slotId: "B1", title: "STANDY", screenZones: { attract: "STANDY", next: "NEXT", score: [] }, hue: GLOW_CYAN, marqueeHue: GLOW_MARQUEE, gameId: "standy", busy: true, cabinetType: "stand-up" }'),
+    "the stand-up sibling is byte-untouched beside it (the DW-85 branch must not shift any stand-up byte — the REPO leg above pins the same claim on shipped bytes)",
+  );
+});
+
 test("missing ledger is RED for the generator (build tamper posture — the generated census must derive from a real history; the bootstrap green belongs to layout-lint/append, not here) (mutation: treat a missing ledger as empty history green and emit [] — a fresh checkout's build would silently ship an empty arcade)", () => {
   const dir = fixtureRoot();
   plantManifest(dir, "a");

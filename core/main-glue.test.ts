@@ -682,3 +682,37 @@ test("2.6 glue: busyGate defers playingFor/claimWait, the frame composes the NEX
   assert.ok(body.includes('next: announceByVolume.get(placement.volumeId) === true ? placement.screenZones.next : ""'), "the COMPOSITE face gates NEXT the same way — both paint paths honour the gate (AC2)");
   assert.ok(body.includes("lastAnnounce = announceByVolume;"), "the gate records the announce map it just painted (a gate that never records would repaint every frame — the 1.5 cost law intact)");
 });
+
+// Story 3.6 (DW-77/DW-76) glue pins, DW-44 tier: the play-view zoom rides
+// the frame as a pure READ of seat tick state (the entry-dolly posture —
+// frame never advances it, never touches FOV), and the queue slate's flag
+// reaches BOTH paint paths as the trailing paint argument, with a queued
+// flip alone widening the repaint gate. The executed zoom law lives in
+// core/seat.test.ts; the slate's painter law in the cabinets.test.ts screen
+// cluster; these pins prove the SHIPPED entry routes through both.
+test("3.6 glue: the camera branches on a seat.playViewPose() READ (null = the pre-3.6 standing branch byte-unchanged; the view branch poses position+rotation from the view with the bob still the player's), frame() touches no FOV, the screen face height rides placement.cabinetType, and the queued flag feeds both paint paths with a queued flip alone counting as a paint step (DW-77/DW-76 wiring)", () => {
+  const body = frameBody(MAIN);
+  assert.ok(body.includes("const view = seat.playViewPose();"), "the frame READS the seat's play-view pose — the ramp advances in seat.step, never in render (mutation: compute the zoom inside frame() and the pose stops being tick-deterministic — red here plus the seat suite)");
+  assert.ok(body.includes("if (view == null) {"), "null (nobody seated, or the ramp fully out) takes the standing branch (mutation: branch on the seated flag instead and the ramp-out never hands the camera back — red here)");
+  assert.ok(body.includes("camera.position.set(p.x, EYE_HEIGHT + math.sin(p.bobPhase) * p.bobAmp, p.z)"), "the pre-3.6 standing lines survive byte-unchanged inside the null branch (the 1.9 pin above also still reads them)");
+  assert.ok(body.includes("camera.position.set(view.x, view.y + math.sin(p.bobPhase) * p.bobAmp, view.z)"), "the seated branch poses from the VIEW's x/z and shell eye height, bob still riding the player's own bobPhase (the zoom narrows the stance, it never freezes the bob)");
+  assert.ok(body.includes("camera.rotation.set(view.pitch, view.yaw, 0)"), "the view's re-aimed pitch and facing yaw apply in the DW-24 (pitch, yaw, 0) shape on the YXZ order");
+  assert.ok(body.indexOf("const view = seat.playViewPose();") < body.indexOf("renderer.render(scene, camera);"), "the read precedes the render (the same posture as every other frame-read leg)");
+  // DW-77's Never: zoom is pose state, never a lens change. Comment-
+  // stripped: the frame's CODE may not name fov at all (the branch comment
+  // documents the ban, the code must not exercise it).
+  const frameCode = body.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  assert.ok(!frameCode.includes("fov"), "frame() names no fov token anywhere — applyRows owns the camera's FOV (mutation: add a camera.fov nudge in the else branch — DW-77's exact Never — and this reds)");
+  assert.equal((MAIN.match(/camera\.fov\s*=/g) ?? []).length, 1, "exactly ONE camera.fov assignment in the whole glue (the 2.4 settings commit) — 3.6 adds no second FOV writer");
+  // One geometry source at the paint sites: the face height comes from the
+  // placement's shell, never the retyped 0.52 (the stand-up value survives
+  // as shellForType("stand-up") — byte-identical face bytes for B0).
+  assert.equal((body.match(/shellForType\(placement\.cabinetType\)\.screen\.height/g) ?? []).length, 2, "both repaint paths read the face height through the shell map keyed by cabinetType (mutation: retype 0.52 at either site and a sit-down face paints with stand-up geometry — red here)");
+  // DW-76 at the wiring: one queued map from the scheduler's queue length,
+  // the flip alone widens the paint gate, and the flag rides as the
+  // trailing argument on BOTH the fallback repaint and the composite.
+  assert.ok(body.includes("queuedByVolume.set(c.volumeId, c.queue.length > 0);"), "the queued flag is the queue LENGTH alone (announce can stay true while the queue drains — mutation: reuse the announce flag and the slate hangs at an autoplay cabinet with an empty queue)");
+  assert.ok(body.includes("lastQueued.get(volumeId) !== queuedByVolume.get(volumeId)"), "a queued flip alone IS a paint step (mutation: compare announce only and the 1->0 clear at a still-occupied cabinet never repaints — red here)");
+  assert.ok(body.includes("lastQueued = queuedByVolume;"), "the gate records the queued map it just painted (the lastAnnounce posture — else every frame repaints)");
+  assert.equal((body.match(/queuedByVolume\.get\(placement\.volumeId\) === true/g) ?? []).length, 2, "the queued flag reaches BOTH paint paths (fallback repaint + live composite) as the trailing paint argument");
+});

@@ -451,7 +451,10 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
 
   for (const placement of placements) {
     const game = placement.gameId === undefined ? undefined : opts.registry.find((e) => e.id === placement.gameId);
-    const geom = placementGeometry(placement.slotId);
+    // Story 3.6: the geometry (and with it the cue panner's coin-slot pose)
+    // is keyed off the placement's shell — stand-up placements (the shipped
+    // census, every manager.test rig) produce byte-identical positions.
+    const geom = placementGeometry(placement.slotId, placement.cabinetType);
     const speaker: RayPoint = { x: geom.center.x, y: SPEAKER_HEIGHT_M, z: geom.center.z };
 
     // One owned chain per placed Cabinet (AD-7): looping source -> lowpass
@@ -496,7 +499,7 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     // confirmation is Core-owned room fact, not game content.
     const cueGainNode = graph.createGain();
     const cuePanner = graph.createPanner(PANNER_SETUP);
-    const slotPose = coinDoorPoseFor(geom, false).slot;
+    const slotPose = coinDoorPoseFor(geom, false, placement.cabinetType).slot;
     cuePanner.setPosition(slotPose.x, slotPose.y, slotPose.z);
     if (cueBuffer == null) {
       const cueSamples = renderAttractLoop(WAIT_CLAIM_CUE);

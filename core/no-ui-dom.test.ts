@@ -256,6 +256,11 @@ test("the camera never hosts content: main.ts camera refs ride the allowlist, ca
   const allowForms: Array<[string, RegExp]> = [
     ["construction", /^const camera = new THREE\.PerspectiveCamera\(/],
     ["rotation.order", /^camera\.rotation\.order = "YXZ"$/],
+    // Story 3.6 (DW-77): the view branch adds its OWN position/rotation
+    // pair — the SAME surviving forms (a pose write from seat tick state,
+    // never a new FORM, never a host); the census count below re-anchors
+    // 4 -> 6, and the pair stays banned as a FORM the moment it is anything
+    // else (the segment-level scan reddens smuggled uses).
     ["pose sets", /^camera\.(position|rotation)\.set\(/],
     ["aspect", /^camera\.aspect = /],
     ["updateProjectionMatrix", /^camera\.updateProjectionMatrix\(\)$/],
@@ -289,7 +294,14 @@ test("the camera never hosts content: main.ts camera refs ride the allowlist, ca
   }
   assert.deepEqual(
     counts,
-    { construction: 1, "rotation.order": 1, "pose sets": 4, aspect: 1, updateProjectionMatrix: 2, "fov set (2.4)": 1, "render(scene, camera)": 1, "pose reads (2.3 haze)": 2 },
+    // 3.6 re-anchor (DW-77 view branch): the standing branch's two pose
+    // writes, the seated view branch's two, AND the entry-dolly branch's
+    // two — six position/rotation .set statements in total, never a new
+    // FORM (mutation: delete either
+    // view-branch line in main.ts and this census reddens on the count;
+    // smuggle any other camera FORM onto a line and the segment scan
+    // reddens on the allowlist leg).
+    { construction: 1, "rotation.order": 1, "pose sets": 6, aspect: 1, updateProjectionMatrix: 2, "fov set (2.4)": 1, "render(scene, camera)": 1, "pose reads (2.3 haze)": 2 },
     "the six surviving 1.9 camera forms, 2.3's two READ-ONLY haze pose reads, and 2.4's fov set + its second projection update are ALL the camera ever does in the glue — no new FORM may join silently (host forms stay banned in the leg below)",
   );
 

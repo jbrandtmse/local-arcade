@@ -35,21 +35,26 @@
 
 import { math, type GameControls, type GameInstance, type TickInput } from "./contract/index.ts";
 import type { CodeView, DeviceView } from "./input/index.ts";
-import { EYE_HEIGHT, type PlayerController } from "./player.ts";
+import type { PlayerController } from "./player.ts";
 import {
   SHELL,
   coinDoorOpen,
   placementByVolumeId,
   placementGeometry,
+  shellForType,
   toggleCoinDoor,
+  type CabinetPlacement,
   type CabinetRuntime,
 } from "./room/cabinets.ts";
 import type { EventRecord } from "./loop.ts";
 
 /** How far in front of the body front plane the seated visitor stands,
  * metres (inference — Design Notes item 2: 0.80m puts the eyes on the
- * screen centre at the authored 0.52m face; smoke-tuned). */
-export const PLAY_STANDOFF_M = 0.8;
+ * screen centre at the authored 0.52m face; smoke-tuned). Story 3.6: the
+ * value now LIVES in the shell (SHELL.play.standoff) — this re-export keeps
+ * every stand-up consumer and pin byte-identical while the sit-down shell
+ * carries its own standoff. */
+export const PLAY_STANDOFF_M = SHELL.play.standoff;
 
 /** Rolling event window the debug handle exposes (plain records; the seat
  * drains every tick, so this stays bounded — arcadeDebug.seat reads it). */
@@ -75,6 +80,11 @@ export interface SeatTrackEntry {
   /** Declared slots from the registry entry; mapping writes exactly these. */
   controls: GameControls;
   keys: SeatKeyMap;
+  /** Story 3.6 QA seam (the scene/audio injected-placement idiom): a
+   * placement record to pose from, when the volume is NOT in the shipped
+   * census (clone-chain and unit rigs stand sit-down cabinets this way).
+   * Absent = the census lookup — every shipped path byte-unchanged. */
+  placement?: CabinetPlacement;
 }
 
 /** The scheduler legs the seat is allowed to see (Story 1.6; extended by
@@ -116,6 +126,15 @@ export interface SeatService {
   takeOver(volumeId: string): boolean;
   /** Scheduler observation: is the chair at this volume occupied? */
   seatedAt(volumeId: string): boolean;
+  /** Story 3.6 (DW-77): the play-view camera pose while a seated visit has
+   * the zoom engaged — sit pose -> shell closeStandoff ramped by tick
+   * (PLAY_ZOOM_RAMP_TICKS), pitch re-aimed at the shell's screen centre,
+   * eye at the shell's seated eye height. NULL when nobody is seated or
+   * the zoom is fully out — the caller keeps its normal first-person branch
+   * (byte-identical stand-up frames while no zoom is running). Pure READ of
+   * tick state: step() advances, frame() renders (AD-3/AD-15; the entry-
+   * dolly precedent). Never FOV — applyRows owns the FOV (Story 3.3 law). */
+  playViewPose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null;
   state(): SeatState;
   /** Presentation sink the browser glue installs (Story 1.5 main.ts). */
   setEventSink(sink: (rec: EventRecord) => void): void;
@@ -128,20 +147,61 @@ export function kernelSeed(): number {
   return (Math.random() * 0x100000000) >>> 0;
 }
 
-/** The authored play pose for one tracked volume, from room data alone:
- * PLAY_STANDOFF_M in front of the front plane along the facing, yaw to
- * look back at the cabinet (player basis fx=-sin(yaw), fz=-cos(yaw) with
- * the desired direction -facing -> yaw = atan2(facing.x, facing.z)), and
- * pitch down from the eye line to the screen-face centre. */
-export function playPoseFor(volumeId: string): { x: number; z: number; yaw: number; pitch: number } {
-  const placement = placementByVolumeId(volumeId);
-  const g = placementGeometry(placement.slotId);
+/** The DW-77 play-view zoom ramp, ticks: seated play dollies the camera
+ * from the sit pose to the shell's closeStandoff linearly over this many
+ * ticks, and back out when the machine leaves play. Tick-state, never wall
+ * clock (AD-3/AD-15) — the same determinism law as the cabinet phase cycle
+ * and the entry dolly. Provisional comfort number (the spec defers the
+ * by-eye tune to 3.7). */
+export const PLAY_ZOOM_RAMP_TICKS = 120;
+
+/** The analytic screen-dominance floor (Story 3.6, DW-77): the pinned close
+ * pose must let the cabinet screen fill at least this fraction of the
+ * vertical FOV. Computed, never rendered — a fit law like the paint fit
+ * laws, falsifiable by unit (the widened-floor mutation rides the pin).
+ * Provisional (3.7 tunes); stand-up sits at 0.56 in the sit pose (under the
+ * floor — the DW-77 problem) and 0.79 at the close pose; sit-down 1.37 and
+ * 1.66 — it carries the stand-up 0.52 m face panel from the chair already
+ * (the face law on a shorter face can't host a two-word attract title),
+ * so its screen dominates the view before the zoom even starts. */
+export const PLAY_VIEW_DOMINANCE_FLOOR = 0.6;
+
+/** The dominance fraction of one placement's shell screen at a standoff,
+ * given the vertical FOV in degrees: slant eye->screen-centre distance
+ * d = sqrt(standoff^2 + (centerY - eyeHeight)^2), face angular height
+ * 2*atan2(height/2, d), over the FOV. Pure per-call math (sqrt is
+ * IEEE-exact; math.atan2/PI are the contract's — no wall clock, no
+ * transcendental ban: these are the exported contract functions). */
+export function playViewDominanceFraction(placement: CabinetPlacement, standoffM: number, fovVerticalDeg: number): number {
+  const shell = shellForType(placement.cabinetType);
+  const dy = shell.screen.centerY - shell.play.eyeHeight;
+  const d = Math.sqrt(standoffM * standoffM + dy * dy);
+  return (2 * math.atan2(shell.screen.height / 2, d) * 180) / (math.PI * fovVerticalDeg);
+}
+
+/** The authored play pose for one placement, from room data alone and the
+ * placement's SHELL (Story 3.6 — keyed, not copied): the shell's standoff
+ * in front of the shell's front plane along the facing, yaw to look back at
+ * the cabinet (player basis fx=-sin(yaw), fz=-cos(yaw) with the desired
+ * direction -facing -> yaw = atan2(facing.x, facing.z)), and pitch down
+ * from the shell's eye height to its screen-face centre. The stand-up
+ * shell's constants (frontOffset 0.30, standoff 0.8, eye 1.6 = the room's
+ * EYE_HEIGHT mirror) keep this byte-identical to the 1.5 law. */
+export function playPoseForPlacement(placement: CabinetPlacement): { x: number; z: number; yaw: number; pitch: number } {
+  const shell = shellForType(placement.cabinetType);
+  const g = placementGeometry(placement.slotId, placement.cabinetType);
   return {
-    x: g.front.x + g.facing.x * PLAY_STANDOFF_M,
-    z: g.front.z + g.facing.z * PLAY_STANDOFF_M,
+    x: g.front.x + g.facing.x * shell.play.standoff,
+    z: g.front.z + g.facing.z * shell.play.standoff,
     yaw: math.atan2(g.facing.x, g.facing.z),
-    pitch: math.atan2(SHELL.screen.centerY - EYE_HEIGHT, PLAY_STANDOFF_M),
+    pitch: math.atan2(shell.screen.centerY - shell.play.eyeHeight, shell.play.standoff),
   };
+}
+
+/** The authored play pose for one tracked volume — the census lookup, then
+ * the keyed law above. */
+export function playPoseFor(volumeId: string): { x: number; z: number; yaw: number; pitch: number } {
+  return playPoseForPlacement(placementByVolumeId(volumeId));
 }
 
 export function createSeatService(opts: {
@@ -165,6 +225,15 @@ export function createSeatService(opts: {
   let savedPose: { x: number; z: number; yaw: number; pitch: number } | null = null;
   let sink: ((rec: EventRecord) => void) | null = null;
   const recent: EventRecord[] = [];
+  // Story 3.6 (DW-77): the play-view zoom counter — TICK state, one chair
+  // at a time like the seat itself. 0 = no zoom (frame() keeps the plain
+  // camera); ramps up while the seated machine is in play, back out when it
+  // leaves play; sit/stand reset it.
+  let zoomTicks = 0;
+
+  function placementFor(entry: SeatTrackEntry): CabinetPlacement {
+    return entry.placement ?? placementByVolumeId(entry.volumeId);
+  }
 
   function entryFor(volumeId: string): SeatTrackEntry {
     const e = tracked.find((t) => t.volumeId === volumeId);
@@ -179,6 +248,7 @@ export function createSeatService(opts: {
     if (savedPose != null) opts.player.teleport(savedPose);
     savedPose = null;
     seatedVolumeId = null;
+    zoomTicks = 0; // the zoom is chair state — it leaves with the chair
     if (coinDoorOpen(opts.cabinets, entry.volumeId)) toggleCoinDoor(opts.cabinets, entry.volumeId);
     entry.instance.attract();
     // The kernel-owned TickInput object the loop hands the sim EVERY tick
@@ -201,8 +271,12 @@ export function createSeatService(opts: {
   function sitDown(entry: SeatTrackEntry): void {
     const p = opts.player.state;
     savedPose = { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch };
-    opts.player.teleport(playPoseFor(entry.volumeId));
+    // Story 3.6: pose from the placement the entry carries when it has one
+    // (QA/clone sit-down rigs), else the census lookup — the shipped path
+    // reads the same record through the same keyed law.
+    opts.player.teleport(playPoseForPlacement(placementFor(entry)));
     seatedVolumeId = entry.volumeId;
+    zoomTicks = 0; // a fresh chair starts un-zoomed
     entry.instance.play(seedFn());
   }
 
@@ -268,6 +342,24 @@ export function createSeatService(opts: {
     seatedAt(volumeId) {
       return seatedVolumeId === volumeId;
     },
+    playViewPose() {
+      if (seatedVolumeId === null || zoomTicks === 0) return null;
+      const entry = entryFor(seatedVolumeId);
+      const placement = placementFor(entry);
+      const shell = shellForType(placement.cabinetType);
+      const g = placementGeometry(placement.slotId, placement.cabinetType);
+      // Linear tick ramp (named ticks, linear fraction — deterministic
+      // arithmetic, no easing magic numbers).
+      const frac = zoomTicks / PLAY_ZOOM_RAMP_TICKS;
+      const standoff = shell.play.standoff + (shell.play.closeStandoff - shell.play.standoff) * frac;
+      return {
+        x: g.front.x + g.facing.x * standoff,
+        y: shell.play.eyeHeight,
+        z: g.front.z + g.facing.z * standoff,
+        yaw: math.atan2(g.facing.x, g.facing.z),
+        pitch: math.atan2(shell.screen.centerY - shell.play.eyeHeight, standoff),
+      };
+    },
     step(codes, records) {
       for (const rec of records) {
         recent.push(rec);
@@ -301,6 +393,16 @@ export function createSeatService(opts: {
       const startCodes = entry.keys.buttons["start"] ?? [];
       if (entry.instance.mode() === "attract" && startCodes.some((c) => codes.edges[c] === true)) {
         entry.instance.play(seedFn());
+      }
+      // Story 3.6 (DW-77): the zoom follows the machine's mode, not a
+      // button — in play it ramps IN one tick at a time to the ramp cap
+      // (the pinned close pose), out of play (gameEnded flip, Enter-less
+      // attract) it ramps back OUT. Enter-at-attract restarts play: the
+      // ramp re-enters with it (mode read after the restart above).
+      if (entry.instance.mode() === "play") {
+        if (zoomTicks < PLAY_ZOOM_RAMP_TICKS) zoomTicks += 1;
+      } else if (zoomTicks > 0) {
+        zoomTicks -= 1;
       }
       const axes: Record<string, number> = {};
       for (const slot of entry.controls.axes) {

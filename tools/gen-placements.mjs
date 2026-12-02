@@ -34,12 +34,18 @@ import { pathToFileURL } from "node:url";
 
 import { validateLedger } from "./ledger-validate.mjs";
 import { layoutRoom } from "../core/room/layout.ts";
-import { GLOW_CYAN, GLOW_MARQUEE, GLOW_VIOLET } from "../core/room/tokens.ts";
+import { GLOW_CYAN, GLOW_MARQUEE, GLOW_SITDOWN, GLOW_VIOLET } from "../core/room/tokens.ts";
 import { PINBALL_SLOT_REVISION, WALL_SLOT_REVISION } from "../core/room/slot-config.ts";
 
+// Story 3.6 (DW-85): GLOW_SITDOWN joins the token check — a sit-down
+// placement's hue passes the hue->token-name check and rides the import
+// line in this fixed order; the REPO census (cyan + marquee only) emits
+// byte-identical bytes because the filter keeps TOKEN_NAMES order and the
+// shipped history never uses the new token.
 const TOKEN_NAMES = [
   ["GLOW_CYAN", GLOW_CYAN],
   ["GLOW_MARQUEE", GLOW_MARQUEE],
+  ["GLOW_SITDOWN", GLOW_SITDOWN],
   ["GLOW_VIOLET", GLOW_VIOLET],
 ];
 

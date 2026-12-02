@@ -26,9 +26,17 @@ import {
   SCREEN_ATTRACT_CAP_M,
   SCREEN_NEXT_CAP_M,
   SHELL,
+  SHELL_BY_TYPE,
+  SHELL_PART_LABELS,
   SHELL_PART_MESHES,
   SIDE_PROFILE,
   SCREEN_PAINT_STEP_TICKS,
+  SITDOWN_BENCH_SIDE_PROFILE,
+  SITDOWN_INNER_PROFILE,
+  SITDOWN_PART_LABELS,
+  SITDOWN_PART_MESHES,
+  SITDOWN_SIDE_PROFILE,
+  SITDOWN_SHELL,
   cabinetAABB,
   cabinetPlacements,
   closedYaw,
@@ -38,6 +46,7 @@ import {
   placementByVolumeId,
   placementGeometry,
   screenPaintStep,
+  shellForType,
   stepCabinetPhase,
   toggleCoinDoor,
   type CabinetRuntime,
@@ -48,8 +57,8 @@ import { PINBALL_SLOTS, wallSlots } from "./slot-config.ts";
 import { GLOW_CYAN, GLOW_MARQUEE } from "./tokens.ts";
 import { createGameInstance, math, type TickInput } from "../contract/index.ts";
 import { createKernelLoop } from "../loop.ts";
-import { createSeatService, type SeatKeyMap } from "../seat.ts";
-import { MOUSE_SENSITIVITY, createPlayerController } from "../player.ts";
+import { PLAY_STANDOFF_M, createSeatService, type SeatKeyMap } from "../seat.ts";
+import { EYE_HEIGHT, MOUSE_SENSITIVITY, createPlayerController } from "../player.ts";
 import type { DeviceView } from "../input/index.ts";
 import { gameRegistry } from "../../generated/game-registry.ts";
 import { gamePlacements } from "../../generated/game-placements.ts";
@@ -58,6 +67,8 @@ import {
   MARQUEE_MARGIN_PX,
   SCREEN_BAND_WIDTH_RATIO,
   SCREEN_EDGE_RATIO,
+  SCREEN_QUEUED_CAP_M,
+  SCREEN_QUEUED_TEXT,
   SCREEN_SCAN_AREA_PX,
   SCREEN_SCAN_DRIFT_PX,
   SCREEN_SCAN_PITCH_PX,
@@ -136,6 +147,67 @@ test("placement geometry derives from the slot record (coord-free): center, faci
   assert.ok(near(pg.front.z, p0.center.z + SHELL.body.depth / 2), "front plane at half body depth, same law");
   assert.throws(() => placementGeometry("Z9"), /does not exist/);
   assert.throws(() => placementGeometry("pinball-corner"), /does not exist/, "the zone RECT is never a placement slot (AD-25) — geometry refuses it by name");
+});
+
+// --- Story 3.6: the second standard shell — sit-down (DW-76/77/85) ----------
+
+test("shellForType: ONE map, the two standard shells, and a loud throw naming anything else — an unmodelled cabinetType never silently wears the stand-up shell (mutation: drop \"sit-down\" from SHELL_BY_TYPE — every sit-down leg in this file, seat.test and scene.test reddens; mutation: default the unknown type to SHELL — the throw leg here reddens, and the room dresses a pinball Manifest in stand-up furniture in silence)", () => {
+  assert.ok(SHELL_BY_TYPE["stand-up"] === SHELL, "the stand-up entry IS the 2.0 SHELL object — identity, not a copy");
+  assert.ok(SHELL_BY_TYPE["sit-down"] === SITDOWN_SHELL, "the sit-down entry IS the 3.6 shell object");
+  assert.ok(shellForType(undefined) === SHELL, "an absent cabinetType reads stand-up (the v1 default the record predates)");
+  assert.ok(shellForType("stand-up") === SHELL);
+  assert.ok(shellForType("sit-down") === SITDOWN_SHELL);
+  assert.throws(() => shellForType("pinball"), /pinball/, "the Pinball Corner shell is not modelled in v1 — the map says so BY NAME (the scene render tier lets this travel)");
+});
+
+test("the sit-down shell fits the authored footprint envelope (0.70 x 0.60): collision box == the slot footprint contract, and placementGeometry keys the front plane to the SHELL's frontOffset, not the body depth (mutation: set SITDOWN_SHELL.frontOffset to body.depth/2 — the front plane, coin-door pose, play pose and lights all move with it and this leg reddens; mutation: widen collision past the footprint — the fit law below reddens while the aisle lint, which reads the envelope, keeps green: the shell would silently overhang the aisle law's promise)", () => {
+  const slot = wallSlots.find((s) => s.id === "B1")!;
+  assert.equal(SITDOWN_SHELL.collision.width, slot.footprint.alongWall, "collision width == the authored alongWall envelope");
+  assert.equal(SITDOWN_SHELL.collision.depth, slot.footprint.depth, "collision depth == the authored depth envelope (body + bench fill it exactly)");
+  const g = placementGeometry("B1", "sit-down");
+  assert.ok(near(g.front.x, slot.center.x) && near(g.front.z, slot.center.z + SITDOWN_SHELL.frontOffset), "sit-down front plane at frontOffset 0.05 (the body is shallower than the envelope; the bench fills the rest)");
+  assert.ok(near(g.front.z, slot.center.z + 0.05), "the number, pinned");
+  const standG = placementGeometry("B1", "stand-up");
+  assert.ok(near(standG.front.z, slot.center.z + SHELL.frontOffset) && near(SHELL.frontOffset, SHELL.body.depth / 2), "stand-up: frontOffset IS body.depth/2 — byte-identical front plane");
+  const fake = {
+    volumeId: "cabinet-B1", slotId: "B1", title: "TEST", screenZones: { attract: "TEST", next: "NEXT", score: [] },
+    hue: GLOW_CYAN, marqueeHue: GLOW_MARQUEE, gameId: "moon-patrol", cabinetType: "sit-down",
+  };
+  const box = cabinetAABB(fake);
+  assert.ok(near(box.max.x - box.min.x, slot.footprint.alongWall) && near(box.max.z - box.min.z, slot.footprint.depth), "the registered volume IS the envelope rectangle (one geometry source: blocking and lint agree)");
+  assert.ok(near(box.min.y, 0) && near(box.max.y, SITDOWN_SHELL.collision.height), "sit-down stands 1.45 m, floor to top (collision height == body height)");
+  assert.equal(SITDOWN_SHELL.collision.height, SITDOWN_SHELL.body.height, "collision box tops the body exactly");
+  assert.equal(SITDOWN_SHELL.screen.height, SHELL.screen.height, "BOTH standard shells carry the SAME 0.52 m face panel: drawScreen's fit law (0.08 attract cap per title word, the 77 px scan band, the authored 0.18 m NEXT floor) does not fit a shorter face with a two-word title — the 0.36 m draft threw at scene build (mutation: shrink the sit-down face — the scene sit-down leg dies in drawScreen and this pin reddens)");
+  assert.equal(SITDOWN_SHELL.screen.width, SHELL.screen.width, "same width law: the longest title word clears the width fit floor on both faces");
+  assert.ok(near(box.min.z, slot.center.z - 0.3) && near(box.max.z, slot.center.z + 0.3), "symmetric about the slot centre: body -0.30..+0.05, bench +0.05..+0.30");
+  assert.throws(() => placementGeometry("B1", "pinball"), /pinball/, "geometry selection throws through the same map (no stand-up fallback for an unmodelled type)");
+});
+
+test("the sit-down part list + profiles: 28 labels with the bench trio in the stand-up grille trio's slot, side-art and control-overlay labels kept so the signal law rides both shells, and hard-corner profiles that fill the envelope exactly (mutation: drop the bench labels or the control-overlay label — the census and the signal-law legs here redden; mutation: push a profile point past z 0.30/-0.30 — the envelope-fill legs redden while the collision box stays authored: rendered shell outside its own volume)", () => {
+  assert.equal(SITDOWN_PART_MESHES, 28, "same count as the stand-up shell — the bench trio replaces the grille trio, formula not coincidence");
+  for (const label of ["bench-seat", "bench-panel-left", "bench-panel-right"]) {
+    assert.ok(SITDOWN_PART_LABELS.includes(label), `${label} is a labelled part`);
+  }
+  assert.ok(!SITDOWN_PART_LABELS.some((l) => l.startsWith("grille")), "the sit-down shell has no grille slats — its label slot carries the bench");
+  for (const label of ["side-art-left", "side-art-right", "control-overlay", "screen-face", "marquee-face"]) {
+    assert.ok(SITDOWN_PART_LABELS.includes(label) && SHELL_PART_LABELS.includes(label), `${label} rides BOTH shells — the painted-signal law is per-cabinet, not per-stand-up`);
+  }
+  // Profiles: hard corners only (DW-29), and together body + bench span the
+  // envelope exactly (local z -0.30..+0.30).
+  const zs = (pts: readonly { x: number }[]) => pts.map((q) => q.x);
+  assert.equal(SITDOWN_SIDE_PROFILE.length, 11, "the stand-up SIDE_PROFILE idiom: 11 points");
+  assert.ok(Math.min(...zs(SITDOWN_SIDE_PROFILE)) === -0.3 && Math.max(...zs(SITDOWN_SIDE_PROFILE)) === 0.05, "the sit-down BODY spans z -0.30..+0.05 (depth 0.35, frontOffset 0.05)");
+  assert.ok(Math.max(...SITDOWN_SIDE_PROFILE.map((q) => q.y)) === SITDOWN_SHELL.body.height, "the side profile tops out at the body height");
+  assert.ok(Math.max(...zs(SITDOWN_INNER_PROFILE)) === 0.04, "the core sits 0.01 behind the body front plane (the recess idiom)");
+  assert.ok(Math.min(...zs(SITDOWN_BENCH_SIDE_PROFILE)) === 0.05 && Math.max(...zs(SITDOWN_BENCH_SIDE_PROFILE)) === 0.3, "the bench spans +0.05..+0.30 — body front plane to envelope edge, no gap, no overhang");
+  assert.ok(SITDOWN_BENCH_SIDE_PROFILE.every((q) => q.y >= 0 && q.y <= 0.42) && Math.max(...SITDOWN_BENCH_SIDE_PROFILE.map((q) => q.y)) === 0.42, "seat top 0.42 m (provisional comfort number, 3.7 tunes)");
+});
+
+test("the eye-height mirror cross-pin: SHELL.play carries the room's standing numbers exactly, and cabinets.ts stays free of the player.ts import the cycle law forbids (mutation: drift SHELL.play.eyeHeight off EYE_HEIGHT — the stand-up pitch bytes move and seat.test's playPoseFor formula pin reddens with this one)", () => {
+  assert.equal(SHELL.play.standoff, PLAY_STANDOFF_M, "PLAY_STANDOFF_M IS the shell's standoff (re-export, one home)");
+  assert.equal(SHELL.play.eyeHeight, EYE_HEIGHT, "the stand-up shell's eye IS the room's EYE_HEIGHT mirror (the AISLE_ROOM mirror idiom: cabinets.ts must not import player.ts; this pin is the bond)");
+  assert.equal(SHELL.play.closeStandoff, 0.5, "the pinned zoom target (DW-77; provisional — the dominance law in seat.test binds what it must achieve)");
+  assert.ok(SITDOWN_SHELL.play.standoff < SHELL.play.standoff && SITDOWN_SHELL.play.eyeHeight < EYE_HEIGHT, "sit-down sits CLOSER with a LOWER eye than stand-up — that is what 'sit-down' means (the DW-77 close pose dominates even harder)");
 });
 
 // --- coin-door state + pose law ----------------------------------------------
@@ -591,6 +663,70 @@ test("AD-28: score rows present -> the attract block yields, the scan band lives
     /score row 2 collides with the NEXT row/,
     "the row/NEXT collision guard is the enforcement behind the table's cap — cap bugs surface, they do not clip (mutation: relax this throw and a 3-row table paints over NEXT)",
   );
+});
+
+// Story 3.6 (DW-76): the queue slate — a diegetic "QUEUED" subtext under the
+// lit NEXT row on the Core-painted face while that cabinet's queue is
+// non-empty. The literal is runtime-composed (it lives in surfaces.ts once;
+// no Manifest zone carries it), the colour rides the amber NEXT family, and
+// the falsy flag keeps the pre-3.6 face byte-identical (the AD-28 byte law
+// for the fallback face still holds: the 1.4/1.8/2.6 pins above are unedited).
+test("queue slate [DW-76]: 'QUEUED' paints ONLY while the flag is true — under the NEXT baseline in the amber family, cap clamped to the face's bottom margin; falsy/omitted letters the pre-3.6 face byte-identical; the composite (live play) path carries the same law", () => {
+  const p = cabinetPlacements[0]!;
+  const faceW = Math.round(SHELL.screen.width * SURFACE_PX_PER_M);
+  const faceH = Math.round(SHELL.screen.height * SURFACE_PX_PER_M);
+  const edge = Math.round(faceH * SCREEN_EDGE_RATIO);
+  const nextBaseline = faceH - edge;
+  const queuedCap = Math.min(Math.round(SCREEN_QUEUED_CAP_M * SURFACE_PX_PER_M), edge);
+
+  // Constant-IS-the-value drift pins (the SCREEN_EDGE_RATIO idiom): the
+  // provisional 3.6 values are 3.7's by-eye tuning range — silent moves surface.
+  assert.equal(SCREEN_QUEUED_CAP_M, 0.008, "the queue-slate cap IS the authored provisional 0.008 m (3.7 may re-tune by eye; a silent drift reddens here)");
+  assert.equal(SCREEN_QUEUED_TEXT, "QUEUED", "the subtext literal IS 'QUEUED' — runtime-composed once, never authored in a Manifest zone");
+
+  const f = fakePainter();
+  paintScreen(f.factory, p.screenZones, 0, "#15110e", "#5bc8ff", "#ffc46b", SCREEN_ATTRACT_CAP_M, SCREEN_NEXT_CAP_M, SHELL.screen.width, SHELL.screen.height, true);
+  const slate = f.texts.filter((t) => t.text === SCREEN_QUEUED_TEXT);
+  assert.equal(slate.length, 1, "exactly one QUEUED subtext while the queue flag is set (mutation: drop the slate leg and this reddens)");
+  assert.equal(slate[0]!.y, nextBaseline + queuedCap, "QUEUED hangs BELOW the lit NEXT baseline, inside the bottom margin strip (mutation: draw it above the NEXT block and this reds)");
+  assert.equal(slate[0]!.fontPx, queuedCap, "the subtext paints at the margin-clamped cap (8 px on the 0.52 m face stays inside the 10 px margin)");
+  assert.equal(slate[0]!.style, "#ffc46b", "the subtext rides the injected amber NEXT family (diegetic to the mockup's .next colour, not a new hue)");
+  assert.equal(slate[0]!.x, faceW / 2, "centered on the face axis like every other lettered row");
+  const titled = f.texts.filter((t) => t.text !== SCREEN_QUEUED_TEXT).map((t) => ({ text: t.text, y: t.y }));
+
+  // Falsy legs (omitted and explicit false): the pre-3.6 face, byte-identical.
+  for (const q of [undefined, false] as (boolean | undefined)[]) {
+    const g = fakePainter();
+    paintScreen(g.factory, p.screenZones, 0, "#15110e", "#5bc8ff", "#ffc46b", SCREEN_ATTRACT_CAP_M, SCREEN_NEXT_CAP_M, SHELL.screen.width, SHELL.screen.height, q);
+    assert.ok(!g.texts.some((t) => t.text === SCREEN_QUEUED_TEXT), `no QUEUED slate when the flag is ${String(q)} (mutation: paint the slate unconditionally and this leg reddens)`);
+    assert.deepEqual(g.texts.map((t) => ({ text: t.text, y: t.y })), titled, "flag-falsy letters exactly the flagged face minus the slate — every pre-3.6 row byte-in-place (the AD-28 fallback byte law)");
+  }
+
+  // The composite (live play) path carries the SAME slate law — a seated
+  // player's face is composited, so DW-76 must ride compositeScreen too.
+  const c = fakePainter();
+  const surf = c.factory(faceW, faceH);
+  compositeScreen(surf, p.screenZones, { width: 640, height: 360 }, "#15110e", "#ffc46b", SCREEN_NEXT_CAP_M, SHELL.screen.height, true);
+  assert.equal(c.texts.filter((t) => t.text === SCREEN_QUEUED_TEXT).length, 1, "the live composite face carries the slate next to the letterboxed game frame");
+  assert.equal(c.draws.length, 1, "the slate never disturbs the single letterbox blit");
+  assert.equal(c.texts.find((t) => t.text === SCREEN_QUEUED_TEXT)!.y, nextBaseline + queuedCap, "same baseline law on the composite path (one drawScreen-shared layout, no second geometry source)");
+  const cOff = fakePainter();
+  const surf2 = cOff.factory(faceW, faceH);
+  compositeScreen(surf2, p.screenZones, { width: 640, height: 360 }, "#15110e", "#ffc46b", SCREEN_NEXT_CAP_M, SHELL.screen.height);
+  assert.ok(!cOff.texts.some((t) => t.text === SCREEN_QUEUED_TEXT), "composite path with the flag falsy stays the pre-3.6 play face (the 1.5 composite pins stay byte-true)");
+
+  // The clamp law, demonstrated on a SHORT face: a 0.36 m face has a 7 px
+  // bottom margin under the 8 px nominal cap, and the slate clamps to the
+  // margin so the strip law never depends on the shell (single-word attract
+  // only — the multi-word face law above is what sized the shells in 3.6).
+  const n = fakePainter();
+  paintScreen(n.factory, { attract: "SOLO", next: p.screenZones.next, score: [] }, 0, "#15110e", "#5bc8ff", "#ffc46b", SCREEN_ATTRACT_CAP_M, SCREEN_NEXT_CAP_M, 0.44, 0.36, true);
+  const nH = Math.round(0.36 * SURFACE_PX_PER_M);
+  const nEdge = Math.round(nH * SCREEN_EDGE_RATIO);
+  const nSlate = n.texts.find((t) => t.text === SCREEN_QUEUED_TEXT)!;
+  assert.ok(nEdge < Math.round(SCREEN_QUEUED_CAP_M * SURFACE_PX_PER_M), "the short face's margin IS below the nominal cap — this leg exists to exercise the clamp");
+  assert.equal(nSlate.fontPx, nEdge, "on a shorter face the cap CLAMPS to the bottom margin (shell-agnostic strip law; mutation: drop the Math.min clamp and this reddens)");
+  assert.equal(nSlate.y, nH - nEdge + nEdge, "the clamped baseline sits one clamp-height under the NEXT baseline, exactly on the face's bottom edge (queuedCap <= edge keeps the strip inside the face on EVERY shell)");
 });
 
 test("repaint rewrites the SAME canvas — a live screen never grows a second canvas (and the texture-update marker rides that identity in main.ts) (AC5)", () => {

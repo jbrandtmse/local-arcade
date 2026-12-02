@@ -98,7 +98,6 @@ import { ROOM_BLACK, WALL_WARM, toCss } from "./room/tokens.ts";
 import { compositeScreen, repaintScreen, type CanvasFactory } from "./room/surfaces.ts";
 import {
   CABINET_LIGHT_INTENSITY,
-  SHELL,
   SCREEN_ATTRACT_CAP_M,
   SCREEN_NEXT_CAP_M,
   cabinets,
@@ -108,6 +107,7 @@ import {
   placementByVolumeId,
   placementGeometry,
   screenPaintStep,
+  shellForType,
   stepCabinetPhase,
   toggleCoinDoor,
   type CabinetRuntime,
@@ -853,6 +853,12 @@ function bootArcade(): void {
   // held wait-claim) — occupancy/queue transitions are paint steps, so an
   // announce flip repaints even inside a steady paint step.
   let lastAnnounce = new Map<string, boolean>();
+  // Story 3.6 (DW-76): the diegetic QUEUED subtext — its own per-volume
+  // flag (queue.length > 0 only; announce can stay true at a
+  // patron-autoplay cabinet while its queue drains to empty, so the
+  // change-detection must compare BOTH flags or the slate would never
+  // clear). Same paint-step gate, no new animation, no new gate leg.
+  let lastQueued = new Map<string, boolean>();
   // 1.7: faces whose draw leg faulted — persistent, logged ONCE (the Never
   // against silent per-frame try/catch: a draw fault flips that face to the
   // fallback painter forever, the sim half keeps ticking untouched).
@@ -877,8 +883,22 @@ function bootArcade(): void {
       camera.rotation.set(ep.pitch, ep.yaw, 0);
     } else {
       const p = player.state;
-      camera.position.set(p.x, EYE_HEIGHT + math.sin(p.bobPhase) * p.bobAmp, p.z);
-      camera.rotation.set(p.pitch, p.yaw, 0);
+      // Story 3.6 (DW-77): the play-view zoom — tick-derived POSE state the
+      // seat service owns (step advances it, this frame only READS: the
+      // entry-dolly posture, AD-3/AD-15). Zoom means a closer stand + the
+      // shell's seated eye + a re-aimed pitch — never FOV (applyRows owns
+      // the rows' FOV, and the FOV law stays untouched). Null (nobody
+      // seated, or the zoom fully out) = the pre-3.6 branch, byte-identical
+      // for every standing and un-zoomed frame. Euler shape rides the
+      // DW-24 pin: (pitch, yaw, 0) on the YXZ order either way.
+      const view = seat.playViewPose();
+      if (view == null) {
+        camera.position.set(p.x, EYE_HEIGHT + math.sin(p.bobPhase) * p.bobAmp, p.z);
+        camera.rotation.set(p.pitch, p.yaw, 0);
+      } else {
+        camera.position.set(view.x, view.y + math.sin(p.bobPhase) * p.bobAmp, view.z);
+        camera.rotation.set(view.pitch, view.yaw, 0);
+      }
     }
     // 1.9: the front-door assembly re-poses from entry state every frame —
     // the coin-door idiom once more (render READS the beat, never paces
@@ -991,12 +1011,16 @@ function bootArcade(): void {
     // started — no painter signature change, AD-28 geometry untouched
     // (an empty zone renders nothing, the score-row empty-zone law).
     const announceByVolume = new Map<string, boolean>();
+    const queuedByVolume = new Map<string, boolean>();
     for (const c of scheduler.state().cabinets) {
       announceByVolume.set(c.volumeId, c.occupancy === "patron-autoplay" || c.queue.length > 0);
+      queuedByVolume.set(c.volumeId, c.queue.length > 0);
     }
     let announceChanged = false;
     for (const [volumeId, announce] of announceByVolume) {
-      if (lastAnnounce.get(volumeId) !== announce) {
+      // DW-76: a queued flip alone is a paint step too (the announce flag
+      // alone would miss the queue 1->0 clear at a still-autoplay cabinet).
+      if (lastAnnounce.get(volumeId) !== announce || lastQueued.get(volumeId) !== queuedByVolume.get(volumeId)) {
         announceChanged = true;
         break;
       }
@@ -1004,6 +1028,7 @@ function bootArcade(): void {
     if (paintStep !== lastScreenPaintStep || announceChanged) {
       lastScreenPaintStep = paintStep;
       lastAnnounce = announceByVolume;
+      lastQueued = queuedByVolume;
       for (const s of handles.screens) {
         const placement = placementByVolumeId(s.id);
         const faceComposites =
@@ -1040,7 +1065,11 @@ function bootArcade(): void {
           toCss(placement.marqueeHue),
           SCREEN_ATTRACT_CAP_M,
           SCREEN_NEXT_CAP_M,
-          SHELL.screen.height,
+          // Story 3.6: the face height comes from the placement's shell
+          // (the stand-up shell keeps 0.52 — byte-identical face bytes);
+          // DW-76's queued flag rides as the trailing paint argument.
+          shellForType(placement.cabinetType).screen.height,
+          queuedByVolume.get(placement.volumeId) === true,
         );
         three.markTextureUpdated(s.texture);
       }
@@ -1080,7 +1109,8 @@ function bootArcade(): void {
             toCss(ROOM_BLACK),
             toCss(placement.marqueeHue),
             SCREEN_NEXT_CAP_M,
-            SHELL.screen.height,
+            shellForType(placement.cabinetType).screen.height,
+            queuedByVolume.get(placement.volumeId) === true,
           );
           three.markTextureUpdated(s.texture);
         },

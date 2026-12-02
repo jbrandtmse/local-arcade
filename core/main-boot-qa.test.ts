@@ -60,7 +60,12 @@
 // PerspectiveCamera, so the Euler the shipped frame() writes is readable —
 // big drags through the shipped input path, |rotation.x| <= 85 deg and
 // order YXZ at every pumped frame, falsified by swapping main.ts's
-// rotation.set argument order (no law edited).
+// rotation.set argument order (no law edited). Story 3.6 extends the fake
+// canvas with a fillText recorder (paints[] + clearPaints — purely
+// observational) so the DW-76 queue-slate leg can read the LIVE B0 face
+// canvas after a pump, and rides the same real-camera readability for the
+// DW-77 zoom pump: the seated camera's standoff/yaw/pitch/fov sampled
+// across the ramp. No shipped law is edited by either leg.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -85,7 +90,18 @@ interface LightRec {
   position: { x: number; y: number; z: number };
 }
 
-function makeFakeCtx() {
+// Story 3.6 boot tier: the fake ctx RECORDS fillTexts on its owning canvas
+// (text/x/y/font) — observational only, the painters' laws never see it.
+// The queue-slate leg reads the LIVE B0 face canvas after a pump to prove
+// the shipped frame() routes the queued flag into the real composite.
+interface PaintRec {
+  text: string;
+  x: number;
+  y: number;
+  font: string;
+}
+
+function makeFakeCtx(owner: { paints: PaintRec[] }) {
   const ctx: Record<string, unknown> = {
     fillStyle: "",
     strokeStyle: "",
@@ -96,7 +112,9 @@ function makeFakeCtx() {
     globalAlpha: 1,
     globalCompositeOperation: "source-over",
     fillRect() {},
-    fillText() {},
+    fillText(text: string, x: number, y: number) {
+      owner.paints.push({ text, x, y, font: String(ctx.font) });
+    },
     fill() {},
     clearRect() {},
     drawImage() {},
@@ -111,6 +129,12 @@ function makeFakeCtx() {
     lineTo() {},
     rect() {},
     arc() {},
+    // Story 3.6 boot tier: the vendored moon-patrol presentation draws an
+    // ellipse in one of its states (observed at tick 2638 during the slate
+    // leg) — without this leg the draw fault flips the face to the fallback
+    // painter mid-leg and the "live composite face" reading stops being
+    // true. Recording stays observational.
+    ellipse() {},
     clip() {},
     stroke() {},
     setTransform() {},
@@ -132,18 +156,25 @@ function makeFakeCtx() {
   return ctx;
 }
 
+const fakeCanvases: FakeCanvas[] = [];
+
 class FakeCanvas {
   width: number;
   height: number;
   private ctx: Record<string, unknown> | null = null;
+  paints: PaintRec[] = [];
   constructor(width: number, height: number) {
     this.width = width;
     this.height = height;
+    fakeCanvases.push(this);
   }
   getContext(kind: string) {
     if (kind !== "2d") return null;
-    if (this.ctx == null) this.ctx = makeFakeCtx();
+    if (this.ctx == null) this.ctx = makeFakeCtx(this);
     return this.ctx;
+  }
+  clearPaints(): void {
+    this.paints.length = 0;
   }
 }
 
@@ -349,6 +380,10 @@ const boot1 = {
   lights: shim.pointLightsBuilt.slice(),
   media: matchMediaQueries.slice(),
 };
+// DW-62 discipline for the Story 3.6 legs: boot-1's canvases snapshotted
+// at the same moment — the queue-slate leg reads ITS room's face canvas,
+// never a later boot's twin (every later boot builds its own room).
+const boot1Canvases = fakeCanvases.slice();
 
 // The boot SEEDS of the atmosphere legs are law-derived, not constants — the
 // first frame overwrites the rows, so before any pump is their only window.
@@ -366,11 +401,14 @@ while (debug != null && debug.entry.phase() !== "control" && guard < 3000) {
   guard++;
 }
 
-import { CABINET_LIGHT_INTENSITY, CABINET_LIGHT_REACH, CABINET_PHASE_CYCLE_TICKS, cabinetPlacements, placementGeometry } from "./room/cabinets.ts";
+import { CABINET_LIGHT_INTENSITY, CABINET_LIGHT_REACH, CABINET_PHASE_CYCLE_TICKS, SHELL, cabinetAABB, cabinetPlacements, placementGeometry } from "./room/cabinets.ts";
 import { collisionVolumes, ENTRY_SPAWN, INTERIOR } from "./room/collision-volumes.ts";
 import { SETTINGS_KEY, defaults, encodeRows, type SettingsRows } from "./settings.ts";
 import { CANVAS_LABEL } from "./site-page.ts";
-import { BOB_AMPLITUDE, MOUSE_SENSITIVITY, PITCH_LIMIT } from "./player.ts";
+import { BOB_AMPLITUDE, EYE_HEIGHT, MOUSE_SENSITIVITY, PITCH_LIMIT, TARGET_REACH } from "./player.ts";
+import { SURFACE_PX_PER_M, SCREEN_EDGE_RATIO, SCREEN_QUEUED_CAP_M } from "./room/surfaces.ts";
+import { PLAY_ZOOM_RAMP_TICKS } from "./seat.ts";
+import { WAIT_LEAVE_DWELL_TICKS } from "./patrons/scheduler.ts";
 import {
   HAZE_FLOOR,
   HAZE_NEAR_M,
@@ -1103,4 +1141,170 @@ test("Story 2.5 boot tier (QA: the BEFORE-append fault shape, executed): rendere
   assert.ok(texts.includes("Reload."), "the Reload action present");
   assert.equal(nodes.filter((el) => el.attrs.has("data-entry")).length, 0, "no entry control behind the failed boot");
   assert.equal(b.debug, b.debugBefore, "window.arcadeDebug UNCHANGED — bootArcade never reached its assignment");
+});
+
+// --- Story 3.6 (DW-76/DW-77): the queue slate + play-view zoom, EXECUTED ---
+// The wiring the glue tier proves as source lines, executed here: the
+// shipped frame() feeds the scheduler's QUEUE (not announce) into the live
+// composite face, and the seat's zoom pose drives the real camera through
+// the shipped camera branch. Both legs self-arm through the scheduler's own
+// dwell/handover laws (no internal pokes), and the file's last legs leave
+// the visitor standing with no chair held.
+
+const b0Geom = placementGeometry(placement.slotId);
+const b0Aabb = cabinetAABB(placement);
+
+function presenceDist(x: number, z: number): number {
+  // The scheduler's presence law re-derived from the SAME cabinetAABB
+  // (clamped AABB distance) — the one-geometry-source reading, not a copy
+  // of the scheduler's internals.
+  const nx = Math.min(Math.max(x, b0Aabb.min.x), b0Aabb.max.x);
+  const nz = Math.min(Math.max(z, b0Aabb.min.z), b0Aabb.max.z);
+  return Math.sqrt((x - nx) * (x - nx) + (z - nz) * (z - nz));
+}
+
+function cabB0(): { occupancy: string; queue: number[] } {
+  const c = debug.scheduler.state().cabinets.find((e: { volumeId: string }) => e.volumeId === "cabinet-B0");
+  assert.ok(c, "scheduler.state() carries the tracked cabinet-B0 (2.6's view)");
+  return c;
+}
+
+function pressE(): void {
+  fireWindow("keydown", { code: "KeyE", repeat: false });
+  pump(1);
+  fireWindow("keyup", { code: "KeyE" });
+}
+
+function waitPatronAtB0(budget: number): void {
+  let guard = 0;
+  while (cabB0().occupancy !== "patron-autoplay" && guard < budget) {
+    pump(1);
+    guard += 1;
+  }
+  assert.equal(
+    cabB0().occupancy,
+    "patron-autoplay",
+    "the authored dwell launched a Patron run at B0 through the shipped scheduler (whole-file runs start inside a live run; solo runs pay the dwell) — the slate and the handover both need a live run",
+  );
+}
+
+function b0FaceCanvas(): FakeCanvas {
+  const faceW = Math.round(SHELL.screen.width * SURFACE_PX_PER_M);
+  const faceH = Math.round(SHELL.screen.height * SURFACE_PX_PER_M);
+  const cands = boot1Canvases.filter((cv) => cv.width === faceW && cv.height === faceH);
+  assert.equal(cands.length, 1, "boot-1's room grew exactly one screen-face canvas (the 0.44 x 0.52 m face at 1000 px/m) — the slate leg reads THAT live face");
+  return cands[0]!;
+}
+
+test("Story 3.6 boot tier [DW-76] (mutation: feed the paint from the ANNOUNCE flag instead of the queue length — the released leg below keeps lettering QUEUED at an empty queue; drop the queued flag's paint argument — the held leg loses the slate; the announce-only repaint gate is glue-pinned): a held wait-claim letters exactly ONE 'QUEUED' slate on the live composite face at the bottom-margin baseline and clamped cap; once the out-of-reach dwell releases the queue the slate is gone one repaint later while the announced NEXT row keeps its letters", () => {
+  waitPatronAtB0(3000);
+  const face = b0FaceCanvas();
+  const faceH = Math.round(SHELL.screen.height * SURFACE_PX_PER_M);
+  const edge = Math.round(faceH * SCREEN_EDGE_RATIO);
+  const queuedCap = Math.min(Math.round(SCREEN_QUEUED_CAP_M * SURFACE_PX_PER_M), edge);
+  // The claim: stand inside the presence reach, press E at the occupied
+  // cabinet — the seat routes to claimWait, the Patron keeps playing.
+  const near = { x: b0Geom.front.x + b0Geom.facing.x * 0.45, z: b0Geom.front.z + b0Geom.facing.z * 0.45 };
+  assert.ok(presenceDist(near.x, near.z) <= TARGET_REACH, "the stance is inside the presence law's reach (the SAME AABB the targeting ray reads)");
+  debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(b0Geom.facing.x, b0Geom.facing.z), pitch: 0 });
+  pressE(); // first press at a game Cabinet: the 1.4 coin-door law intact
+  pressE(); // second press mid-play: the DW-67 wait-claim
+  assert.equal(cabB0().queue.length, 1, "the second E press at the occupied cabinet left the STICKY wait-claim (queue 1) — the 1.4 door law runs BEFORE the sit law even at the boot tier");
+  assert.equal(debug.seat.state().seated, false, "the claim does NOT seat the visitor — DW-67's sit-vs-wait law at the shipped entry");
+  // Walk away: presence false keeps the claim through breaks (the Patron
+  // relaunches, never hands over) until the out-of-reach dwell releases it.
+  const farX = b0Geom.center.x > 0 ? -8 : 8;
+  assert.ok(presenceDist(farX, ENTRY_SPAWN.z) > TARGET_REACH, "the far stance fails presence (the absence half of the dwell law)");
+  debug.player.teleport({ x: farX, z: ENTRY_SPAWN.z, yaw: 0, pitch: 0 });
+  face.clearPaints();
+  // Pump to the NEXT repaint, never one blind tick: the repaint gate fires on
+  // a flag flip (already consumed above) or the paint step (every 10 cabinet-
+  // phase ticks, tempo-gated), so a single pump only lands on a boundary by
+  // the tick parity of every leg before it — re-stitch a leg above and this
+  // one reddens misleadingly. The bounded wait keeps the claim law intact
+  // (the absence dwell is 1800 ticks, so this guard can never release it).
+  let repaintGuard = 0;
+  while (face.paints.length === 0 && repaintGuard < 60) {
+    pump(1);
+    repaintGuard += 1;
+  }
+  assert.ok(repaintGuard < 60, "a repaint lands well inside the paint-step bound (the step period is 10, tempo-gated — the guard is slack, not the law)");
+  const on = face.paints.filter((p) => p.text === "QUEUED");
+  assert.equal(on.length, 1, "the shipped frame() routes queue>0 into the LIVE face: exactly one QUEUED slate per composite (mutation: drop the trailing paint argument and the slate never appears here)");
+  assert.equal(on[0]!.x, face.width / 2, "the slate is centered on the face axis (the shared lettering law)");
+  assert.equal(on[0]!.y, faceH - edge + queuedCap, "the baseline rides the bottom-margin law ON THE SHIPPED FACE: NEXT baseline plus the clamped cap");
+  assert.ok(/600 \d+px/.test(on[0]!.font) && Number(/(\d+(?:\.\d+)?)px/.exec(on[0]!.font)![1]) === queuedCap, "the shipped face paints the slate at the clamped cap font (the painter's Math.min clamp executed through the real composite path)");
+  assert.ok(face.paints.some((p) => p.text === placement.screenZones.next.toUpperCase()), "announce stays TRUE through the absence (the Patron relaunches at breaks — no handover): the NEXT row keeps its letters");
+  // The release: presence false for WAIT_LEAVE_DWELL_TICKS dispatches empties
+  // the queue while the cabinet stays announced — the exact flip the
+  // queued arm of the repaint gate exists to catch.
+  let guard = 0;
+  while (cabB0().queue.length > 0 && guard < WAIT_LEAVE_DWELL_TICKS + 600) {
+    pump(1);
+    guard += 1;
+  }
+  assert.equal(cabB0().queue.length, 0, "the out-of-reach dwell released the claim (no handover — the visitor left the machine)");
+  assert.equal(cabB0().occupancy, "patron-autoplay", "the release spent no run: announce TRUE with the queue EMPTY — the 1->0 flip the slate must follow");
+  face.clearPaints();
+  let repaintGuard2 = 0;
+  while (face.paints.length === 0 && repaintGuard2 < 60) {
+    pump(1);
+    repaintGuard2 += 1;
+  }
+  assert.ok(repaintGuard2 < 60, "and the post-clear repaint is bounded the same way (no paint-step parity ride)");
+  assert.ok(!face.paints.some((p) => p.text === "QUEUED"), "the repaint after the clear shows the slate is GONE (mutation: feed the paint from the announce flag and this face keeps lettering QUEUED at an empty queue — red here; the announce-only repaint gate never repaints this flip — glue-pinned)");
+  assert.ok(face.paints.some((p) => p.text === placement.screenZones.next.toUpperCase()), "and the announced face still letters NEXT (the clear withheld the slate, not the row)");
+});
+
+test("Story 3.6 boot tier [DW-77] (mutation: advance the zoom inside frame() — the mid-ramp standoff no longer tracks the tick and the exact-cap/solo-determinism asserts redden; write camera.fov in the seated branch — the FOV-invariance assert reddens, the glue's no-fov pin too; never advance zoomTicks — the first mid-ramp assert reddens at the sit stance): the claim is honoured at the Patron's break (seat takeover), and the seated zoom runs on TICK state through the shipped camera branch — the live camera tightens strictly between the sit and close stances mid-ramp, rides the front axis at the shell's play eye, lands EXACTLY on the shell's closeStandoff within PLAY_ZOOM_RAMP_TICKS pumps, HOLDS there, keeps the DW-24 Euler law and a constant FOV, and E hands the camera back to the standing branch", () => {
+  waitPatronAtB0(3000);
+  // The shim camera is a REAL three PerspectiveCamera (DW-24 tier) — the
+  // recorded instance carries position too; the ShimCamera type just never
+  // named it. Widen locally, no shim edit.
+  const cam = boot1.cameras[0]! as unknown as {
+    fov: number;
+    position: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; order: string };
+  };
+  const fov0 = cam.fov;
+  const near = { x: b0Geom.front.x + b0Geom.facing.x * 0.45, z: b0Geom.front.z + b0Geom.facing.z * 0.45 };
+  debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(b0Geom.facing.x, b0Geom.facing.z), pitch: 0 });
+  pressE(); // first press: the 1.4 coin-door law intact at the boot tier
+  pressE(); // second press mid-play: the DW-67 wait-claim
+  assert.equal(cabB0().queue.length, 1, "the claim stands (queue 1) — the handover comes at the Patron's break");
+  let guard = 0;
+  while (debug.seat.state().seated !== true && guard < 8000) {
+    pump(1);
+    guard += 1;
+  }
+  assert.equal(debug.seat.state().seated, true, "presence beat queue head at the break: the shipped scheduler's takeOver seated the visitor (the zoom law's seat is reached through the REAL entry, not a rig)");
+  const standoffOf = (): number => (cam.position.x - b0Geom.front.x) * b0Geom.facing.x + (cam.position.z - b0Geom.front.z) * b0Geom.facing.z;
+  const lateralOf = (): number => (cam.position.x - b0Geom.front.x) * b0Geom.right.x + (cam.position.z - b0Geom.front.z) * b0Geom.right.z;
+  pump(1);
+  const s1 = standoffOf();
+  assert.ok(s1 < SHELL.play.standoff - 1e-9 && s1 > SHELL.play.closeStandoff + 1e-9, "the very first seated frames already left the sit stance — but the ramp is tick-paced, still strictly between the shell's sit and close standoffs (mutation: never advance zoomTicks and this sits AT the sit stance — red)");
+  assert.ok(Math.abs(lateralOf()) < 1e-9, "the zoom rides the FRONT AXIS — no lateral drift, no orbit");
+  assert.ok(Math.abs(cam.position.y - SHELL.play.eyeHeight) <= BOB_AMPLITUDE, "the seated eye sits at the shell's play eye height (bob inside its authored amplitude)");
+  pump(20);
+  const sMid = standoffOf();
+  assert.ok(sMid < s1, "the ramp advances MONOTONICALLY every tick (per tick, not per frame — AD-3/AD-15; a wall-clock step would solo-diverge)");
+  const pitchMid = Math.abs(cam.rotation.x);
+  const yawMid = cam.rotation.y;
+  assert.ok(pitchMid <= PITCH_LIMIT, "the DW-24 pitch clamp holds on the zoom branch too (the executed Euler law extends to the seated pose)");
+  assert.equal(cam.rotation.order, "YXZ", "the YXZ order is untouched in the seated branch");
+  pump(PLAY_ZOOM_RAMP_TICKS);
+  const sClose = standoffOf();
+  assert.ok(Math.abs(sClose - SHELL.play.closeStandoff) < 1e-12, "the ramp lands EXACTLY on the shell's closeStandoff within PLAY_ZOOM_RAMP_TICKS pumps (ticks >= pumps on this clock; the seat suite's ramp law executed on the shipped camera)");
+  pump(30);
+  assert.ok(Math.abs(standoffOf() - sClose) < 1e-12, "the cap HOLDS — no overshoot, no wobble, no per-frame creep once the ramp completes");
+  assert.ok(Math.abs(cam.rotation.x) > pitchMid, "the pitch STEEPENS as the stance tightens — the re-aim is pose state (atan2 law), not a crop");
+  assert.equal(cam.rotation.y, yawMid, "the facing yaw is CONSTANT across the whole zoom");
+  assert.equal(cam.fov, fov0, "FOV UNCHANGED through the whole sit->close ramp — DW-77's Never (zoom is pose, never a lens) executed: whatever the 2.4 leg's stored row left here moved ZERO times (solo runs: the 60 default moved zero times)");
+  // Stand: the pose state drains WITH the seat; the standing branch returns.
+  pressE();
+  assert.equal(debug.seat.state().seated, false, "E stands again (the 1.5 law is intact under the zoom tier)");
+  assert.equal(debug.seat.playViewPose(), null, "the play-view pose is NULL the tick the seat empties — the ramp is seat state, not camera residue");
+  pump(1);
+  assert.ok(Math.abs(cam.position.y - EYE_HEIGHT) <= BOB_AMPLITUDE, "the camera is back on the standing eye height — the null branch restored (the glue pin's executed twin)");
+  assert.equal(cam.fov, fov0, "and the FOV never moved for the whole leg (final census)");
 });

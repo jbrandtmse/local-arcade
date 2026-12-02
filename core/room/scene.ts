@@ -73,10 +73,15 @@ import {
   SHELL,
   SCREEN_ATTRACT_CAP_M,
   SCREEN_NEXT_CAP_M,
+  SITDOWN_BENCH_SIDE_PROFILE,
+  SITDOWN_INNER_PROFILE,
+  SITDOWN_SHELL,
+  SITDOWN_SIDE_PROFILE,
   cabinetPlacements,
   closedYaw,
   coinDoorPoseFor,
   placementGeometry,
+  shellForType,
   type ProfilePoint,
 } from "./cabinets.ts";
 import type { CabinetPlacement } from "./layout.ts";
@@ -530,6 +535,71 @@ export function buildRoomScene(
   // (brief section 7); only its texture (painted content) is per-cabinet.
   const cardGeo = THREE.boxGeometry(CARD_SHEET_WIDTH_M, CARD_SHEET_HEIGHT_M, CARD_T);
 
+  // Story 3.6: the stand-up geometry aggregate — the SAME objects the 2.0
+  // loop used, selected through it so the loop body stays shell-agnostic.
+  const standupGeos = {
+    sidePanelGeo, coreGeo, frontPanelGeo, sideArtGeo, bezelGeo, screenFaceGeo,
+    overlayGeo, marqueeFaceGeo, retainerGeo, doorGeo, slotGeo, coinFrameGeo,
+  };
+
+  // Story 3.6: the sit-down shell's geometry set — created LAZILY (the
+  // shipped census holds no sit-down placement, and the shipped build must
+  // stay byte-identical: no extra geometry calls until a sit-down Cabinet
+  // actually stands). Same brief section 7 law: one geometry per part,
+  // reused across placements; only textures are per-cabinet. Mount numbers
+  // are (inference) — provisional, 3.7's by-eye pass; hard corners only
+  // (DW-29). The formulas mirror the stand-up idiom one-for-one: the side
+  // panels ride the profile extrusions at the body-width edges, the core
+  // spans between them, the frame box is the coin door + 0.04, and the
+  // bench trio fills the envelope behind the body's front plane.
+  let sitGeos: {
+    sidePanelGeo: object; coreGeo: object; frontPanelGeo: object; sideArtGeo: object;
+    bezelGeo: object; screenFaceGeo: object; overlayGeo: object; marqueeFaceGeo: object;
+    retainerGeo: object; benchPanelGeo: object; benchSeatGeo: object;
+    doorGeo: object; slotGeo: object; coinFrameGeo: object;
+  } | null = null;
+  const sd = {
+    // Front panel spans toe-kick top (0.10) to the control-deck lip (0.72).
+    frontPanel: { width: 0.662, height: 0.62, centerY: 0.41 },
+    // Side art spans only the front-panel side band (0.10..0.72): shorter
+    // than the stand-up decal, centred on that band.
+    sideArt: { width: 0.35, height: 0.55 },
+    overlay: { width: 0.62, depth: 0.17 },
+    retainerWidth: 0.62,
+    // Control deck: shallow sit-down tilt — front lip (z 0.05, y 0.72) to
+    // rear (z -0.10, y 0.755) over the profile's deck span.
+    control: { centerY: 0.7375, centerZ: -0.025, tilt: 0.2286 },
+    // Screen sub-group: upright-with-a-nod (a fifth of the stand-up lean).
+    screen: { groupZ: 0.0, lean: -0.0872 },
+    // Marquee face under the 0.03 overhang front; retainers hug the strip.
+    marqueeFaceZ: 0.0225,
+    retainerZ: 0.0315,
+    benchSeat: { width: 0.662, height: 0.05, depth: 0.25, centerY: 0.395, centerZ: 0.175 },
+  };
+  const sitdownGeos = (): NonNullable<typeof sitGeos> => {
+    if (sitGeos == null) {
+      sitGeos = {
+        sidePanelGeo: THREE.extrudeGeometry(SITDOWN_SIDE_PROFILE, 0.019),
+        coreGeo: THREE.extrudeGeometry(SITDOWN_INNER_PROFILE, 0.662),
+        frontPanelGeo: THREE.boxGeometry(sd.frontPanel.width, sd.frontPanel.height, 0.02),
+        sideArtGeo: THREE.boxGeometry(0.002, sd.sideArt.height, sd.sideArt.width),
+        bezelGeo: THREE.boxGeometry(SITDOWN_SHELL.bezel.width, SITDOWN_SHELL.bezel.height, SITDOWN_SHELL.bezel.depth),
+        screenFaceGeo: THREE.boxGeometry(SITDOWN_SHELL.screen.width, SITDOWN_SHELL.screen.height, 0.003),
+        overlayGeo: THREE.boxGeometry(sd.overlay.width, 0.003, sd.overlay.depth),
+        marqueeFaceGeo: THREE.boxGeometry(SITDOWN_SHELL.marquee.width, SITDOWN_SHELL.marquee.height, SITDOWN_SHELL.marquee.depth),
+        retainerGeo: THREE.boxGeometry(sd.retainerWidth, 0.01, 0.008),
+        benchPanelGeo: THREE.extrudeGeometry(SITDOWN_BENCH_SIDE_PROFILE, 0.019),
+        benchSeatGeo: THREE.boxGeometry(sd.benchSeat.width, sd.benchSeat.height, sd.benchSeat.depth),
+        doorGeo: THREE.boxGeometry(SITDOWN_SHELL.coinDoor.width, SITDOWN_SHELL.coinDoor.height, SITDOWN_SHELL.coinDoor.thickness),
+        slotGeo: THREE.boxGeometry(SITDOWN_SHELL.coinSlot.width, SITDOWN_SHELL.coinSlot.height, SITDOWN_SHELL.coinSlot.thickness),
+        // The frame is the door + 0.04 all round (the stand-up frame's law:
+        // 0.26+0.04 x 0.30+0.04 — same formula, this shell's door).
+        coinFrameGeo: THREE.boxGeometry(SITDOWN_SHELL.coinDoor.width + 0.04, SITDOWN_SHELL.coinDoor.height + 0.04, 0.004),
+      };
+    }
+    return sitGeos;
+  };
+
   const vinylMat = THREE.standardMaterial({ color: CABINET_BLACK, roughness: 0.8 });
   const moldingMat = THREE.standardMaterial({ color: CABINET_MOLDING, roughness: 0.8 });
   const bezelMat = THREE.standardMaterial({ color: CABINET_BLACK, roughness: 0.25 });
@@ -551,7 +621,14 @@ export function buildRoomScene(
   });
 
   for (const p of placements) {
-    const g = placementGeometry(p.slotId);
+    // Story 3.6 (one geometry source, keyed not copied): the shell comes
+    // from SHELL_BY_TYPE via the placement's cabinetType — and an
+    // unmodelled type (pinball's corner shell) THROWS HERE, naming the
+    // type: the render tier never silently dresses a Cabinet in the wrong
+    // furniture (the cardContentFor loud-guard sibling).
+    const shell = shellForType(p.cabinetType);
+    const isSit = p.cabinetType === "sit-down";
+    const g = placementGeometry(p.slotId, p.cabinetType);
     const yaw = closedYaw(g.facing);
 
     const group = THREE.group();
@@ -587,41 +664,73 @@ export function buildRoomScene(
     const sideColour = darkenHex(p.hue, 0.35);
     const sideColourMat = THREE.standardMaterial({ color: sideColour, roughness: 0.7 });
 
+    // Story 3.6: geometry selected through the shell map's key — the two
+    // standard shells share this loop LINE FOR LINE; only the per-shell
+    // mount constants and profiles differ (extend, not fork).
+    const geo = isSit ? sitdownGeos() : standupGeos;
+    // Per-shell mount constants. The stand-up column is the Story 2.0/3.5
+    // law byte-for-byte (real-three pins bind these values); the sit-down
+    // column is provisional by-eye data (3.7's pass). Retainer y stays a
+    // literal pair per shell (recomputing 1.7125 - 0.08 in FP risks the
+    // exact-equality pin — literals for both shells).
+    const m = isSit
+      ? {
+          sideLeftX: -0.331, sideRightX: 0.35, coreX: 0.331,
+          frontY: 0.41, frontZ: 0.04,
+          artX: 0.351, artY: 0.385, artZ: -0.125, artW: 0.35, artH: 0.55,
+          screenGroupZ: 0.0, screenLean: -0.0872,
+          controlY: 0.7375, controlZ: -0.025, controlTilt: 0.2286,
+          overlayW: 0.62, overlayD: 0.17,
+          marqueeZ: 0.0225, retainerYLow: 1.335, retainerYHigh: 1.445, retainerZ: 0.0315,
+        }
+      : {
+          sideLeftX: -0.281, sideRightX: 0.3, coreX: 0.281,
+          frontY: 0.5, frontZ: 0.29,
+          artX: 0.301, artY: 0.5, artZ: -0.02, artW: 0.5, artH: 0.7,
+          screenGroupZ: 0.01, screenLean: -0.1707,
+          controlY: 0.9375, controlZ: 0.2075, controlTilt: 0.3709,
+          overlayW: 0.562, overlayD: 0.19,
+          marqueeZ: 0.2525, retainerYLow: 1.6325, retainerYHigh: 1.7925, retainerZ: 0.254,
+        };
+
     // Section 3: profiled structure. A Shape drawn in XY extrudes along
     // +Z; mapping profile z onto shape x and rotating -90 deg about Y puts
     // the shape's x along local +Z with the extrusion running toward -x —
     // the brief's structural-mesh table. Material arrays: index 0 caps,
     // index 1 the edge walls (the black T-molding ring).
     const sideMats = [sideColourMat, moldingMat] as const;
-    mount(sidePanelGeo, sideMats, -0.281, 0, 0, 0, -math.HALF_PI);
-    mount(sidePanelGeo, sideMats, 0.3, 0, 0, 0, -math.HALF_PI);
-    mount(coreGeo, [vinylMat, vinylMat] as const, 0.281, 0, 0, 0, -math.HALF_PI);
+    mount(geo.sidePanelGeo, sideMats, m.sideLeftX, 0, 0, 0, -math.HALF_PI);
+    mount(geo.sidePanelGeo, sideMats, m.sideRightX, 0, 0, 0, -math.HALF_PI);
+    mount(geo.coreGeo, [vinylMat, vinylMat] as const, m.coreX, 0, 0, 0, -math.HALF_PI);
     // Front panel: its face lands exactly on the plane coinDoorPose
-    // mounts the coin door on (local z 0.30 = the body front plane).
-    mount(frontPanelGeo, vinylMat, 0, 0.5, 0.29);
+    // mounts the coin door on (the shell's front plane: local z 0.30
+    // stand-up, 0.05 sit-down).
+    mount(geo.frontPanelGeo, vinylMat, 0, m.frontY, m.frontZ);
 
     // Side-art decals (brief paintSideArt): one canvas per cabinet, the
     // same texture on both sides, proud of the side panels by 0.001.
     const artMat = THREE.standardMaterial({
       color: FACE_TINT,
       map: THREE.canvasTexture(
-        paintSideArt(makeCanvas, toCss(sideColour), toCss(p.hue), toCss(p.marqueeHue), 0.5, 0.7),
+        paintSideArt(makeCanvas, toCss(sideColour), toCss(p.hue), toCss(p.marqueeHue), m.artW, m.artH),
       ),
       roughness: 0.8,
     });
-    mount(sideArtGeo, artMat, -0.301, 0.5, -0.02);
-    mount(sideArtGeo, artMat, 0.301, 0.5, -0.02);
+    mount(geo.sideArtGeo, artMat, -m.artX, m.artY, m.artZ);
+    mount(geo.sideArtGeo, artMat, m.artX, m.artY, m.artZ);
 
     // 4f contact shadow (grounds the cabinet on the carpet).
     mount(shadowGeo, shadowMat, 0, 0.022, 0);
 
-    // 4a screen assembly: the sub-group carries the lean (-9.8 deg about
-    // X — top edge further back than the bottom, verified by scene tests).
+    // 4a screen assembly: the sub-group carries the lean (about -9.8 deg
+    // X for the stand-up shell — top edge further back than the bottom,
+    // verified by scene tests; the sit-down shell's near-upright nod comes
+    // from its own mount column).
     const screenGroup = THREE.group();
-    screenGroup.position.set(0, SHELL.screen.centerY, 0.01);
-    screenGroup.rotation.set(-0.1707, 0, 0);
+    screenGroup.position.set(0, shell.screen.centerY, m.screenGroupZ);
+    screenGroup.rotation.set(m.screenLean, 0, 0);
     group.add(screenGroup);
-    sub(screenGroup, bezelGeo, bezelMat, 0, 0, 0.002);
+    sub(screenGroup, geo.bezelGeo, bezelMat, 0, 0, 0.002);
     const screenCanvas = paintScreen(
       makeCanvas,
       // Story 2.6 (DW-68): the boot face is an announce-false face — no
@@ -636,8 +745,8 @@ export function buildRoomScene(
       toCss(p.marqueeHue),
       SCREEN_ATTRACT_CAP_M,
       SCREEN_NEXT_CAP_M,
-      SHELL.screen.width,
-      SHELL.screen.height,
+      shell.screen.width,
+      shell.screen.height,
     );
     const screenTexture = THREE.canvasTexture(screenCanvas);
     // Emissive face #1 (of exactly two per cabinet): the face glows by
@@ -651,23 +760,24 @@ export function buildRoomScene(
       emissiveIntensity: 1.0,
       roughness: 0.3,
     });
-    sub(screenGroup, screenFaceGeo, screenMat, 0, 0, 0.0055);
+    sub(screenGroup, geo.screenFaceGeo, screenMat, 0, 0, 0.0055);
     screens.push({ id: p.volumeId, canvas: screenCanvas, texture: screenTexture });
 
-    // 4b control panel assembly: +21 deg about X, front edge lower than
-    // the rear (verified by scene tests), hardware on the overlay.
+    // 4b control panel assembly: front edge lower than the rear (verified
+    // by scene tests — the stand-up shell's +21 deg; the sit-down deck's
+    // shallow tilt rides the same sign), hardware on the overlay.
     const controlGroup = THREE.group();
-    controlGroup.position.set(0, 0.9375, 0.2075);
-    controlGroup.rotation.set(0.3709, 0, 0);
+    controlGroup.position.set(0, m.controlY, m.controlZ);
+    controlGroup.rotation.set(m.controlTilt, 0, 0);
     group.add(controlGroup);
     const overlayMat = THREE.standardMaterial({
       color: FACE_TINT,
       map: THREE.canvasTexture(
-        paintControlOverlay(makeCanvas, toCss(sideColour), toCss(p.marqueeHue), CONTROL_RINGS, 0.562, 0.19),
+        paintControlOverlay(makeCanvas, toCss(sideColour), toCss(p.marqueeHue), CONTROL_RINGS, m.overlayW, m.overlayD),
       ),
       roughness: 0.8,
     });
-    sub(controlGroup, overlayGeo, overlayMat, 0, 0.0015, 0);
+    sub(controlGroup, geo.overlayGeo, overlayMat, 0, 0.0015, 0);
     sub(controlGroup, washerGeo, vinylMat, -0.13, 0.004, 0);
     sub(controlGroup, shaftGeo, metalMat, -0.13, 0.03, 0);
     sub(controlGroup, ballGeo, buttonRedMat, -0.13, 0.065, 0);
@@ -686,8 +796,8 @@ export function buildRoomScene(
         toCss(ROOM_BLACK),
         toCss(p.marqueeHue),
         MARQUEE_CAP_M,
-        SHELL.marquee.width,
-        SHELL.marquee.height,
+        shell.marquee.width,
+        shell.marquee.height,
       ),
     );
     const marqueeMat = THREE.standardMaterial({
@@ -697,17 +807,30 @@ export function buildRoomScene(
       emissiveIntensity: 1.2,
       roughness: 0.3,
     });
-    mount(marqueeFaceGeo, marqueeMat, 0, SHELL.marquee.centerY, 0.2525);
-    mount(retainerGeo, vinylMat, 0, 1.6325, 0.254);
-    mount(retainerGeo, vinylMat, 0, 1.7925, 0.254);
+    mount(geo.marqueeFaceGeo, marqueeMat, 0, shell.marquee.centerY, m.marqueeZ);
+    mount(geo.retainerGeo, vinylMat, 0, m.retainerYLow, m.retainerZ);
+    mount(geo.retainerGeo, vinylMat, 0, m.retainerYHigh, m.retainerZ);
 
-    // 4d speaker grille: three slats on the sloped underside between
-    // INNER_PROFILE points 7 and 8 (decorative, purely).
-    const grilleGroup = THREE.group();
-    grilleGroup.position.set(0, 1.592, 0.105);
-    grilleGroup.rotation.set(-GRILLE_SLOPE, 0, 0);
-    group.add(grilleGroup);
-    for (const offset of [-0.03, 0, 0.03]) sub(grilleGroup, grilleGeo, vinylMat, 0, 0, offset);
+    if (isSit) {
+      // Story 3.6: the sit-down bench trio takes the stand-up grille-slat
+      // trio's slot in the part list (SITDOWN_PART_LABELS): profiled bench
+      // side panels at the body-width edges + the seat slab between them,
+      // filling the envelope from the body's front plane to the footprint
+      // edge. Hard corners only (DW-29).
+      const sg = sitdownGeos();
+      mount(sg.benchPanelGeo, sideMats, -0.331, 0, 0, 0, -math.HALF_PI);
+      mount(sg.benchPanelGeo, sideMats, 0.35, 0, 0, 0, -math.HALF_PI);
+      mount(sg.benchSeatGeo, vinylMat, 0, 0.395, 0.175);
+    } else {
+      // 4d speaker grille: three slats on the sloped underside between
+      // INNER_PROFILE points 7 and 8 (decorative, purely). The sit-down
+      // shell has no grille — its bench trio rides in its label slot.
+      const grilleGroup = THREE.group();
+      grilleGroup.position.set(0, 1.592, 0.105);
+      grilleGroup.rotation.set(-GRILLE_SLOPE, 0, 0);
+      group.add(grilleGroup);
+      for (const offset of [-0.03, 0, 0.03]) sub(grilleGroup, grilleGeo, vinylMat, 0, 0, offset);
+    }
 
     // Coin-door family, WORLD-space (the brief's one exception to the
     // group): door + slot posed by the same law coinDoorPose runs
@@ -715,15 +838,15 @@ export function buildRoomScene(
     // the table lookup coinDoorPose does cannot see an INJECTED placement,
     // the DW-43 seam would throw on it), start CLOSED, then 4e's frame box
     // just proud of the front panel and the lit reject button beside it.
-    const pose = coinDoorPoseFor(g, false);
+    const pose = coinDoorPoseFor(g, false, p.cabinetType);
     const apply = (placed: Placed, one: { x: number; y: number; z: number; yaw: number }): void => {
       placed.position.set(one.x, one.y, one.z);
       placed.rotation.set(0, one.yaw, 0);
     };
-    const panel = THREE.mesh(doorGeo, doorMat);
+    const panel = THREE.mesh(geo.doorGeo, doorMat);
     apply(panel, pose.panel);
     scene.add(panel);
-    const slotMesh = THREE.mesh(slotGeo, slotMat);
+    const slotMesh = THREE.mesh(geo.slotGeo, slotMat);
     apply(slotMesh, pose.slot);
     scene.add(slotMesh);
     doors.push({ id: p.volumeId, mesh: panel, slot: slotMesh });
@@ -732,14 +855,14 @@ export function buildRoomScene(
     // (local x 0.09). Both read the same facing/right frame as the pose.
     const frameX = g.front.x + g.facing.x * 0.002;
     const frameZ = g.front.z + g.facing.z * 0.002;
-    const frame = THREE.mesh(coinFrameGeo, metalMat);
-    frame.position.set(frameX, SHELL.coinDoor.centerY, frameZ);
+    const frame = THREE.mesh(geo.coinFrameGeo, metalMat);
+    frame.position.set(frameX, shell.coinDoor.centerY, frameZ);
     frame.rotation.set(0, yaw, 0);
     scene.add(frame);
     const reject = THREE.mesh(rejectGeo, buttonRedMat);
     reject.position.set(
       frameX + g.facing.x * 0.004 + g.right.x * 0.09,
-      SHELL.coinSlot.centerY,
+      shell.coinSlot.centerY,
       frameZ + g.facing.z * 0.004 + g.right.z * 0.09,
     );
     reject.rotation.set(0, yaw, 0);
@@ -760,7 +883,7 @@ export function buildRoomScene(
     const cardMesh = THREE.mesh(cardGeo, cardMat);
     cardMesh.position.set(
       g.front.x + g.facing.x * CARD_FRONT_STANDOFF,
-      SHELL.coinDoor.centerY,
+      shell.coinDoor.centerY,
       g.front.z + g.facing.z * CARD_FRONT_STANDOFF,
     );
     cardMesh.rotation.set(0, yaw, 0);
@@ -771,10 +894,10 @@ export function buildRoomScene(
     // in front of the body front plane (hues from LIGHTS, never painted
     // glow — 1.3's identity law; both lights stay per the brief).
     const spill = THREE.pointLight(p.marqueeHue, CABINET_LIGHT_INTENSITY, CABINET_LIGHT_REACH);
-    spill.position.set(g.front.x + g.facing.x * CABINET_LIGHT_STANDOFF_M, SHELL.marquee.centerY, g.front.z + g.facing.z * CABINET_LIGHT_STANDOFF_M);
+    spill.position.set(g.front.x + g.facing.x * CABINET_LIGHT_STANDOFF_M, shell.marquee.centerY, g.front.z + g.facing.z * CABINET_LIGHT_STANDOFF_M);
     scene.add(spill);
     const halo = THREE.pointLight(p.hue, CABINET_LIGHT_INTENSITY, CABINET_LIGHT_REACH);
-    halo.position.set(g.front.x + g.facing.x * CABINET_LIGHT_STANDOFF_M, SHELL.screen.centerY, g.front.z + g.facing.z * CABINET_LIGHT_STANDOFF_M);
+    halo.position.set(g.front.x + g.facing.x * CABINET_LIGHT_STANDOFF_M, shell.screen.centerY, g.front.z + g.facing.z * CABINET_LIGHT_STANDOFF_M);
     scene.add(halo);
     // Story 2.3 (AC1): hand the pair out as handles — the frame's glow
     // ramp (haze x pulse, atmosphere.ts laws) writes their intensity from

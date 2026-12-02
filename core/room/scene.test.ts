@@ -38,10 +38,16 @@ import {
   SHELL,
   SHELL_PART_MESHES,
   SIDE_PROFILE,
+  SITDOWN_BENCH_SIDE_PROFILE,
+  SITDOWN_INNER_PROFILE,
+  SITDOWN_PART_MESHES,
+  SITDOWN_SHELL,
+  SITDOWN_SIDE_PROFILE,
   cabinetAABB,
   cabinetPlacements,
   closedYaw,
   coinDoorPose,
+  coinDoorPoseFor,
   placementGeometry,
   type CabinetPlacement,
 } from "./cabinets.ts";
@@ -82,6 +88,7 @@ import {
   GLOW_ORANGE,
   GLOW_PINK,
   GLOW_RED,
+  GLOW_SITDOWN,
   GLOW_STEEL,
   GLOW_VIOLET,
   PAPER_CARD,
@@ -1438,5 +1445,134 @@ test("3.5 cardContentFor: an injected placement whose gameId has no generated ca
     () => buildRoomScene(f.three, w.scene, w.factory, { placements: [cabinetPlacements[0]!, ghost] }),
     (err: unknown) => /cabinet-B2/.test(String(err)) && /ghost-game/.test(String(err)),
     "the throw names volumeId AND gameId — cards ride placements (AD-10/AD-24): tools/gen-cards.mjs must emit one record per placed gameId",
+  );
+});
+
+// --- Story 3.6: the sit-down shell through the DW-43 seam --------------------
+
+test("Story 3.6 sit-down shell through the placement seam: an injected sit-down record at B1 builds ITS shell — the SITDOWN profiles extrude for sides/core, the bench trio takes the grille trio's slot, the shell fills the footprint envelope exactly (bench back edge at collision.depth/2, outer face at collision.width/2), the glow lights hang at the SITDOWN face heights with the treatment hue, and the coin-door family poses off the sit-down geometry via coinDoorPoseFor — while the shipped `built` rig never creates a sit-down geometry (the lazy memo) and both shells carry exactly two emissive faces (mutation: key the geometry selection to the stand-up shell regardless of cabinetType — the B1 group carries SIDE_PROFILE/INNER_PROFILE meshes and the profile-identity legs reddens; mutation: move the bench seat off (0, 0.395, 0.175) — the envelope cross-pin below breaks and the bench leaves the 0.60 m budget the aisle law lints; mutation: drop the isSit branch — the grille trio rides the sit-down shell, red on the no-grille leg)", () => {
+  const sit: CabinetPlacement = {
+    volumeId: "cabinet-B1",
+    slotId: "B1",
+    title: "SIT DOWN",
+    screenZones: { attract: "SIT DOWN", next: "NEXT", score: [] },
+    hue: GLOW_SITDOWN,
+    marqueeHue: GLOW_MARQUEE,
+    gameId: "moon-patrol",
+    busy: true,
+    cabinetType: "sit-down",
+  };
+  const f = fakeThree();
+  const w = fakeWorld();
+  const handles = buildRoomScene(f.three, w.scene, w.factory, { placements: [cabinetPlacements[0]!, sit] });
+  const g = placementGeometry("B1", "sit-down");
+
+  // Lazy memo: the shipped stand-up-only build never touches a sit-down profile.
+  for (const prof of [SITDOWN_SIDE_PROFILE, SITDOWN_INNER_PROFILE, SITDOWN_BENCH_SIDE_PROFILE]) {
+    assert.ok(!built.geos.some((x) => x.points === prof), "no sit-down geometry exists in the shipped census build — the memo is lazy, shipped bytes stay identical (mutation: hoist sitdownGeos() out of the branch and this reds with the extrude census)");
+  }
+  const sitSide = f.geos.find((x) => x.points === SITDOWN_SIDE_PROFILE);
+  assert.ok(sitSide, "the injected build extrudes the SITDOWN side profile");
+  assert.equal(f.geos.filter((x) => x.points === SITDOWN_SIDE_PROFILE).length, 1, "once per build, shared across placements (the section-7 geometry law holds for the sit-down set too)");
+  assert.equal(f.geos.filter((x) => x.points === SITDOWN_INNER_PROFILE).length, 1, "the SITDOWN core extrudes once on its authored profile");
+  assert.equal(f.geos.filter((x) => x.points === SITDOWN_BENCH_SIDE_PROFILE).length, 1, "the bench panel geometry is built once, shared by both bench sides");
+
+  const B1 = f.groups.find((x) => x.x === g.center.x && x.z === g.center.z && x.parent === null);
+  assert.ok(B1, "a cabinet group stands at B1's authored center");
+  const under = (n: NodeRec): boolean => {
+    for (let p: NodeRec | null = n; p !== null; p = p.parent) if (p === B1) return true;
+    return false;
+  };
+  const kids = f.meshes.filter((x) => x.parent === B1);
+  const subGroups = f.groups.filter((x) => x.parent === B1);
+  assert.equal(subGroups.length, 2, "exactly the screen and control sub-groups under a sit-down cabinet — NO grille group (mutation: fall through to the else branch and the grille group joins, red)");
+  assert.ok(!subGroups.some((x) => x.y === 1.592), "the stand-up grille group (y 1.592) never rides the sit-down shell");
+  const B0 = f.groups.find((x) => x.x === -4.2 && x.z === -5.85 && x.parent === null);
+  assert.ok(B0 && f.groups.filter((x) => x.parent === B0).length === 3, "the stand-up group beside it still carries its grille group (three sub-groups) — the branch is per-placement, not global");
+  assert.equal(kids.length + subGroups.length, SITDOWN_PART_MESHES - 4 - 1 - 8, "direct child nodes = the 24 in-group parts minus the screen-pair and control-nonet collapses: 13 mounts + 2 sub-groups = 15");
+  assert.equal(kids.length, 13, "13 direct mesh mounts — side panels, core, front, side art, shadow, marquee, retainers, and the bench trio");
+  const sideXs = f.meshes.filter((x) => x.parent === B1 && x.geo.points === SITDOWN_SIDE_PROFILE).map((x) => x.x).sort((a, b) => a - b);
+  assert.equal(sideXs.length, 2, "two sit-down side panels");
+  const t = sitSide!.depth!;
+  assert.ok(Math.abs(sideXs[1]! - SITDOWN_SHELL.collision.width / 2) < 1e-9 && Math.abs(sideXs[0]! - t + SITDOWN_SHELL.collision.width / 2) < 1e-9, "outer side faces land on the 0.70 m envelope edges (mutation: slide a side panel inward — the shell no longer fills its pre-declared footprint)");
+  const seat = kids.find((x) => x.geo.kind === "box" && Math.abs(x.geo.w - (SITDOWN_SHELL.body.width - 2 * t)) < 1e-9 && Math.abs(x.geo.d - (SITDOWN_SHELL.collision.depth / 2 - SITDOWN_SHELL.frontOffset)) < 1e-9);
+  assert.ok(seat, "a bench seat slab spans between the body front plane and the envelope edge");
+  assert.ok(
+    Math.abs(seat!.z + seat!.geo.d / 2 - SITDOWN_SHELL.collision.depth / 2) < 1e-9 &&
+      Math.abs(seat!.z - seat!.geo.d / 2 - SITDOWN_SHELL.frontOffset) < 1e-9,
+    "the seat's back edge IS the envelope boundary the aisle law lints and its front edge the body front plane — rendered shell == collision box == footprint budget (mutation M8: drift the bench-seat mount and this envelope cross-pin breaks)",
+  );
+  const benchPanels = f.meshes.filter((x) => x.parent === B1 && x.geo.points === SITDOWN_BENCH_SIDE_PROFILE);
+  assert.equal(benchPanels.length, 2, "profiled bench sides at the body-width edges, in the grille trio's part slot");
+
+  // Emissive law per shell: the sit-down group glows on exactly the screen + marquee faces, at the SITDOWN sheet dims.
+  const glowMeshes = f.meshes.filter((x) => under(x) && "emissive" in x.mat.params);
+  assert.equal(glowMeshes.length, 2, "exactly two emissive faces in the sit-down shell too");
+  const sheetDims = glowMeshes.map((x) => [x.geo.w, x.geo.h]).sort();
+  assert.ok(
+    Math.abs(sheetDims[0]![0]! - Math.min(SITDOWN_SHELL.screen.width, SITDOWN_SHELL.marquee.width)) < 1e-9,
+    "the two glow sheets carry the SITDOWN screen/marquee dims (mutation: mount the stand-up bezel/screen geos on the sit shell — the dims leave the shell's own numbers, red)",
+  );
+  assert.equal(f.mats.filter((x) => "emissive" in x.params).length, 4, "two emissive materials per cabinet across BOTH shells in one build");
+  assert.equal(w.canvasTexts.length, 4 + 5 * 2, "the painted-canvas census is shell-blind: marquee + screen + side-art + overlay + card per placement, whatever the shell");
+
+  // Glow lights ride the SITDOWN face heights and the treatment hue.
+  const halo = f.lights.filter((l) => l.color === GLOW_SITDOWN);
+  assert.equal(halo.length, 1, "the screen halo carries the placement's GLOW_SITDOWN hue (DW-85 flow-through: layout token -> placement hue -> light)");
+  assert.ok(Math.abs(halo[0]!.y - SITDOWN_SHELL.screen.centerY) < 1e-9, "halo at the sit-down screen height (mutation: light heights keyed on the stand-up SHELL — red)");
+  assert.ok(
+    Math.abs(halo[0]!.z - (g.front.z + g.facing.z * CABINET_LIGHT_STANDOFF_M)) < 1e-9,
+    "the 0.45 m standoff law is measured off the SITDOWN front plane (frontOffset 0.05), not the stand-up 0.30 (mutation: build `g` without cabinetType — the front plane moves 0.25 m, red)",
+  );
+  const spill = f.lights.find((l) => l.color === GLOW_MARQUEE && Math.abs(l.x - (g.front.x + g.facing.x * CABINET_LIGHT_STANDOFF_M)) < 1e-9 && Math.abs(l.y - SITDOWN_SHELL.marquee.centerY) < 1e-9);
+  assert.ok(spill, "the marquee spill sits at the sit-down marquee height (1.39 m, not the stand-up 1.7125 m)");
+  assert.deepEqual(handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0", "cabinet-B1"], "per-placement light handles for both shells");
+
+  // The coin-door family poses off the sit-down geometry (the DW-43 seam, now shell-keyed).
+  const pose = coinDoorPoseFor(g, false, "sit-down");
+  const doorMesh = f.meshes.find((x) => x.parent === null && x.geo.w === SITDOWN_SHELL.coinDoor.width && x.geo.h === SITDOWN_SHELL.coinDoor.height && x.geo.d === SITDOWN_SHELL.coinDoor.thickness);
+  assert.ok(doorMesh, "the coin-door panel carries the SITDOWN door dims");
+  assert.ok(Math.abs(doorMesh!.x - pose.panel.x) < 1e-9 && Math.abs(doorMesh!.y - pose.panel.y) < 1e-9 && Math.abs(doorMesh!.z - pose.panel.z) < 1e-9, "and stands where coinDoorPoseFor poses it (mutation: pose via coinDoorPose(volumeId) — the injected B1 record dies on the table miss, as the DW-43 test pins for stand-up too)");
+  const slotMeshes = f.meshes.filter((x) => x.parent === null && x.geo.w === SITDOWN_SHELL.coinSlot.width && x.geo.h === SITDOWN_SHELL.coinSlot.height);
+  assert.equal(slotMeshes.length, 2, "the 0.10 x 0.02 slot stock is shared by both shells (a Coin Row coincidence, not a fork) — poses distinguish them");
+  const sitSlot = slotMeshes.find((x) => Math.abs(x.x - pose.slot.x) < 1e-9 && Math.abs(x.y - pose.slot.y) < 1e-9 && Math.abs(x.z - pose.slot.z) < 1e-9);
+  assert.ok(sitSlot, "the sit-down slot stands exactly where coinDoorPoseFor(sit-down) puts it (manager.ts asks the SAME geometry-posed law for its cue panner — one source; mutation: pose the sit slot off the stand-up front plane — z moves 0.25 m, red here)");
+  const cards = f.meshes.filter((x) => x.geo.w === CARD_SHEET_WIDTH_M && x.geo.h === CARD_SHEET_HEIGHT_M);
+  assert.equal(cards.length, 2, "one instruction card per placement, both shells (the 3.5 census law is shell-blind)");
+  const cardYs = cards.map((x) => x.y).sort((a, b) => a - b);
+  assert.ok(Math.abs(cardYs[0]! - SITDOWN_SHELL.coinDoor.centerY) < 1e-9 && Math.abs(cardYs[1]! - SHELL.coinDoor.centerY) < 1e-9, "cards mount at each shell's own coin-door centre — the sit-down card sits low with its shell");
+
+  // Mesh census formula across mixed shells.
+  const mixedMeshes =
+    collisionVolumes.filter((x) => x.kind !== "cabinet").length +
+    collisionVolumes.filter((x) => x.kind === "wall").length +
+    2 + // ceiling + floor
+    wallSlots.length +
+    signSurfaces.length +
+    SHELL_PART_MESHES +
+    SITDOWN_PART_MESHES +
+    2 + // cards
+    FRONT_DOOR_FURNITURE_MESHES;
+  assert.equal(f.meshes.length, mixedMeshes, "the census formula generalises across shells: SHELL_PART_MESHES + SITDOWN_PART_MESHES, never a magic count (mutation: share part geos ACROSS shells — the per-shell part counts collapse and this leaves the formula, red)");
+});
+
+test("Story 3.6 unmodelled cabinetType dies at scene build naming the type: an injected pinball record throws in shellForType BEFORE any furniture is mounted — the render tier never dresses a Cabinet in the wrong shell (mutation: default unknown types to the stand-up SHELL — the build stands a pinball in stand-up furniture, this throw leg never fires, and the Epic's corner shell arrives silently mismodelled)", () => {
+  const pin: CabinetPlacement = {
+    volumeId: "cabinet-B2",
+    slotId: "B2",
+    title: "PIN FORLORN",
+    screenZones: { attract: "PIN FORLORN", next: "NEXT", score: [] },
+    hue: GLOW_VIOLET,
+    marqueeHue: GLOW_MARQUEE,
+    gameId: "moon-patrol",
+    busy: true,
+    cabinetType: "pinball",
+  };
+  const f = fakeThree();
+  const w = fakeWorld();
+  assert.throws(
+    () => buildRoomScene(f.three, w.scene, w.factory, { placements: [pin] }),
+    (err: unknown) => /pinball/.test(String(err)) && /no modelled Core shell/.test(String(err)),
+    "the throw cites the cabinetType and the law (the same loud-guard idiom as cardContentFor)",
   );
 });

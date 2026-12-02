@@ -36,6 +36,25 @@ export type { CabinetPlacement, ScreenZones } from "./layout.ts";
 // slab's 0.06m proud-of-coin-door overlap (DW-42) is gone with it.
 export interface CabinetShellSpec {
   body: { width: number; depth: number; height: number };
+  /** Story 3.6: metres from the footprint centre to the body FRONT plane —
+   * the plane parts mount on and every pose (coin door, play view, lights)
+   * measures from. The stand-up shell keeps body.depth / 2 (0.30 — the
+   * front plane sits on the body's front face, byte-identical to the old
+   * in-code law); the sit-down shell's body is shallower than its envelope
+   * because its bench extends back toward the room (frontOffset 0.05). */
+  frontOffset: number;
+  /** Story 3.6: the collision box the volume list registers (blocking,
+   * targetability, occlusion). The stand-up shell's box is its body exactly;
+   * the sit-down box wraps body AND bench and equals the slot's authored
+   * footprint envelope (0.70 x 0.60) so the aisle law and the rendered
+   * shell agree (one geometry source). */
+  collision: { width: number; depth: number; height: number };
+  /** Story 3.6: the play-pose constants core/seat.ts reads — how far in
+   * front of the front plane a seated visitor's pose lands, the zoomed-in
+   * close pose, and the eye height the screen-pitch aims from. The stand-up
+   * pair mirrors the room contract exactly (0.8 standoff — PLAY_STANDOFF_M
+   * re-exports it; eye 1.6 — cross-pinned against player.ts EYE_HEIGHT). */
+  play: { standoff: number; closeStandoff: number; eyeHeight: number };
   /** Marquee face sheet: the wide short strip inside the 1.80m body, centred
    * y 1.7125 (brief section 4c — the old box rode above the body at 2.12m).
    * `depth` is the sheet thickness; the retainer strips are scene geometry. */
@@ -66,6 +85,60 @@ export const SHELL: CabinetShellSpec = {
   // panel's face plane z 0.30 (the brief's front panel keeps the exact
   // plane coinDoorPose already mounts on). (inference, unchanged.)
   coinSlot: { width: 0.1, height: 0.02, thickness: 0.006, centerY: 0.67 },
+  // Story 3.6 additions — derived-equal for the stand-up shell (the front
+  // plane IS the body front; the collision box IS the body).
+  frontOffset: 0.3,
+  collision: { width: 0.6, depth: 0.6, height: 1.8 },
+  // standoff 0.8 re-exports PLAY_STANDOFF_M's value (seat.ts re-exports this
+  // one back); eyeHeight 1.6 mirrors player.ts EYE_HEIGHT (cabinets.ts must
+  // not import player.ts — the cycle law; cabinets.test.ts cross-pins the
+  // mirror, the AISLE_ROOM idiom). closeStandoff is the pinned zoom target
+  // (Story 3.6 DW-77; provisional comfort number, 3.7 finalises by eye).
+  play: { standoff: 0.8, closeStandoff: 0.5, eyeHeight: 1.6 },
+};
+
+// --- Story 3.6: the second standard shell — sit-down (DW-76/85/77) ----------
+// The other standard shell the v1 room models: a shallower, wider upright
+// with an ATTACHED BENCH — the visitor sits on the arcade's own furniture
+// instead of standing in the aisle. Same laws as the stand-up shell: the
+// hard-corner idiom only (profiled flat-panel extrusions + boxes, no
+// fillets — the DW-29 law), one geometry source (SHELL_BY_TYPE below),
+// dims (inference; provisional comfort numbers, "tuned by eye at the
+// smoke" rides 3.7's config pass — the spec's deferred list says so).
+// The envelope budget is the slot contract (0.70 alongWall x 0.60 depth —
+// layout.ts envelope law): the body spans local z -0.30..+0.05 (depth
+// 0.35), the bench +0.05..+0.30; together they fill the 0.60 depth
+// exactly, so the collision box equals the authored footprint envelope.
+export const SITDOWN_SHELL: CabinetShellSpec = {
+  // Body 0.70 wide (the widest the envelope allows), 0.35 deep, 1.45 tall.
+  // The face law sets the height: the sit-down screen carries the SAME
+  // 0.44 x 0.52 panel as the stand-up shell — drawScreen's fit law
+  // (0.08 m attract cap, one line per title word, the 77 px scan band and
+  // the authored 0.18 m NEXT floor — DESIGN contract, shell-agnostic) does
+  // NOT fit a shorter face with a two-word title ("MOON PATROL" overflows
+  // the 0.36 m draft — the scene-test build of this very face threw it),
+  // so the panel stays at the authored size and the body grows around it:
+  // taller than the old draft, still lower than the 1.80 m stand-up.
+  body: { width: 0.7, depth: 0.35, height: 1.45 },
+  marquee: { width: 0.62, height: 0.11, depth: 0.005, centerY: 1.39 },
+  bezel: { width: 0.5, height: 0.56, depth: 0.004, centerY: 1.04 },
+  screen: { width: 0.44, height: 0.52, centerY: 1.04 },
+  // Coin door on the front panel below the control deck, sized to the
+  // 0.62 m front between the side panels.
+  coinDoor: { width: 0.24, height: 0.28, thickness: 0.02, centerY: 0.45 },
+  coinSlot: { width: 0.1, height: 0.02, thickness: 0.006, centerY: 0.54 },
+  frontOffset: 0.05,
+  // The collision box = the authored slot envelope exactly (0.70 x 0.60):
+  // the bench is part of the machine, so the aisle law and the rendered
+  // shell agree on one volume (one geometry source; cabinets.test.ts pins
+  // the equality against slot-config footprints).
+  collision: { width: 0.7, depth: 0.6, height: 1.45 },
+  // Seated pose: the eye lands on the bench (0.25 m in front of the front
+  // plane, bench spans 0.05..0.30 + the body wall), the seated eye height
+  // 1.2 (seat top 0.42 + a seated torso — inference), and the DW-77 zoom
+  // closes to 0.15. Provisional (3.7 tunes); the dominance law below pins
+  // the close pose dominates the view.
+  play: { standoff: 0.25, closeStandoff: 0.15, eyeHeight: 1.2 },
 };
 
 // --- The two authored profiles (brief section 2, byte-for-byte) ---------------
@@ -113,6 +186,53 @@ export const INNER_PROFILE: readonly ProfilePoint[] = [
   { x: -0.29, y: 1.66 }, // 11 back top chamfer
 ];
 
+// Story 3.6: the sit-down shell's profiles (11 / 12 / 4 points, same
+// (z, y) local-frame idiom — front positive). Hard corners only (DW-29):
+// toe-kick recess, shallow control deck, upright screen opening, marquee
+// overhang, back-top chamfer. The body spans z -0.30..+0.05; the bench is
+// a separate 4-point assembly that fills +0.05..+0.30 (the envelope).
+
+/** The sit-down side-panel outline (11 points). */
+export const SITDOWN_SIDE_PROFILE: readonly ProfilePoint[] = [
+  { x: -0.3, y: 0.0 }, // 0 back, floor
+  { x: -0.01, y: 0.0 }, // 1 toe-kick, floor
+  { x: -0.01, y: 0.1 }, // 2 top of toe-kick recess
+  { x: 0.05, y: 0.1 }, // 3 front panel starts
+  { x: 0.05, y: 0.72 }, // 4 front lip of the shallow control deck
+  { x: -0.1, y: 0.755 }, // 5 rear of the control deck
+  { x: -0.02, y: 1.33 }, // 6 top of screen opening
+  { x: 0.03, y: 1.33 }, // 7 marquee overhang, bottom front
+  { x: 0.03, y: 1.45 }, // 8 marquee, top front
+  { x: -0.18, y: 1.45 }, // 9 top, toward the back
+  { x: -0.3, y: 1.35 }, // 10 back top chamfer
+];
+
+/** The sit-down solid core, inset so the sides stand proud and the screen
+ * is recessed (12 points — the INNER_PROFILE idiom). */
+export const SITDOWN_INNER_PROFILE: readonly ProfilePoint[] = [
+  { x: -0.29, y: 0.0 }, // 0 back, floor
+  { x: -0.02, y: 0.0 }, // 1 kick board, floor
+  { x: -0.02, y: 0.09 }, // 2 top of kick board
+  { x: 0.04, y: 0.09 }, // 3 front panel starts
+  { x: 0.04, y: 0.715 }, // 4 front lip of the control deck
+  { x: -0.105, y: 0.75 }, // 5 rear of the control deck
+  { x: -0.05, y: 0.77 }, // 6 bottom of screen recess (under the 0.78 m face bottom)
+  { x: -0.02, y: 1.325 }, // 7 top of screen recess (over the 1.30 m face top)
+  { x: 0.025, y: 1.335 }, // 8 speaker panel meets marquee
+  { x: 0.025, y: 1.445 }, // 9 marquee, top front
+  { x: -0.18, y: 1.445 }, // 10 top
+  { x: -0.29, y: 1.35 }, // 11 back top chamfer
+];
+
+/** The bench side-panel outline: the attached seat block from floor to
+ * seat top, body front to the envelope's room edge (4 hard corners). */
+export const SITDOWN_BENCH_SIDE_PROFILE: readonly ProfilePoint[] = [
+  { x: 0.05, y: 0.0 }, // body front meets the bench, floor
+  { x: 0.3, y: 0.0 }, // bench front edge, floor (the envelope edge)
+  { x: 0.3, y: 0.42 }, // seat top at the bench front
+  { x: 0.05, y: 0.42 }, // seat top back at the body front
+];
+
 // --- Part list (Story 2.0: SHELL_PART_MESHES is COMPUTED, never typed) -------
 // Every cabinet part mesh per placement, in build order: the three profiled
 // structural meshes, the front panel, the two side-art decals, the contact
@@ -155,6 +275,71 @@ export const SHELL_PART_LABELS: readonly string[] = [
 
 export const SHELL_PART_MESHES = SHELL_PART_LABELS.length;
 
+// Story 3.6: the sit-down part list — same assembly idiom, the grille-slat
+// trio replaced by the bench trio (bench side panels ride
+// SITDOWN_BENCH_SIDE_PROFILE extrusions; the seat slab is a box between
+// them). The control deck keeps the joystick + two play buttons + start
+// button + overlay labels so the control-overlay signal law rides both
+// shells. 28 parts; the coin-door family stays WORLD-posed as before.
+export const SITDOWN_PART_LABELS: readonly string[] = [
+  "side-panel-left",
+  "side-panel-right",
+  "core",
+  "front-panel",
+  "side-art-left",
+  "side-art-right",
+  "contact-shadow",
+  "screen-bezel",
+  "screen-face",
+  "control-overlay",
+  "joystick-washer",
+  "joystick-shaft",
+  "joystick-ball",
+  "play-button-1-ring",
+  "play-button-1",
+  "play-button-2-ring",
+  "play-button-2",
+  "start-button",
+  "marquee-face",
+  "marquee-retainer-lower",
+  "marquee-retainer-upper",
+  "bench-panel-left",
+  "bench-panel-right",
+  "bench-seat",
+  "coin-door-panel",
+  "coin-slot",
+  "coin-door-frame",
+  "coin-reject-button",
+];
+
+export const SITDOWN_PART_MESHES = SITDOWN_PART_LABELS.length;
+
+// --- The one shell map (Story 3.6) ------------------------------------------
+// One geometry source, keyed not copied: every consumer (scene, seat, the
+// audio panners, collision volumes, gen-placements QA witnesses) reads its
+// shell through this map. A cabinetType outside the two standard shells has
+// no modelled furniture — and the render tier says so LOUDLY (the
+// cardContentFor throw sibling; a silently-defaulting sit-down pinball
+// would dress the wrong room).
+export const SHELL_BY_TYPE: Readonly<Record<string, CabinetShellSpec>> = Object.freeze({
+  "stand-up": SHELL,
+  "sit-down": SITDOWN_SHELL,
+});
+
+/** The shell a placement's cabinetType equips. An undefined type reads as
+ * stand-up (the v1 default the record predates); any OTHER unlisted type —
+ * pinball's corner shell is not modelled until its own epic — throws
+ * naming the type (the loud guard; scene.ts lets it travel). */
+export function shellForType(cabinetType: string | undefined): CabinetShellSpec {
+  const shell = cabinetType === undefined ? SHELL : SHELL_BY_TYPE[cabinetType];
+  if (shell == null) {
+    throw new Error(
+      `shellForType: cabinetType "${cabinetType}" has no modelled Core shell — the standard shells are stand-up and sit-down (Story 3.6); a pinball corner shell lands with its own epic`,
+    );
+  }
+  return shell;
+}
+
 // --- Placement (Story 3.4, AD-10: the authored placement RECORD retires) ----
 // The record shape (CabinetPlacement/ScreenZones, docs in layout.ts) and the
 // placement list itself now belong to the Layout System: layoutRoom() replays
@@ -189,7 +374,7 @@ export interface PlacementGeometry {
   front: Vec2XZ;
 }
 
-export function placementGeometry(slotId: string): PlacementGeometry {
+export function placementGeometry(slotId: string, cabinetType?: string): PlacementGeometry {
   // Story 3.4 (AD-25): a placement may stand on a Wall Slot OR a Pinball
   // Corner slot — both carry the same center/facing/footprint contract, so
   // the geometry law is identical; only the lookup pool grows.
@@ -199,7 +384,12 @@ export function placementGeometry(slotId: string): PlacementGeometry {
   // up x facing — axis-aligned for authored runs (-0 normalized away so
   // exact-equality pins and downstream pose math stay FP-hygienic).
   const r = { x: f.z, z: f.x === 0 ? 0 : -f.x };
-  const depth = SHELL.body.depth / 2;
+  // Story 3.6: the front plane is the SHELL's frontOffset, not body.depth/2
+  // — the sit-down body is shallower than its envelope (the bench fills the
+  // rest). The stand-up shell's frontOffset is body.depth / 2 exactly, so
+  // every stand-up call (cabinetType omitted rides shellForType's default)
+  // stays byte-identical.
+  const depth = shellForType(cabinetType).frontOffset;
   return {
     center: { x: slot.center.x, z: slot.center.z },
     facing: f,
@@ -221,14 +411,18 @@ export function placementByVolumeId(volumeId: string): CabinetPlacement {
 export function cabinetAABB(
   placement: CabinetPlacement,
 ): { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } } {
-  const g = placementGeometry(placement.slotId);
-  const halfAlong = SHELL.body.width / 2;
-  const halfDepth = SHELL.body.depth / 2;
+  // Story 3.6: the collision box is the SHELL's `collision` (the stand-up
+  // box equals its body exactly — byte-identical output), keyed off the
+  // placement's cabinetType so the sit-down volume wraps body + bench.
+  const shell = shellForType(placement.cabinetType);
+  const g = placementGeometry(placement.slotId, placement.cabinetType);
+  const halfAlong = shell.collision.width / 2;
+  const halfDepth = shell.collision.depth / 2;
   const halfX = Math.abs(g.right.x) * halfAlong + Math.abs(g.facing.x) * halfDepth;
   const halfZ = Math.abs(g.right.z) * halfAlong + Math.abs(g.facing.z) * halfDepth;
   return {
     min: { x: g.center.x - halfX, y: 0, z: g.center.z - halfZ },
-    max: { x: g.center.x + halfX, y: SHELL.body.height, z: g.center.z + halfZ },
+    max: { x: g.center.x + halfX, y: shell.collision.height, z: g.center.z + halfZ },
   };
 }
 
@@ -294,7 +488,8 @@ export function closedYaw(facing: Vec2XZ): number {
 }
 
 export function coinDoorPose(volumeId: string, open: boolean): DoorPose {
-  return coinDoorPoseFor(placementGeometry(placementByVolumeId(volumeId).slotId), open);
+  const p = placementByVolumeId(volumeId);
+  return coinDoorPoseFor(placementGeometry(p.slotId, p.cabinetType), open, p.cabinetType);
 }
 
 /** Story 2.6: the SAME coin-door/slot pose law, reachable straight from a
@@ -302,9 +497,12 @@ export function coinDoorPose(volumeId: string, open: boolean): DoorPose {
  * coin-slot pose of EVERY placed cabinet, including test-injected
  * placements that have no entry in the authored volume-id table (the
  * volume-id lookup would throw on them; the geometry never does). */
-export function coinDoorPoseFor(g: ReturnType<typeof placementGeometry>, open: boolean): DoorPose {
-  const door = SHELL.coinDoor;
-  const slot = SHELL.coinSlot;
+export function coinDoorPoseFor(g: ReturnType<typeof placementGeometry>, open: boolean, cabinetType?: string): DoorPose {
+  // Story 3.6: the door/slot dims come from the placement's shell (the
+  // stand-up default keeps the audio-manager and manager.test call sites
+  // byte-identical).
+  const door = shellForType(cabinetType).coinDoor;
+  const slot = shellForType(cabinetType).coinSlot;
   const yaw0 = closedYaw(g.facing);
   // Closed panel centre: on the front plane, half-thickness proud of it.
   const panelX = g.front.x + g.facing.x * (door.thickness / 2);

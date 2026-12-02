@@ -18,7 +18,7 @@ import {
   type LayoutManifestView,
 } from "./layout.ts";
 import { PINBALL_SLOTS, PINBALL_SLOT_REVISION, wallSlots, WALL_SLOT_REVISION, type WallSlot } from "./slot-config.ts";
-import { GLOW_CYAN, GLOW_MARQUEE, GLOW_VIOLET } from "./tokens.ts";
+import { GLOW_CYAN, GLOW_MARQUEE, GLOW_SITDOWN, GLOW_VIOLET } from "./tokens.ts";
 import { INTERIOR, collisionVolumes } from "./collision-volumes.ts";
 import { PINBALL_CORNER } from "./zones.ts";
 
@@ -121,6 +121,26 @@ test("pinball zone bind: cabinetType pinball binds to PINBALL_SLOTS in registrat
     assert.ok(PINBALL_SLOTS.some((s) => s.id === p.slotId), `slotId ${p.slotId} is a Pinball Corner slot`);
     assert.notEqual(p.slotId, PINBALL_CORNER.id);
   }
+});
+
+test("treatment branch (DW-85, Story 3.6): every cabinetType names its own glow token — stand-up GLOW_CYAN, sit-down GLOW_SITDOWN, pinball GLOW_VIOLET — all three in one replay, and sit-down still fills from the Wall Slot pool, never the Pinball Corner (mutation: revert the treatment branch to the 3.4 two-way ternary — the sit-down record falls through to stand-up cyan and ONLY the sit-down hue leg reddens; or route sit-down into the pinball pool — the slot-id leg reddens)", () => {
+  const manifests = new Map([
+    ["std", man("Std")],
+    ["sit", man("Sit", 0, "sit-down")],
+    ["pin", man("Pin", 0, "pinball")],
+  ]);
+  const { placements, refusals } = layoutRoom([reg("std"), reg("sit"), reg("pin")], manifests);
+  assert.equal(refusals.length, 0, "three types, three homes, no refusals (mutation: let sit-down join the pinball pool with only three corner slots — a refusal shows here)");
+  assert.deepEqual(
+    placements.map((p) => `${p.gameId}@${p.slotId}`),
+    ["std@B0", "sit@B1", "pin@P0"],
+    "sit-down claims the NEXT Wall Slot like any standard cabinet — the fill law is treatment-blind (mutation: bind sit-down to PINBALL_SLOTS — red)",
+  );
+  const byId = new Map(placements.map((p) => [p.gameId, p]));
+  assert.equal(byId.get("std")!.hue, GLOW_CYAN, "the stand-up default branch is byte-untouched by the new branch (mutation: reorder so stand-up falls through to the sit-down token — every stand-up leg in this file reddens)");
+  assert.equal(byId.get("sit")!.hue, GLOW_SITDOWN, "the sit-down treatment is the NEW token, distinct from both neighbours (mutation: revert to the two-way ternary — sit-down falls to cyan, red here and in tools/gen-placements.test.ts)");
+  assert.equal(byId.get("pin")!.hue, GLOW_VIOLET, "the pinball branch keeps its zone identity hue (mutation: collapse the branch chain — red)");
+  assert.ok(!placements.find((p) => p.gameId === "sit")!.slotId.startsWith("P"), "sit-down is NOT a Pinball Corner cabinet (mutation: route sit-down to PINBALL_SLOTS — red here and in the gen-placements sit-down leg)");
 });
 
 test("PINBALL_SLOTS config: three pre-declared slots inside the PINBALL_CORNER rect, Wall Slot footprint law, own revision id — and the 1.3 Wall Slot config is byte-untouched beside them (mutation: move a pinball slot outside the rect, or renumber wallSlots to make room — red here and in room.test.ts)", () => {

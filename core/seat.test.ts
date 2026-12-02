@@ -30,6 +30,12 @@
 // never a wait), and a seated Visitor is released by the stand law the same
 // tick the fault lands — pose, door, neutralized input; the guarded faulted
 // instance's attract() is a safe no-op.
+//
+// Story 3.6 tier (DW-77, the sanctioned rig reuse): the shell-keyed pose
+// law (playPoseForPlacement over both modelled shells) and the tick-driven
+// play-view zoom on the same B0 rigs. The zoom follows the machine's
+// mode, not its provenance — the ramp-out leg flips the instance to
+// attract directly, since the drain-driven flip is pinned above.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -38,13 +44,25 @@ import path from "node:path";
 import { createKernelLoop, MS_PER_TICK, type EventRecord } from "./loop.ts";
 import { createInputService, type InputService } from "./input/index.ts";
 import { createPlayerController, EYE_HEIGHT, MOUSE_SENSITIVITY, type PlayerController } from "./player.ts";
-import { createSeatService, PLAY_STANDOFF_M, SEAT_EVENT_WINDOW, playPoseFor, type BusyGate, type SeatKeyMap } from "./seat.ts";
+import {
+  createSeatService,
+  PLAY_STANDOFF_M,
+  PLAY_VIEW_DOMINANCE_FLOOR,
+  PLAY_ZOOM_RAMP_TICKS,
+  SEAT_EVENT_WINDOW,
+  playPoseFor,
+  playPoseForPlacement,
+  playViewDominanceFraction,
+  type BusyGate,
+  type SeatKeyMap,
+} from "./seat.ts";
+import { FOV_DEFAULT } from "./settings.ts";
 import { guardInstance, type GameGuard } from "./containment.ts";
 import { createPatronScheduler } from "./patrons/scheduler.ts";
 import { createFigurePresenter } from "./patrons/presenter.ts";
 import { createGameInstance, type GameInstance, type TickInput } from "./contract/index.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
-import { createCabinetRuntime, placementGeometry, SHELL, type CabinetRuntime } from "./room/cabinets.ts";
+import { createCabinetRuntime, placementGeometry, SHELL, SITDOWN_SHELL, type CabinetPlacement, type CabinetRuntime } from "./room/cabinets.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
 
 const MOON_KEYS: SeatKeyMap = {
@@ -536,4 +554,171 @@ test("1.7 the fault lands mid-seat: the Visitor is released by the stand law in 
   assert.equal(v.seat.state().seated, false, "E never re-sits while the fault stands");
   assert.equal(v.loop.supervisor.faults.length, 1, "exactly one fault record for one injection");
   assert.equal(v.loop.supervisor.faults[0]?.errorId, "moon-patrol.inject#1", "attributable under hook 'inject' (AD-26 shape)");
+});
+
+// --- Story 3.6: the shell-keyed pose law and the play-view zoom (DW-77) ---
+
+const fakeSu = { slotId: "B0", cabinetType: "stand-up" } as CabinetPlacement;
+const fakeSd = { slotId: "B1", cabinetType: "sit-down" } as CabinetPlacement;
+
+test("playPoseForPlacement keys the pose to the shell (Story 3.6): the stand-up fake deep-equals playPoseFor('cabinet-B0') — the census path and the placement path are one law — and the sit-down fake poses at ITS shell's standoff 0.25 / eye 1.2 / pitch to the lower screen centre off B1's front plane; an unmodelled cabinetType dies with a throw naming it (mutation: drop \"sit-down\" from SHELL_BY_TYPE — shellForType throws and this leg plus every sit-down consumer reddens; nudge SITDOWN frontOffset 0.05 -> 0.30 — B1's front plane and the pose x/z shift together, red on the geometry cross-check)", () => {
+  assert.deepEqual(playPoseForPlacement(fakeSu), playPoseFor("cabinet-B0"), "placement path == census path for stand-up, byte-for-byte (mutation: make the stand-up path read a different constant than the map — the 1.5 pose pins above and this equality part company)");
+  const g = placementGeometry("B1", "sit-down");
+  const pose = playPoseForPlacement(fakeSd);
+  const s = SITDOWN_SHELL;
+  assert.ok(
+    Math.abs(pose.x - (g.front.x + g.facing.x * s.play.standoff)) < EPS && Math.abs(pose.z - (g.front.z + g.facing.z * s.play.standoff)) < EPS,
+    "sit-down chair: 0.25 m off B1's front plane — the SITDOWN standoff, not the stand-up 0.8",
+  );
+  assert.equal(pose.yaw, Math.atan2(g.facing.x, g.facing.z), "the same facing->yaw law serves both shells");
+  assert.ok(
+    Math.abs(pose.pitch - Math.atan2(s.screen.centerY - s.play.eyeHeight, s.play.standoff)) < EPS,
+    "pitch reads down from the SITDOWN eye (1.20) at the lower screen centre (0.97) (mutation: hardcode the stand-up eye — the sit-down pitch reddens, and the stand-up cross-pin to EYE_HEIGHT above keeps its own law)",
+  );
+  assert.throws(
+    () => playPoseForPlacement({ slotId: "B0", cabinetType: "pinball" } as CabinetPlacement),
+    /pinball/,
+    "the throw names the unmodelled type (mutation: let an unknown type fall through to the stand-up shell — no throw here, red)",
+  );
+});
+
+test("play-view zoom is tick state, never FOV (DW-77): the sit tick starts the PLAY_ZOOM_RAMP_TICKS ramp at once, the view pose lerps linearly from the sit standoff to the shell's closeStandoff with pitch re-aimed and y at the EYE_HEIGHT mirror, caps EXACTLY at the close pose without overshoot, ramps back out one tick at a time when the machine leaves play, re-enters the ramp on an Enter-restart (mode read after the restart), and leaves with the chair; playViewPose() is a pure read and the player teleport never moves (mutation: PLAY_ZOOM_RAMP_TICKS = 0 — zoomTicks never advances under the cap test, the 'exactly the close pose after 120 play ticks' leg reddens, and the main-boot-qa pump witness reddens with it)", () => {
+  const v = walkToB0();
+  v.key("KeyE", true); v.tick(); v.key("KeyE", false); // open
+  v.key("KeyE", true); v.tick(); v.key("KeyE", false); // sit — the seat system steps in the SAME tick: zoomTicks = 1
+  const g = placementGeometry("B0");
+  const viewAt = (k: number) => {
+    const frac = k / PLAY_ZOOM_RAMP_TICKS;
+    const standoff = SHELL.play.standoff + (SHELL.play.closeStandoff - SHELL.play.standoff) * frac;
+    return {
+      x: g.front.x + g.facing.x * standoff,
+      y: SHELL.play.eyeHeight,
+      z: g.front.z + g.facing.z * standoff,
+      yaw: Math.atan2(g.facing.x, g.facing.z),
+      pitch: Math.atan2(SHELL.screen.centerY - SHELL.play.eyeHeight, standoff),
+    };
+  };
+  const near = (msg: string) => {
+    const a = v.seat.playViewPose();
+    assert.ok(a !== null, `${msg}: the zoom is engaged`);
+    const b = viewAt(msgK);
+    for (const k of ["x", "y", "z", "yaw", "pitch"] as const) {
+      assert.ok(Math.abs(a![k] - b[k]) < EPS, `${msg}: ${k} on the tick-ramped pose`);
+    }
+  };
+  let msgK = 1;
+  assert.ok(v.seat.playViewPose() !== null, "the ramp is live on the sit tick itself (systems run player -> patrons -> seat in one tick)");
+  near("sit tick");
+  assert.ok(Math.abs(v.player.state.z - playPoseFor("cabinet-B0").z) < EPS, "the CHAIR stays on the sit pose — the zoom is camera-view state, the teleport never moved (the entry-dolly precedent)");
+  const read = v.seat.playViewPose();
+  assert.ok(read !== null);
+  for (let i = 0; i < 5; i++) assert.deepEqual(v.seat.playViewPose(), read, "playViewPose is a READ: five reads never advance the ramp (frame() renders tick state; step() owns the clock)");
+  for (let i = 0; i < PLAY_ZOOM_RAMP_TICKS - 1; i++) v.tick();
+  msgK = PLAY_ZOOM_RAMP_TICKS;
+  near("ramp cap");
+  assert.ok(
+    Math.abs(v.seat.playViewPose()!.x - (g.front.x + g.facing.x * SHELL.play.closeStandoff)) < EPS,
+    "the capped view stands exactly at the shell's closeStandoff — the pinned close pose is reachable by tick arithmetic alone",
+  );
+  const capped = v.seat.playViewPose();
+  assert.ok(capped !== null);
+  for (let i = 0; i < 60; i++) v.tick();
+  assert.deepEqual(v.seat.playViewPose(), capped, "the cap holds: play ticks past the ramp never overshoot the close pose");
+  // out of play — the zoom reads the machine's mode; the drain-driven flip is pinned above, the mode here flips directly.
+  v.instance.attract();
+  v.tick();
+  msgK = PLAY_ZOOM_RAMP_TICKS - 1;
+  near("one tick out of play");
+  for (let i = 0; i < PLAY_ZOOM_RAMP_TICKS - 61; i++) v.tick();
+  msgK = 60;
+  near("mid ramp-out");
+  // Enter at attract restarts play — the mode is read AFTER the restart, so the SAME tick steps back IN.
+  v.key("Enter", true); v.tick(); v.key("Enter", false);
+  assert.equal(v.instance.mode(), "play", "the Enter edge restarted the seated machine");
+  msgK = 61;
+  near("Enter-restart re-entry");
+  // stand: the zoom is chair state — it leaves with the chair, door and pose law intact.
+  v.key("KeyE", true); v.tick(); v.key("KeyE", false);
+  assert.equal(v.seat.playViewPose(), null, "standing drops the zoom with the chair — no stale close pose behind a standing Visitor");
+  // fresh chair: open, sit again — the ramp restarts from the sit pose, not from the old 60.
+  v.key("KeyE", true); v.tick(); v.key("KeyE", false); // open
+  v.key("KeyE", true); v.tick(); v.key("KeyE", false); // sit
+  assert.equal(v.instance.mode(), "play", "the second sit pulls play again");
+  msgK = 1;
+  near("fresh chair");
+});
+
+test("the pinned poses' screen dominance is computed, never rendered (DW-77 fit law): the floor is the named 0.6; stand-up sits at 0.56 UNDER it (the DW-77 problem the zoom exists to fix) and reaches 0.79 at its close pose; sit-down carries the 0.52 m face panel from the chair already — 1.37 at sit, 1.66 at close, vertical FOV overflow even before the zoom; the fraction is monotone as the standoff shrinks; and the seat.ts comment cites THESE numbers (mutation: widen PLAY_VIEW_DOMINANCE_FLOOR to 0.9 — the stand-up close pose 0.79 fails the floor; key the fraction on a fixed shell instead of shellForType(placement.cabinetType) — the sit-down legs fall onto stand-up numbers; shrink the SITDOWN screen face back to the 0.36 m draft — 1.37/1.66 collapse to 0.93/1.11, the overflow leg and the comment pin reddens, and the scene build would meanwhile die on drawScreen's attract-above-NEXT law)", () => {
+  assert.equal(PLAY_VIEW_DOMINANCE_FLOOR, 0.6);
+  assert.equal(FOV_DEFAULT, 60, "the shipped vertical FOV the fit law divides by is settings' own default (applyRows owns the camera FOV; this law reads the same number, never writes it)");
+  const frac = (pl: CabinetPlacement, standoff: number) => playViewDominanceFraction(pl, standoff, FOV_DEFAULT);
+  const suSit = frac(fakeSu, SHELL.play.standoff);
+  const suClose = frac(fakeSu, SHELL.play.closeStandoff);
+  const sdSit = frac(fakeSd, SITDOWN_SHELL.play.standoff);
+  const sdClose = frac(fakeSd, SITDOWN_SHELL.play.closeStandoff);
+  assert.ok(suSit < PLAY_VIEW_DOMINANCE_FLOOR, `stand-up's SIT pose sits under the floor — the DW-77 problem itself (${suSit.toFixed(3)})`);
+  assert.ok(suClose > PLAY_VIEW_DOMINANCE_FLOOR, `the pinned stand-up close pose clears the floor (${suClose.toFixed(3)} >= 0.6) — mutation M3: raise the floor to 0.9 and THIS leg reddens`);
+  assert.ok(sdSit > PLAY_VIEW_DOMINANCE_FLOOR, `sit-down needs no fix even at its sit pose (${sdSit.toFixed(3)})`);
+  assert.ok(sdSit > 1, `the sit-down face overflows the vertical FOV from the chair already (${sdSit.toFixed(3)} > 1) — the face law (attract cap + scan band + the authored 0.18 m NEXT floor on a two-word title) forces a >= 0.50 m face, and a sit-down Cabinet is made to be read from the bench`);
+  assert.ok(sdClose > sdSit, "the sit-down close pose dominates further still");
+  assert.ok(
+    Math.abs(suSit - 0.56) < 0.01 && Math.abs(suClose - 0.79) < 0.01 && Math.abs(sdSit - 1.37) < 0.01 && Math.abs(sdClose - 1.66) < 0.01,
+    "the seat.ts dominance comment cites these four — a shell-dim edit moves the math and reddens here instead of leaving the prose stale",
+  );
+});
+
+// --- Story 3.6 (AC3 integration limb): the seam stands a sit-down cabinet --
+// in the seat SERVICE. The pure pose laws above key both shells; this leg runs
+// the sit/stand ladder itself through the SeatTrackEntry.placement seam the
+// seam's own comment names — the scheduler's break-time handover (takeOver)
+// seats the rig cabinet without a census coin door, and the exact-restore,
+// zoom-to-the-sit-down-close-pose, and attract-return laws ride the seam.
+// (mutation: hard-key SHELL inside playViewPose — the capped view falls onto
+// the stand-up closeStandoff 0.5/eye 1.6/pitch and this leg reddens while the
+// B0 zoom legs above stay green; delete the seam — placementFor throws here on
+// the never-registered "cabinet-SD1".)
+test("the placement seam stands a sit-down cabinet through the seat service (Story 3.6 AC3): takeOver teleports to the SITDOWN play pose off B1, the view ramps to the sit-down closeStandoff 0.15 at the 1.20 m bench eye with the pitch re-aimed, and standing exact-restores the walk pose with the zoom gone and the machine back in attract", () => {
+  const v = rig(() => 4242);
+  const entry = gameRegistry.find((e) => e.id === "moon-patrol")!;
+  const sdInstance = createGameInstance(entry.createSim, entry.seed ?? 0);
+  const sdInput: TickInput = { controls: {} };
+  v.seat.track({
+    volumeId: "cabinet-SD1",
+    gameId: "sitdown-rig-fake",
+    instance: sdInstance,
+    input: sdInput,
+    controls: entry.controls!,
+    keys: MOON_KEYS,
+    placement: fakeSd,
+  });
+  const before = poseOf(v.player);
+  assert.ok(v.seat.takeOver("cabinet-SD1"), "the handover law seats the sit-down cabinet through the seam");
+  assert.equal(v.seat.state().volumeId, "cabinet-SD1", "the chair binds to the seam cabinet, not the census B0");
+  const sit = playPoseForPlacement(fakeSd);
+  const s = v.player.state;
+  for (const k of ["x", "z", "yaw", "pitch"] as const) {
+    assert.ok(Math.abs(s[k] - sit[k]) < EPS, `the sit teleport lands on the SITDOWN play pose (${k}) — the seam placement, not the B0 census lookup`);
+  }
+  assert.equal(sdInstance.mode(), "play", "the handover pulled play through the seed (the sit law is type-blind)");
+  // takeOver does NOT burn a tick the way the E-press sit does (that one sits
+  // inside a tick where seat.step already steps the ramp to 1), so the full
+  // PLAY_ZOOM_RAMP_TICKS steps are owed before the cap.
+  for (let i = 0; i < PLAY_ZOOM_RAMP_TICKS; i++) v.tick();
+  const capped = v.seat.playViewPose();
+  assert.ok(capped !== null, "the zoom engages on the seam cabinet too");
+  const g = placementGeometry("B1", "sit-down");
+  // B1's facing is the z axis (back row), so the standoff law must be measured
+  // on z — an x-only pin would ride 0/0 and stand no matter the standoff.
+  assert.ok(Math.abs(capped.x - (g.front.x + g.facing.x * SITDOWN_SHELL.play.closeStandoff)) < EPS && Math.abs(capped.z - (g.front.z + g.facing.z * SITDOWN_SHELL.play.closeStandoff)) < EPS, "the capped view stands 0.15 m off B1's SITDOWN front plane — the sit-down closeStandoff, not the stand-up 0.5 (mutation: stand-up standoff 0.5 on this shell moves z, red)");
+  assert.ok(Math.abs(capped.y - SITDOWN_SHELL.play.eyeHeight) < EPS, "the capped eye rides the 1.20 m bench eye (mutation: shell-key the view on SHELL and the 1.6 mirror lands here, red)");
+  assert.ok(Math.abs(capped.pitch - Math.atan2(SITDOWN_SHELL.screen.centerY - SITDOWN_SHELL.play.eyeHeight, SITDOWN_SHELL.play.closeStandoff)) < EPS, "the capped pitch re-aims down to the lower screen centre");
+  assert.equal(v.seat.seatedAt("cabinet-B0"), false, "the chair sits at the seam cabinet only — the census B0 never gains a chair (the shipped room is untouched)");
+  v.seat.handleInteract("cabinet-SD1"); // stand: the coin-door guard skips the never-registered door
+  assert.equal(v.seat.state().seated, false, "standing releases the chair");
+  const after = poseOf(v.player);
+  for (const k of ["x", "z", "yaw", "pitch"] as const) {
+    assert.ok(Math.abs(after[k] - before[k]) < EPS, `stand exact-restores the pre-sit pose (${k}) — the 1.5 law rides the seam cabinet unchanged`);
+  }
+  assert.equal(v.seat.playViewPose(), null, "the zoom leaves with the chair");
+  assert.equal(sdInstance.mode(), "attract", "stand puts the seam machine back to attract");
 });

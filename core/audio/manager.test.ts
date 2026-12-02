@@ -13,7 +13,7 @@ import { math } from "../contract/index.ts";
 import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
 import { ENTRY_STREET_VIEW, type EntryPhase, type EntryPose, type EntryState } from "../entry.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "../room/collision-volumes.ts";
-import { cabinetPlacements, coinDoorPose, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
+import { cabinetPlacements, coinDoorPose, coinDoorPoseFor, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
 import { GLOW_CYAN, GLOW_MARQUEE } from "../room/tokens.ts";
 import { EYE_HEIGHT, createPlayerController, type PlayerState } from "../player.ts";
 import { ATTRACT_DWELL_TICKS, createPatronScheduler, type Occupancy } from "../patrons/scheduler.ts";
@@ -1171,4 +1171,39 @@ test("AD-3: no wall-clock identifiers in core/audio; the audio clock stays confi
       assert.equal(clockReads.length, 0, `${file}: the law path never sees time`);
     }
   }
+});
+
+// --- Story 3.6 (the one-geometry-source law reaches the audio tier) ---------
+// The shell-keyed cue-panner pose has no stand-up sibling that could catch a
+// sit-down regression: every other rig in this suite omits cabinetType (the
+// stand-up default). This leg injects a B1 sit-down placement and pins the
+// panner positions to the SITDOWN shell's own geometry.
+test("Story 3.6: an injected sit-down placement's cue panner sits at the SITDOWN shell's closed coin-slot pose, not the stand-up one — the one-geometry-source law reaches the audio tier (mutation: drop the cabinetType argument from manager.ts's placementGeometry/coinDoorPoseFor calls — B1's pair lands on the stand-up front plane/slot pose and the deepEqual reddens while every stand-up rig stays green)", () => {
+  const placements: readonly CabinetPlacement[] = [
+    twoPlacements[0]!,
+    { ...twoPlacements[1]!, cabinetType: "sit-down" },
+  ];
+  const rig = createFakeGraph("suspended");
+  const entryKit = makeEntry("control", 1);
+  const playerKit = makePlayer();
+  createAudioManager({
+    graph: rig.graph,
+    registry,
+    scheduler: makeSchedulerTwo({ B0: "attract", B1: "attract" }),
+    player: playerKit.player,
+    entry: entryKit.entry,
+    placements,
+  });
+  const b0c = placementGeometry("B0").center;
+  const b0Slot = coinDoorPoseFor(placementGeometry("B0"), false).slot;
+  const b1g = placementGeometry("B1", "sit-down");
+  const b1Slot = coinDoorPoseFor(b1g, false, "sit-down").slot;
+  const b1StandupSlot = coinDoorPoseFor(placementGeometry("B1"), false).slot;
+  assert.notDeepEqual(b1Slot, b1StandupSlot, "the two shells' closed-slot poses genuinely differ (frontOffset 0.05 vs 0.30 moves the front plane, the sit-down slot rides centerY 0.54 not 0.58) — the pin below can only land on the sit-down one");
+  assert.deepEqual(rig.pannerPositions, [
+    { x: b0c.x, y: SPEAKER_HEIGHT_M, z: b0c.z },
+    { x: b0Slot.x, y: b0Slot.y, z: b0Slot.z },
+    { x: b1g.center.x, y: SPEAKER_HEIGHT_M, z: b1g.center.z },
+    { x: b1Slot.x, y: b1Slot.y, z: b1Slot.z },
+  ], "panner creation order: B0's attract+cue pair byte-identical to the 2.6 law, B1's pair keyed off its shell — the claim confirmation lands at the sit-down coin slot (UX-DR25, per shell)");
 });
