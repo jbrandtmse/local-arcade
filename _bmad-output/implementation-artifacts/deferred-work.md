@@ -578,3 +578,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint QA stage + review pass 2 row 18 | severity: low | fix-risk: low | footprint: repo-checkout-config
 - evidence: QA M-D line in tests/test-summary.md; CR pass 2 verified all 7 restores sha256sum-identical with the idiom; blob set already LF-normalized
 - 2026-12-02T08:43:27Z status=routed owner=burndown by=cr note=one-line hygiene fix (*.mjs,*.json,*.yml text eol=lf) pins checkout shape; repo-wide checkout-behavior change = owner call, not a review-stage patch; next tooling story or owner
+
+### DW-96: Sit-down comfort/play-view numbers (shell dims, seated eye height, play-standoff, zoom ramp ticks, dominance floor) are provisional named constants at named-constant tier (DW-60 precedent); finals belong to 3.7's one-config threshold pass
+- source: 3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
+- evidence: spec-3-6 deferred item 1; core/room/cabinets.ts, core/seat.ts named constants
+- 2026-12-02T16:21:08Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=3.7 one-config pass finalizes; DW-60 precedent posture
+
+### DW-97: Perceptual halves of 3.6 CLI-unfalsifiable: screen-dominance as felt + QUEUED subtext reading as queue confirmation to a first-time visitor — ride 3.7 L2 browser tier, documented L3 seat, DW-67 assistive-tech leg; analytic dominance fit law is the CLI stand-in
+- source: 3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife spec frontmatter deferred | severity: med | fix-risk: low | footprint: in-epic
+- evidence: spec-3-6 deferred item 2; core/seat.ts, core/room/surfaces.ts; DW-91 sibling (real-witness rides 3.7)
+- 2026-12-02T16:21:08Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=3.7 L2 audit + DW-67 leg witness; analytic fit law pinned at seat tier meanwhile
