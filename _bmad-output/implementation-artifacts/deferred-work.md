@@ -545,3 +545,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-4-the-layout-system-placement-is-a-pure-build-time-function | severity: low | fix-risk: low | footprint: in-story
 - evidence: refusal is correct; only citation actionability lags; blocker ids exist in aisle machinery
 - 2026-12-01T23:24:21Z status=wontfix-theoretical owner=3-4-the-layout-system-placement-is-a-pure-build-time-function by=cr note=reopen_if: DW-87 tool-side aisle-exit seam lands — pin blocker-naming with it
+
+### DW-90: Per-game seat-key table keeps a Core home (SEAT_KEYS moved main.ts -> core/input/seat-keys.ts): adding Game #2 still edits a Core data row — FR-8 zero-Core-registration tension inherited, not introduced; 3.9 must decide the binding home (game data asset or Manifest extension) before SM-2 can claim zero-Core registration honestly
+- source: 3-5 spec frontmatter deferred | severity: med | fix-risk: med | footprint: in-epic
+- evidence: spec-3-5 deferred item 1; core/input/seat-keys.ts; cross-pin core/seat-controls.test.ts:260-268 survives the move
+- 2026-12-02T05:07:42Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=harvest note=binding-home decision gates SM-2 claim; card CONTROLS derivation + kernel routing share this one table until 3.9 moves it
+
+### DW-91: character-lint wrap model CARD_EM_WIDTH 0.55 is (inference): no webfont ships and no browser measurement exists in this pipeline; constant chosen above fallback-stack average advance (Archivo Narrow ~0.45-0.50em, Arial ~0.50em) so the fit law dominates what the sealed bundle draws — the real-font witness is the L2 browser tier (3.7)
+- source: 3-5 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
+- evidence: spec-3-5 deferred item 2; core/room/cards.ts CARD_EM_WIDTH; label stays in module header
+- 2026-12-02T05:07:42Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=reopen_if: 3.7 L2 audit exercises real-font text metrics; lead CLI smoke cannot witness glyph advance
