@@ -111,3 +111,4 @@
 2026-12-02T08:50:22Z	Story 3.5	fresh_check	env=clean-checkout tests=120 result=pass order=forward,reverse env_path=/tmp/fresh-35@4447549 note=node24_runner_autocrlf_input_restore_idiom_verified
 2026-12-02T08:50:22Z	Story 3.5	committed	sha=4447549 submodules= ci=gh runs=46843727053 result=success intermediates=bf12736:46814718671:success,b79f176:46823058717:success
 2026-12-02T08:50:22Z	Story 3.5	story_cycle	plan_to_commit_min=~546 implement_passes=1 reviews=1 rework_iterations=0 ci_runs=3 ci_green=3 fresh_caught=0 smoke_caught=0 cr_entries=19_high0_med5_low14_all_resolved note=zero_rework;QA_closed_canvas_scoping_gap;CR_split-law_fix;3_human_rows_DW-93/94/95+DW-79_occurrence
+2026-12-02T08:52:19Z	Story 3.6	stage_spawned	stage=plan spawn_at=2026-12-02T08:52:19Z agent_name=3-6-sit-down-shell-plan-1
