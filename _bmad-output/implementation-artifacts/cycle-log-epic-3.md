@@ -96,3 +96,5 @@
 2026-12-01T23:30:55Z	Story 3.4	committed	sha=580e6d8 submodules= ci=gh runs=46769610566 result=success intermediates=d5739f2:46753135878:success,149974d:46743767726:success
 2026-12-01T23:30:55Z	Story 3.4	story_cycle	plan_to_commit_min=~411 implement_passes=1 reviews=1 rework_iterations=0 ci_runs=3 ci_green=3 fresh_caught=0 smoke_caught=0 cr_entries=8_high0_med2_low6_all_resolved
 2026-12-01T23:32:57Z	Story 3.5	stage_spawned	stage=plan spawn_at=2026-12-01T23:32:57Z agent_name=3-5-instruction-cards-plan-1 cycle_iteration=1
+2026-12-02T00:49:22Z	Story 3.5	story_created	spawn_at=2026-12-01T23:32:57Z path=_bmad-output/implementation-artifacts/spec-3-5-instruction-cards-from-the-manifest-and-the-character-lint.md build_status=ready-for-dev spec_tokens=~4100 epic_context=reused(iter-4)
+2026-12-02T00:49:22Z	Story 3.5	spec_validated	service_introducing=true integration_ac=present adr_constrained_acs=AD-24,AD-11,AD-12,AD-9,AD-10,AD-1,AD-25,AD-7,AD-8,AD-18,AD-21 decision_dependency=none sections_created=none owned_ledger=DW-21,DW-78 addressed=2 declined=0 mutates_shared_runtime=false note=oversized_warning_carried(3.4-precedent-proceeds-single-pass)
