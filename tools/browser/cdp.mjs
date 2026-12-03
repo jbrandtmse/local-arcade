@@ -25,6 +25,17 @@ export class CdpClient {
     this.pending = new Map();
     this.handlers = new Map(); // method -> Set<cb>
     ws.addEventListener("message", (ev) => this.onMessage(String(ev.data)));
+    // A dead socket must not strand its in-flight commands: every pending
+    // send() REJECTS on close/error, so a browser that dies mid-run reddens
+    // the audit's leg (the harness-error path) instead of hanging the whole
+    // audit forever (the killed-browser posture, witnessed by
+    // tools/browser/cdp-qa.test.ts at both tiers).
+    const failPending = (reason) => {
+      for (const p of this.pending.values()) p.reject(new Error(`CDP ${p.method} aborted: ${reason}`));
+      this.pending.clear();
+    };
+    ws.addEventListener("close", () => failPending("connection closed"));
+    ws.addEventListener("error", () => failPending("connection error"));
   }
 
   onMessage(raw) {
@@ -65,6 +76,10 @@ export class CdpClient {
   }
 
   send(method, params = {}, sessionId = undefined) {
+    // A closed/closing socket DROPS sent frames silently (observed at the
+    // cdp-qa tier: after a killed browser, ws.send neither throws nor
+    // answers) — reject at once instead of stranding a pending id.
+    if (this.ws.readyState >= 2) return Promise.reject(new Error(`CDP ${method} not sent: connection closed`));
     const id = this.nextId++;
     const frame = { id, method, params };
     if (sessionId != null) frame.sessionId = sessionId;
