@@ -84,6 +84,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-24T14:40:31Z occurrence=1-7-fault-containment-a-broken-game-never-kills-the-room
 - 2026-11-25T10:56:59Z owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=burndown note=browser-harness_tier_is_planned_Epic_3_scope_executed-host_tests_need_it;bullet_in_epics.md_3.2
 - 2026-12-01T05:32:17Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note="declined at Story 3.2 CR: browser-executed tier belongs to 3.7 L2 audits (3.15 re-verify); headless-browser runner would be a new third-party CI dep"
+- 2026-12-03T12:31:36Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=executed browser host live: boot + 23-leg audit drives real main.ts via CDP trusted input; boot/glue tiers re-anchored
 
 ### DW-13: requestPointerLock synchronous throw escapes the promise catch, logging to console and breaking AC3 silent denial; no target engine throws synchronously
 - source: _bmad-output/implementation-artifacts/spec-1-2-first-person-walk-look-and-move-no-prompts.md | severity: low | fix-risk: low | footprint: in-story
@@ -105,6 +106,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-27T08:07:29Z occurrence=2-1-core-audio-manager-attract-sound-that-occludes-and-swells by=lead note=audio-glue legs (AudioContext construction, gesture-resume, live param actuation) pinned only at source/fake tier; lead smoke walk is this story's runtime check
 - 2026-11-27T18:46:13Z occurrence=2-2-the-proximity-ladder-and-the-seated-focus-mix-tuned-in by=lead note=by-ear read-claims (doorway ladder ordering, approach swell, seated collapse tuned-in) pinned only at param/fake tier; same browser/audio-runtime tier; DW-52 dropped as this occurrence's duplicate
 - 2026-12-01T05:32:18Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note="declined at Story 3.2 CR: browser-executed tier belongs to 3.7 L2 audits (3.15 re-verify); headless-browser runner would be a new third-party CI dep"
+- 2026-12-03T12:31:36Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=real-THREE rendered legs (renderer-posture, screenshot-proxy, visual-order) executed in headless-Chrome 23-leg census
 
 ### DW-16: Front wall open above the door head: no lintel volume over the door gap (visible see-through band y 2.1-3.0 when looking up at the door; 13cm recess behind the panel)
 - source: spec-1-3-the-arcade-room-slots-pillars-zones-and-the-roadmap-wall.md | severity: med | fix-risk: med | footprint: in-story
@@ -280,6 +282,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-2-0 frontmatter deferred: #1; core/main-glue.test.ts:126-140 pins + executed-tier-waits note; same tier as DW-15/DW-12
 - 2026-11-26T15:34:55Z status=routed owner=3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil by=harvest note=same browser-harness tier as DW-15; Epic-3 3.2/3.15 harness closes it; pre-existing posture, not caused by 2.0
 - 2026-12-01T05:32:18Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note="declined at Story 3.2 CR: browser-executed tier belongs to 3.7 L2 audits (3.15 re-verify); headless-browser runner would be a new third-party CI dep"
+- 2026-12-03T12:31:37Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=renderer-posture leg shipped; NoToneMapping clone build reddened it (CR-recovered Rule-19 witness)
 
 ### DW-45: Owner-authored contradiction: screen-brightest law cannot hold literally against the brief's fixed emissive pair - marquee 1.2 tone-maps to 0.804 above screen 1.0 at 0.763 under the measured ACES curve; literal screen-brightest needs a brief amendment
 - source: story 2.0 implement deferred: | severity: low | fix-risk: low | footprint: small
@@ -313,11 +316,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-2-1-core-audio-manager-attract-sound-that-occludes-and-swells.md | severity: low | fix-risk: low | footprint: in-epic
 - evidence: occlusion.ts segEntryT shrinks each slab without a max-clamp; the authored list is safe (thinnest leg door-front z 0.120); dev review named the general clamp a 3.7 pass but the injectable seam carries no pin.
 - 2026-11-27T07:46:05Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=cr note=general thin-occluder clamp lands with 3.7's authored audio pass; the invariant pin keeps the authored list honest until then
+- 2026-12-03T12:31:37Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=clipAxis thin-volume clamp; witness guards-deleted -> injected-thin occlusion pin red
 
 ### DW-51: Story 2.1's 3.7 hand-offs were prose-only, invisible to the drain: final profile/smoothing/dwell/dead-band/panner numbers, overlapping-recipe amp-sum build note, 1.3/2.1 rayclip unification
 - source: spec-2-1-core-audio-manager-attract-sound-that-occludes-and-swells.md | severity: low | fix-risk: med | footprint: in-epic
 - evidence: The Auto Run Result follow-up recommendation lists them; deferred-work.md received only DW-47 at dev_complete, so the burn-down drain could not see the rest.
 - 2026-11-27T07:46:05Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=cr note=3.7's plan spawn receives these via its ledger slice and must address or decline each leg (Rule 17)
+- 2026-12-03T12:31:38Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=one-config home core/tuning.ts carries the 2.1 hand-off numbers as labelled rows + shared clipAxis export (rayclip unification)
 
 ### DW-52: 2.2 by-ear read-claims (doorway ordering mix, approach swell, seated collapse tuned-in) have no executed browser/audio-runtime tier
 - source: spec-2-2-the-proximity-ladder-and-the-seated-focus-mix-tuned-in.md frontmatter deferred: | severity: low | fix-risk: med | footprint: cross-cutting
@@ -330,11 +335,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: one root cause behind BH-4 + EG-1/EG-2; real behavior, unreachable in shipped data (sole authored placement embeds its attract recipe); documented in core/audio/budget.ts header; law keys on placement until 3.7 rules the authored-data call
 - 2026-11-27T14:12:01Z status=open owner=2-2-the-proximity-ladder-and-the-seated-focus-mix-tuned-in by=harvest note=authored-data call for 3.7
 - 2026-11-27T18:46:14Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=authored-data/law call: never-sounding recipe-less cabinet can budget-silence or ladder-duck real machines; address or decline together with DW-50/DW-51/DW-54 at 3.7
+- 2026-12-03T12:31:38Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=hasRecipe filter; witness drop -> budget-qa 3/4 red, discriminating pair leg stays green by design
 
 ### DW-54: Seated (visitor-occupied) cabinets hold no budget priority: in a 4+ awake-chain room the farthest seated machine can fall out of the NEAREST_N selection while every other mix layer treats it as the focus center
 - source: spec-2-2-the-proximity-ladder-and-the-seated-focus-mix-tuned-in | severity: med | fix-risk: med | footprint: in-epic
 - evidence: uniform nearest-N is spec-prescribed and the seated chain's attract is gate-silent today, so no audible harm in shipped data; room growth plus play-mode audio over the focused chain is the authored-law call; mechanism-adjacent to DW-53
 - 2026-11-27T18:33:55Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=cr note=address or decline with DW-50/DW-51/DW-53; a focus-priority leg in computeBudget would be the shape if wanted
+- 2026-12-03T12:31:38Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=seated-priority sort term; witness drop -> exactly the 2 order legs red
 
 ### DW-55: player.teleport debug seam nulls camera pitch -> black render (pitch stays null; keyboard keeps working; fresh reload renders fine)
 - source: lead-smoke Story 2.2 (browser on :5173) | severity: low | fix-risk: low | footprint: in-epic
@@ -347,29 +354,34 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: no browser-E2E harness until Epic 3 (same posture as 2.1/2.2 deferred items); a law-value edit keeping every literal pin green changes what is seen — only the smoke walk sees it; pinned in core/room/atmosphere.test.ts, scene.test.ts, cabinets.test.ts real-three tier
 - 2026-11-28T00:39:10Z status=open owner=2-3-light-spill-and-atmospheric-depth-the-graphics-rung-works-al by=harvest note=
 - 2026-11-28T05:52:45Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=residual: by-sight visual read of the 2.3 haze/bleed/gradient stays unexecuted; lead smoke reads arcadeDebug.atmosphere numbers only; 3.7 L2 whole-room audit owns the authored-numbers pass, executed browser harness lands Epic 3
+- 2026-12-03T12:31:39Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=visual-order + screenshot-proxy legs executed at census-1; multi-cabinet residual tracked by DW-57/DW-100
 
 ### DW-57: atmosphere/spill tier authored against the shipped room (one placement B0 + authored pillar pair); multi-cabinet legs pinned only via synthetic injected placements at authored slot ids — behavior under final authored room contents is Story 3.7's call
 - source: harvest Story 2.3 (spec frontmatter deferred) | severity: low | fix-risk: low | footprint: cross-epic
 - evidence: atmosphere.test.ts fixtures + spillAnchors consumers; room growth is the ledger's job (AD-9/AD-10); mirrors 2.2's review-upheld injected-B0/B1 posture
 - 2026-11-28T00:39:10Z status=open owner=2-3-light-spill-and-atmospheric-depth-the-graphics-rung-works-al by=harvest note=
 - 2026-11-28T05:52:46Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=residual: tier mounts from placement/volume records; behavior under final authored room contents (multi-cabinet, wider occluder sets) unpinned beyond synthetic legs; 3.7 authored-data pass owns room-growth call and reach retune (DW-58 distinctness rides)
+- 2026-12-03T12:31:43Z owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=lead note=census-2 authored-room legs ride the 3.9 placement bump; at census-1 the audit walks exactly what ships (3.7 spec_validated partly-declined limb)
 
 ### DW-58: Boot-tier light attribution needs CABINET_LIGHT_REACH and SPILL_REACH_M to stay distinct
 - source: spec-2-3-light-spill-and-atmospheric-depth-the-graphics-rung-works-al.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: main-boot-qa.test.ts pairLights filters distance===CABINET_LIGHT_REACH, bleedLights slices the trailing 8 PointLights; a retune equalizing the reaches shifts attribution
 - 2026-11-28T05:43:10Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=cr note=QA harvest candidate: 3.7 re-tunes reaches together - keep distinct or rework the attribution idiom
+- 2026-12-03T12:31:39Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=CABINET_LIGHT_REACH=4 vs SPILL_REACH_M=5 distinct by law + light-reach-attribution leg executed
 
 ### DW-59: no executed browser/AT tier for Settings-page rendered claims (panel overlay layout/scroll/stacking, focus ring as rendered, real matchMedia, real pointer-lock release, assistive-tech read) — structure/style-literal + boot tier is the falsifiable tier this story
 - source: harvest Story 2.4 (spec frontmatter deferred) | severity: low | fix-risk: low | footprint: cross-epic
 - evidence: same posture as 2.1/2.2/2.3 deferred items; browser-E2E harness lands Epic 3, M1 walk 2.6; pinned in core/settings-ui.test.ts style/aria pins + core/main-boot-qa.test.ts matchMedia/localStorage fakes; BH-2 panel-visibility fix rides this gap
 - 2026-11-28T14:02:48Z status=open owner=2-4-the-settings-page-comfort-presets-on-at-first-visit by=harvest note=
 - 2026-11-28T17:18:20Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: no executed browser/AT tier exists in Epic 2 by design; 3.7 lands the L2 browser-automation audit (screenshot proxy, framerate floor) — panel overlay layout/scroll/stacking + focus-ring-as-rendered + real matchMedia + real pointer-lock release ride that tier; assistive-tech read remains unclaimed anywhere in Epic 3 — recheck at the epic-2 burndown gate for the decision sheet if 3.7's ACs still do not name it
+- 2026-12-03T12:31:40Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=settings-rendered, settings-mid-lock, site-contrast, issues-intercept, reduced-motion-boot legs executed; assistive-tech read limb stays the DW-67 human row
 
 ### DW-60: comfort numbers provisional per UX-DR20 [ASSUMPTION]: preset bob ladder (off 0.04/low half/full 0), sensitivity slider law (value/50 x MOUSE_SENSITIVITY), arrow-look rate, calm tempo cadence (1 tick per 2) — law shapes pinned, finals wait the L3 vestibular test
 - source: harvest Story 2.4 (spec frontmatter deferred) | severity: low | fix-risk: low | footprint: cross-epic
 - evidence: UX-DR20 'baselines provisional — tune at the L3 vestibular test'; defaults byte-preserve shipped behaviour at default sliders (master 100->gain 1.0, strength 100->exact FOCUS_DUCK, FOV 60); labelled constants in core/settings.ts consumed by player.ts/input/index.ts/main.ts
 - 2026-11-28T14:02:49Z status=open owner=2-4-the-settings-page-comfort-presets-on-at-first-visit by=harvest note=
 - 2026-11-28T17:18:21Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: law shapes pinned at named-constant tier (pins read the NAME, never a re-typed literal); preset bob ladder / sensitivity value-50 / arrow-look 6px-per-tick / calm tempo every-2 stay provisional until the L3 seat 3.7 documents per law (AD-8 L3) — 3.7's AC is exactly 'every deferred numeric threshold finally SET, in one config'
+- 2026-12-03T12:31:43Z owner=burndown by=lead note=law shapes + measured sensitivity rows settled at tuning.ts (labelled measured@environment); vestibular finals sit as L3 seats in docs/l3-room-walk.md (DW-99)
 
 ### DW-61: focus-mix strength has no executed boot-tier composition pin through shipped glue: row reaches manager/mix only via live getter in main.ts, pinned by injected-getter unit tier + MAIN.includes text pin
 - source: harvest Story 2.4 (spec frontmatter deferred, review pass VG-1) | severity: medium | fix-risk: med | footprint: core
@@ -393,6 +405,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: core/site-page.ts copy/attribute pins in core/site-page.test.ts; setAttribute recorder in core/main-boot-three-shim.mjs + core/main-boot-qa.test.ts; same posture as the 2.1-2.4 frontmatter items — a structure pin stays green while real AT semantics differ
 - 2026-11-28T22:38:40Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
 - 2026-11-29T01:45:22Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: the 2.5 site-page claims (AT announcement of the canvas aria-label entry, probe against a genuinely WebGL2-less browser, rendered contrast, actual ISSUES_URL navigation) need an executed browser tier — covered by 3.7 L2 audits (same carrier as DW-59/60); the 2.6 M1 walk may observe them first
+- 2026-12-03T12:31:40Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=executed legs ax-canvas-label, webgl-less, site-contrast, issues-intercept in the census; clone-mutation witnesses ride the CR-E7 burndown row
 
 ### DW-64: pre-boot underpowered detection is bounded to the WebGL2 support floor — probe3d proves 3D support, not speed; slowness on capable-but-weak hardware stays covered only by the post-canvas entry.ts timeout laws (the coverage split is labelled inference, not a measurement)
 - source: harvest Story 2.5 (spec frontmatter deferred) | severity: low | fix-risk: low | footprint: core
@@ -405,6 +418,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: settles at the Epic-3 browser harness / M1 walk: Tab to the entry control, press Enter, observe where focus and the announcement go; core/site-page.ts close() and the dismissal legs in core/site-page.test.ts + core/main-boot-qa.test.ts
 - 2026-11-28T22:38:41Z status=open owner=2-5-the-site-page-and-honest-disclosures by=harvest note=
 - 2026-11-29T01:45:23Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: focus landing and AT announcement after page dismissal unpinned at every executed tier (entry button removed inside the focused subtree; revealed canvas role=img+aria-label, no tabindex) — settles at the 3.7 browser tier: Tab to entry control, Enter, observe focus/announcement; M1 walk may surface it earlier
+- 2026-12-03T12:31:40Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=canvas tabindex -1 + focus-on-reveal + boot-qa recorder/glue pins; witness drop -> 2/38 red
 
 ### DW-66: source-scanning legs strip comments naively (cut at any // including inside string literals) so a banned primitive or claim token planted after // inside a literal stays invisible to the vocabulary census and banned-token scans — pre-existing 2.4 convention extended by the 2.5 leg, today truncating only the ISSUES_URL literal harmlessly
 - source: harvest Story 2.5 (spec frontmatter deferred, review pass) | severity: low | fix-risk: low | footprint: core
@@ -432,6 +446,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: core/audio/manager.ts WAIT_CLAIM_CUE / WAIT_CUE_WINDOW_TICKS; spec-2-6 frontmatter deferred entry
 - 2026-11-29T08:33:01Z status=open owner=2-6-a-busy-machine-shows-it-is-busy-and-so-does-waiting by=harvest note=cue phase-alignment quality; at most one pair per claim is now comment/test law
 - 2026-11-29T12:10:53Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=cue-timing numbers settle in 3.7 one-config pass; DW-69 bullet written into the 3.7 epics.md block
+- 2026-12-03T12:31:41Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=cue phase reset; witness stop/rebuild drop -> manager pin red
 
 ### DW-70: Room-exit release-law over-claim survives in epics.md and its epic-2-context cache after the dev_complete amendment
 - source: spec-2-6-a-busy-machine-shows-it-is-busy-and-so-does-waiting | severity: medium | fix-risk: low | footprint: in-epic
@@ -469,6 +484,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-30T05:05:04Z status=routed owner=burndown by=lead note=sits alongside DW-73 in the burndown slice
 - 2026-11-30T05:12:57Z status=decision-pending owner=burndown by=burndown note=to_x0:lower mouse-look default and/or smoothing and/or a sensitivity setting - owner walk request; no Epic 3 story owns room input feel, X.0 must own-or-close
 - 2026-11-30T13:39:04Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=x0 note=decided_at_x0(decide):sensitivity_finals_already_have_a_home_3.7_one_config_threshold_pass(DW-60_names_provisional_sensitivity_there);land_lower_default+smoothing+sensitivity_setting_with_that_config_per_owner_walk_evidence
+- 2026-12-03T12:31:41Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=measured MOUSE_SENSITIVITY final + flick-budget audit leg + player pin; revert-to-0.0025 witness red
 
 ### DW-76: Queue join has no visible confirmation: nothing tells the waiting player they are in the queue (no queued subtext over the cabinet or similar)
 - source: owner walk-through 2026-11-29 | severity: med | fix-risk: low | footprint: core/patrons+presentation
@@ -562,6 +578,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-5 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
 - evidence: spec-3-5 deferred item 2; core/room/cards.ts CARD_EM_WIDTH; label stays in module header
 - 2026-12-02T05:07:42Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=reopen_if: 3.7 L2 audit exercises real-font text metrics; lead CLI smoke cannot witness glyph advance
+- 2026-12-03T12:31:42Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=card-font leg = real-font executed witness at census-1; census>=2 leg defect filed as new CR-E2 row
 
 ### DW-92: census-shape trust x4: cross-join is Set membership — duplicate records for one gameId green L0; missing gameId collapses both sides to empty-string cross-match; non-array screenZones.score silently skipped by both scans; Design Notes 'exactly one and vice versa' overstates Set.has (CR row 12)
 - source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint review pass 2 (iteration 2) | severity: low | fix-risk: low | footprint: in-story
@@ -588,12 +605,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-3-6 deferred item 1; core/room/cabinets.ts, core/seat.ts named constants
 - 2026-12-02T16:21:08Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=3.7 one-config pass finalizes; DW-60 precedent posture
 - 2026-12-02T21:18:51Z occurrence=3-6-cr by=cr note=zoom_endpoint_eye_snap_1.2->1.6_at_sit_down_attract_endpoint;bench_slab_x_coin-door_frame_card_interpenetration;shared_shadowGeo_undersized_for_0.7_wide_shell — all census-1-unreachable, ride the 3-7 one-config provisional-dims pass (CR E7/E8)
+- 2026-12-03T12:31:42Z status=resolved-by:3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=lead note=shell dims, seated eye height, play-standoff settled via projected-corner fit legs at L2 tier; dominance floor stays analytic (felt half -> DW-97)
 
 ### DW-97: Perceptual halves of 3.6 CLI-unfalsifiable: screen-dominance as felt + QUEUED subtext reading as queue confirmation to a first-time visitor — ride 3.7 L2 browser tier, documented L3 seat, DW-67 assistive-tech leg; analytic dominance fit law is the CLI stand-in
 - source: 3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife spec frontmatter deferred | severity: med | fix-risk: low | footprint: in-epic
 - evidence: spec-3-6 deferred item 2; core/seat.ts, core/room/surfaces.ts; DW-91 sibling (real-witness rides 3.7)
 - 2026-12-02T16:21:08Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=harvest note=3.7 L2 audit + DW-67 leg witness; analytic fit law pinned at seat tier meanwhile
 - 2026-12-02T21:18:52Z occurrence=3-6-cr by=cr note=dominance_law_has_floor_no_ceiling;sit_down_rest_pose_dominance_1.37_overflows_viewport — attract-must-fit-at-rest is 3-7's by-eye content call (CR E13 label-check, never re-filed)
+- 2026-12-03T12:31:43Z owner=burndown by=lead note=analytic dominance fit law + QUEUED literal shipped and pinned; felt dominance + subtext-read remain L3 by-eye seats (DW-99)
 
 ### DW-98: presenter.figurePose rides the shell-keyed playPoseFor: a standing Patron figure at a sit-down cabinet lands at the sitting stance
 - source: Story 3.6 code review (E2, blind-hunter+verification-gap) | severity: med | fix-risk: low | footprint: in-epic
@@ -619,3 +638,18 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Story 3.7 deferred frontmatter | severity: med | fix-risk: low | footprint: planning-artifact
 - evidence: leg + tuning.ts row comment state the boundary; pre-named witness line reworded at review to what the probe enforces
 - 2026-12-03T09:10:34Z status=routed owner=burndown by=implement note=settle = reword NFR-9/matrix (planning artifact - owning skill only) OR seat an L3 by-eye flash line; UNVERIFIED per spec
+
+### DW-103: card-font leg is census-1-shaped: aggregate rows vs single sheet (l2-audit.mjs:860-863) and per-card model vs aggregate measured (:866-871) false-red at census>=2; contradicts 3.7 frontmatter zero-harness-change-at-3.9
+- source: 3-7-cr | severity: low | fix-risk: low | footprint: tools/l2-audit.mjs card-font leg
+- evidence: CR triage log CR-E2; :823-841 sums all cards; shipped citation 1 heading + 17 body rows
+- 2026-12-03T12:31:44Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=cr note=3.9 is where the census bump gets its witness
+
+### DW-104: framerate floor margin: 28.9-29.3 fps vs floor 24 on local SwiftShader, CI/scheduled citation unmeasured; reroll the tuning row only if the scheduled/CI citation lands under 24
+- source: 3-7-cr | severity: low | fix-risk: low | footprint: core/tuning.ts framerate row
+- evidence: CR citations x3; QA concurrent-double-audit held the floor (835/835)
+- 2026-12-03T12:31:44Z status=routed owner=burndown by=cr note=watch the first scheduled run
+
+### DW-105: pre-named clone witnesses unrun: WebGL2-less probe-removal, reduced-motion seed mutation (dead-machine frozen-sim witnessed at the lead smoke instead)
+- source: 3-7-cr | severity: low | fix-risk: low | footprint: clone staging for l2-audit legs
+- evidence: spec:173 pre-named list vs Auto Run Result witness list
+- 2026-12-03T12:31:44Z status=routed owner=burndown by=cr note=first scheduled-run pass or next story touching those legs
