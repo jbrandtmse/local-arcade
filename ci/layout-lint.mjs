@@ -94,6 +94,21 @@ function main() {
     process.exit(1);
   }
 
+  // Story 3.8 CR (DW-86, bootstrap half of the candidate tie): the
+  // validator's tie runs only over a COMMITTED history — the bootstrap
+  // posture has none and skips the validator, so the candidate tier ties
+  // here. No history means no standing id: a `refurbished` candidate has
+  // no slot to keep and REFUSES with the tie citation (without this the
+  // candidate falls through layoutRoom's fill scan onto a fresh slot —
+  // relocation smuggled through op history, what the tie exists to
+  // refuse). The bootstrap admits exactly one legal first row: the default
+  // `registered` (green posture above); a `removed` first candidate is
+  // refused by the release branch's held-slot law below.
+  if (!hasLedger && candidateRow !== undefined && candidateRow.op === "refurbished") {
+    console.error(`layout-lint: candidate row (${game}): op "refurbished" for a not-standing id — no committed history exists at all, so the id has no standing registered/refurbished row and no slot to refurbish (the op-history tie — DW-86; AD-9/AD-10)`);
+    process.exit(1);
+  }
+
   if (hasLedger) {
     // The candidate rides the validator call (Story 3.8): the DW-86 tie
     // applies to the virtual row too, and a refurbish's edited Manifest is

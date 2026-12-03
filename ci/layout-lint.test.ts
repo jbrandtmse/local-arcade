@@ -224,6 +224,26 @@ test("a refurbished candidate for a not-standing id is REFUSED with the op-histo
   assert.match(res.stderr, /op-history tie — DW-86/, "the refusal names the tie law (the candidate tier mirrors the validator's committed-history tie)");
 });
 
+// Story 3.8 CR (E1): the tie's BOOTSTRAP half. The validator's candidate tie
+// runs only over a COMMITTED ledger — the bootstrap posture has none and
+// skips the validator entirely, so the candidate tier must tie here itself.
+// CR witness: on the pre-patch ci/layout-lint.mjs this leg ran RED — the
+// refurbish-first candidate claimed a fresh slot ("PLACES at B0", exit 0),
+// DW-86's relocation green at exactly the standalone posture the spec Task
+// names ("this tool may be invoked standalone — the tie applies to the
+// virtual-appended candidate too"). Delete the no-ledger candidate-op guard
+// and this leg reddens the same way.
+test("with NO ledger at all a refurbished candidate is REFUSED with the tie — the bootstrap admits one legal first row (registered), never a first refurbish (mutation: run against ci/layout-lint.mjs without the no-ledger refurbished-candidate guard — the candidate falls through layoutRoom's fill scan and PLACES at B0 at exit 0: the spec's standalone candidate tie bypassed, red here)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  const res = runLint(dir, ["--game", "mini", "--op", "refurbished"]);
+  assert.equal(res.status, 1, "no committed history means no standing id — a refurbish-first candidate refuses (observed red on the pre-patch tool: PLACES at B0, exit 0)");
+  assert.match(res.stderr, /candidate row \(mini\): op "refurbished" for a not-standing id/, "the same candidate-tier citation grammar the validator uses:\n" + res.stderr);
+  assert.match(res.stderr, /op-history tie — DW-86/, "the tie law names itself without any ledger:\n" + res.stderr);
+  const boot = runLint(dir, ["--game", "mini"]);
+  assert.equal(boot.status, 0, "the bootstrap posture stays green for the legal first row (default op registered):\n" + boot.stderr);
+});
+
 test("a removed candidate for a standing id RELEASES its slot at exit 0 — the slot returns to the fill pool, indistinguishable from unfilled (mutation: hardcode the candidate op and the release branch never runs — the replay still places the id, the verdict falls through to the vanish-guard and exits 1, red here)", () => {
   const dir = fixtureRoot();
   for (const id of ["one", "two"]) plantManifest(dir, id);

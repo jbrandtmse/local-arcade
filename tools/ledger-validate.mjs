@@ -17,9 +17,10 @@
 // slot, so honoring such a row would let op history do what AD-10 forbids
 // outright (fall through the fill scan and claim a fresh slot). The tie also
 // applies to an optional `candidate` row { gameId, op } the caller is about to
-// append; a `refurbished` candidate exempts that id's committed live winner
-// from the manifestRef re-hash (the refurbish edits the Manifest BEFORE its
-// row lands; the new row carries the new hash), while every other live winner
+// append; a `refurbished` candidate skips that id's committed live winner's
+// manifest-OBLIGATION block (existence, parse, re-hash — the re-hash is what
+// legitimately lags while the edit is in flight; the caller tiers hold the
+// file itself, see the winner-loop comment), while every other live winner
 // stays strictly re-hashed and a `removed` candidate exempts nothing (the
 // departing build's files must stand until the row lands — row first, then
 // delete). The exported validateLedger(root) is imported by
@@ -155,8 +156,14 @@ export function validateLedger(root, candidate) {
     if (row.op === "removed") continue;
     // A `refurbished` candidate for this id means the Manifest edit is IN
     // FLIGHT (the new row, not yet appended, carries the new hash) — this
-    // id's committed live winner is exempt from the re-hash. Every other
-    // live winner, and a `removed` candidate's, stays strictly checked.
+    // id's committed live winner SKIPS THE WHOLE obligation block (file
+    // exists, parse, re-hash): the re-hash is what legitimately lags, and
+    // every caller that passes this candidate holds the on-disk file to
+    // the rest itself — layout-lint's collectManifestViews view law reds
+    // a claim candidate (registered OR refurbished) whose Manifest is gone
+    // or unparseable, and the append ladder's manifest-lint leg plus this
+    // tool's own Manifest read die before any row lands. Every other live
+    // winner, and a `removed` candidate's, stays strictly checked.
     if (refurbishEditInFlight && row.gameId === candidate.gameId) continue;
     // A non-string gameId is already cited by the row-shape law above; its
     // manifest-path obligation is undefined — walking it into path.join here

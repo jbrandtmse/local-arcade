@@ -450,6 +450,23 @@ test("game with a broken Manifest is still removable", () => {
   assert.deepEqual(rows[1], { gameId: "mini", seq: 2, revision: 2, manifestRef: refOf(JSON.parse(readFileSync(path.join(root, "games", "mini", "manifest.json"), "utf8"))), op: "removed" }, "the removal row carries the LAST on-disk Manifest hash — row first, then delete");
 });
 
+// Story 3.8 CR (E4): the matrix's "Removal after dir deleted" row at the CLI
+// tier — the departing build's files must stand until the row lands (row
+// first, then delete). The validator's live-winner obligation reddens inside
+// the placement leg (candidate-scoped legs are shed, the whole-tree legs are
+// not); the ledger never records a release whose Manifest already vanished.
+test("removal after the game directory was deleted refuses — row first, then delete; ledger bytes unchanged", () => {
+  const root = fixtureTree();
+  plantLedger(root);
+  rmSync(path.join(root, "games", "mini"), { recursive: true, force: true }); // games/ stays (depcheck guard), the game tree is gone
+  const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const res = runAppend(root, ["--game", "mini", "--op", "removed"]);
+  assert.equal(res.status, 1, `a removal whose files are already gone refuses (mutation: delete ledger-validate.mjs's live-winner file-existence branch — the obligation falls to the read, the "live winner has no" citation below disappears and this leg reddens; observed red, validator restored byte-identical):\n${res.stderr}`);
+  assert.match(res.stderr, /live winner has no games\/mini\/manifest\.json/, "the validator's live-winner obligation relays through the placement leg (row first, then delete — the removal row would certify a release nothing stands on):\n" + res.stderr);
+  assert.match(res.stderr, /red gate = game cannot be placed; the ledger was NOT touched/, "the red-gate refusal law verbatim");
+  assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger bytes unchanged — the refused release never appends");
+});
+
 // QA (Story 3.8 gap d): the fill-vs-smuggle asymmetry at the CLI tier —
 // DW-86's heart. Every row lands through the one writer (no hand-planted
 // lifecycle rows): refurbish-of-standing keeps B0 (same slotId — the CLI path

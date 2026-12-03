@@ -69,11 +69,12 @@ if (!OPS.includes(op)) {
 // Story 3.8 (DW-86): the op-history tie lands BEFORE the expensive ladder —
 // a `refurbished`/`removed` for a not-standing id has no slot, so it refuses
 // here (exit 1, ledger bytes untouched) rather than as a post-ladder
-// surprise. Unparseable history skips this precheck on purpose: the
-// ladder's validator legs cite the tamper with their row-indexed law, and
-// the refusal is never bypassed — a missing ledger simply computes as
-// not-standing, which refuses and (unlike the bootstrap append) writes
-// nothing.
+// surprise. A missing ledger simply computes as not-standing — refusal,
+// and (unlike the bootstrap append) nothing is written. An UNPARSEABLE
+// history fails the same closed way: standing cannot be proven, so the
+// refusal fires here too (exit 1, bytes untouched) — the tamper's
+// row-indexed citations come from the validator legs on every flow that
+// does reach them.
 if (op !== "registered") {
   let preRows = [];
   const preLedgerPath = path.join(root, "arcade-ledger.json");
