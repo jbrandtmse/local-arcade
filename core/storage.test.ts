@@ -517,6 +517,59 @@ test("a lower-wins resolver ranks and replaces in the flipped order; the global 
   assert.deepEqual(low2.rowsFor("x"), ["AAA 5"], "resolver undefined -> the whole-service higherIsBetter:false fallback decides (the pre-3.8 option keeps its law)");
 });
 
+// QA (Story 3.8 gap c): the LEGACY mark is PER-GAME — a direction-flipping
+// refurbish of ONE game marks ONLY that game's stamped PB legacy; an
+// un-flipped sibling's stamped PB keeps ranking and stays unflagged in the
+// debug view, and both games' stored bytes survive untouched.
+
+test("QA the legacy mark is per-game: the flip marks ONLY the mismatched-direction PB; the un-flipped sibling stays live in rowsFor and unflagged in state()", () => {
+  const fake = fakePort();
+  let hibG = true;
+  const resolver = (id: string) => (id === "g" ? hibG : true);
+  const svc = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: resolver });
+  svc.recordScoreSubmitted({ gameId: "g", score: 100, initials: "abc" }, "visitor", null, 1);
+  svc.recordScoreSubmitted({ gameId: "sib", score: 7, initials: "def" }, "visitor", null, 2);
+  const keyG = `${PB_KEY_PREFIX}${UUID_A}.g`;
+  const keySib = `${PB_KEY_PREFIX}${UUID_A}.sib`;
+  const bytesG = fake.map.get(keyG);
+  const bytesSib = fake.map.get(keySib);
+  assert.ok(bytesG !== undefined && bytesSib !== undefined, "both games hold a stamped best before the flip");
+  hibG = false; // the refurbish flips ONLY g's scoreHigherIsBetter
+
+  const svc2 = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: resolver });
+  assert.deepEqual(svc2.rowsFor("g"), [], "g's legacy best is EXCLUDED under the flipped direction (mutation: route directionFor through the whole-service fallback instead of the per-game resolver — the flip is invisible to g's records and every game shares one direction coin: the single-game flip legs survive it, THIS leg reddens, red here)");
+  assert.deepEqual(svc2.rowsFor("sib"), ["DEF 7"], "the un-flipped game's PB keeps ranking through the flip — the exclusion is per-game, not service-wide");
+  const st = svc2.state();
+  assert.equal(st.personalBests.g?.legacy, true, "state() flags the FLIPPED game LEGACY (mutation: route directionFor through the whole-service fallback — every game flips on one direction coin: this flag and the rowsFor exclusion both die here, while the single-game flip legs survive — red here)");
+  assert.equal(st.personalBests.sib?.legacy, false, "state() leaves the un-flipped game UNflagged — legacy is read-time per-game, not a service-wide mark");
+  assert.equal(fake.map.get(keyG), bytesG, "the flipped game's PB bytes survive on disk — legacy is a read-time judgement (AD-16)");
+  assert.equal(fake.map.get(keySib), bytesSib, "the sibling's PB bytes are untouched by the flip too");
+});
+
+// QA (Story 3.8 gap c): the direction law at the lower-wins EDGE — an
+// UNSTAMPED pre-3.8 record under a game whose CURRENT direction is
+// lower-wins self-describes the M0 higher-wins default, so there it is
+// LEGACY-marked and excluded (the tolerant default is the M0 DEFAULT, never
+// the live direction); and a STAMPED lower-wins best ranks correctly — a
+// stamped 0 holds against a later 5.
+
+test("QA lower-wins edges: an unstamped record is legacy-marked under a lower-wins direction (bytes survive), and a stamped lower-wins best holds 0 against 5", () => {
+  const key = `${PB_KEY_PREFIX}${UUID_A}.golf`;
+  const bytes = JSON.stringify({ initials: "OLD", score: 3 }); // pre-3.8 shape: no hib stamp
+  const f1 = fakePort({ [key]: bytes });
+  const svc1 = createStorageService({ storage: f1.port, uuidFn: () => UUID_A, higherIsBetterFor: () => false });
+  assert.deepEqual(svc1.rowsFor("golf"), [], "the unstamped record reads as higher-wins (the M0 default) — under the lower-wins direction it is incomparable and EXCLUDED (mutation: stamp unstamped records with the CURRENT direction in parsePb instead of the literal M0 default — the record becomes self-comparable, serves its row, and the legacy flag never fires: the tolerant reader must default to the DEFAULT, never to the live direction — red here)");
+  assert.equal(svc1.state().personalBests.golf?.legacy, true, "state() surfaces the flag for the unstamped-under-a-flipped-direction case");
+  assert.equal(f1.map.get(key), bytes, "the record's bytes survive on disk — the mark never rewrites (AD-16 continuity keyed on the stable gameId)");
+
+  const fake = fakePort();
+  const svc = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: () => false });
+  svc.recordScoreSubmitted({ gameId: "golf", score: 0, initials: "low" }, "visitor", null, 1);
+  svc.recordScoreSubmitted({ gameId: "golf", score: 5, initials: "hgh" }, "visitor", null, 2);
+  assert.equal(fake.map.get(key), JSON.stringify({ initials: "LOW", score: 0, hib: false }), "the stamped lower-wins best of 0 HOLDS against 5 (mutation: hardcode higher-wins in better() — 5 displaces 0 on a lower-wins board, red here; 0-beats-5 pins the direction law at the number line's end where an off-by-zero abs() bug hides)");
+  assert.deepEqual(svc.rowsFor("golf"), ["LOW 0"], "and the score zone ranks the lower-wins best");
+});
+
 test("game-supplied initials sanitize into the table: \"j.d!\" -> \"JDX\", a letterless payload falls back to the pseudonym; stored values never carry anything outside [A-Z]{3}", () => {
   const fake = fakePort();
   const r = visitorRig(fake, UUID_A);

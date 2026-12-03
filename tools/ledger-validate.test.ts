@@ -274,6 +274,14 @@ test("a planted refurbish-first history reddens citing the op-history tie with s
   assert.ok(res.stderr.includes("row 0 (mini)"), `the citation is row-indexed and names the gameId:\n${res.stderr}`);
   assert.ok(res.stderr.includes("seq 1"), `the citation names the offending seq:\n${res.stderr}`);
   assert.ok(res.stderr.includes("op-history tie — DW-86"), `the refusal names the tie law:\n${res.stderr}`);
+  // QA anti-vacuity (Story 3.8 gap b): the planted row must be the ONLY law
+  // break — a pile of shape errors would let the tie citation hide among
+  // unrelated reds and the leg would prove only that SOMETHING is wrong.
+  // (mutation: add an unknown field to the planted row (`tampered: true` via
+  // the RowFix spread) and the count reds at 2 — the tie still fires, but the
+  // fixture stops being a single-defect witness; observed red, restored
+  // byte-identical)
+  assert.match(res.stderr, /1 ledger violation\(s\)/, "the planted refurbish-first row is the only law break — the tie red stands alone");
 });
 
 test("a removed row for an id that never stood reddens with the same tie", () => {

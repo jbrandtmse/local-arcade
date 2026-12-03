@@ -345,3 +345,20 @@ test("lifecycle e2e: register -> refurbish -> remove -> regen(absent everywhere)
   assert.equal(validate.status, 0, `the full lifecycle history validates green:\n${validate.stderr}`);
   assert.ok(existsSync(path.join(root, "arcade-ledger.json")), "the ledger grew ONLY through the one writer");
 });
+
+// QA (Story 3.8 gap b): anti-vacuity of the hash-walk witness itself. Witness
+// 7's posture is "teach tools/ledger-append.mjs to stamp a core/ file and the
+// walk NAMES it" — that mutation can only land if the walk is able to name
+// offenders at all. This leg executes the clean side and the planted side at
+// the harness tier, so the zero-Core law stays an executed witness even when
+// no implement-tier mutation is running.
+test("QA hash-walk anti-vacuity: a planted core/ file is NAMED by the diff; a clean pair diffs empty (mutation: neuter diffHashes' added-file half — skip the `for (const [rel, hash] of after)` loop — and the planted file stops being named here, while every assertAppendFootprint leg above loses even its own arcade-ledger.json entry and fails its naming assert: both directions of the pin go blind at once, and the zero-Core AC becomes unenforceable prose — red here)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "lifecycle-walk-"));
+  fixtureRoots.push(root);
+  mkdirSync(path.join(root, "core"), { recursive: true });
+  writeFileSync(path.join(root, "core", "fixture-core.ts"), "export const CORE_MARKER = 1;\n");
+  const before = walkHashes(root);
+  assert.deepEqual(diffHashes(before, walkHashes(root)), [], "nothing planted, nothing named — the clean side of the witness (mutation: make diffHashes report every file as changed and THIS assert reddens: the witness is not just loud, it discriminates)");
+  writeFileSync(path.join(root, "core", "seed-mirror.ts"), "export const SMUGGLED = 1;\n"); // witness 7's footprint
+  assert.deepEqual(diffHashes(before, walkHashes(root)), ["core/seed-mirror.ts"], "the planted core/ file IS named — offender-by-path, not a bare non-zero");
+});

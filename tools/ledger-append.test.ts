@@ -36,6 +36,7 @@ import path from "node:path";
 
 const TOOL = path.resolve(import.meta.dirname, "ledger-append.mjs");
 const VALIDATE = path.resolve(import.meta.dirname, "ledger-validate.mjs");
+const MANIFEST_LINT = path.resolve(import.meta.dirname, "..", "ci", "manifest-lint.mjs");
 const REPO = path.resolve(import.meta.dirname, "..");
 
 interface RunResult {
@@ -384,6 +385,30 @@ test("removal of an id that never stood refuses before the ladder too", () => {
   assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), "[]\n", "ledger untouched");
 });
 
+// QA (Story 3.8 gap a): the CLI-tier refusal posture over a NON-EMPTY fixture
+// ledger — a standing row for ANOTHER game is on disk while the target id
+// never stood. Refusal must land before any ladder leg (the whole-tree legs
+// would otherwise burn), cite the op-history tie, and leave the fixture
+// ledger sha256-identical (no partial write, the other game's row untouched).
+test("QA a not-standing refurbish AND a not-standing removal refuse over a fixture ledger holding another game's live row — sha256 before/after equal, zero ladder output", () => {
+  const root = fixtureTree();
+  const doc = { id: "first", title: "First", originalYear: 1980, attribution: "fixture", cabinetType: "stand-up", seed: 7, busy: 0.5 };
+  mkdirSync(path.join(root, "games", "first"), { recursive: true });
+  writeFileSync(path.join(root, "games", "first", "manifest.json"), JSON.stringify(doc, null, 2));
+  writeFileSync(path.join(root, "arcade-ledger.json"), JSON.stringify([{ gameId: "first", seq: 1, revision: 1, manifestRef: refOf(doc), op: "registered" }], null, 2) + "\n");
+  const hashOf = (): string => createHash("sha256").update(readFileSync(path.join(root, "arcade-ledger.json"))).digest("hex");
+  const before = hashOf();
+  for (const op of ["refurbished", "removed"]) {
+    const res = runAppend(root, ["--game", "mini", "--op", op]);
+    assert.equal(res.status, 1, `--op ${op} for the never-standing mini exits non-zero (mutation: short-circuit the pre-ladder standing precheck in tools/ledger-append.mjs — the ladder burns first and its citations land here: the "before the gate ladder" citation vanishes AND the zero-ladder-output pin below reds; the candidate-tier tie still refuses, but refusal-AFTER-the-gates is exactly what DW-86's refuse-before-the-ladder law forbids — red here)`);
+    assert.match(res.stderr, new RegExp(`--op ${op} refuses before the gate ladder: mini has no standing registered/refurbished row`), `the refusal names the op and its refusal point:\n${res.stderr}`);
+    assert.match(res.stderr, /op-history tie — DW-86/, `the tie cites itself for --op ${op}:\n${res.stderr}`);
+    assert.match(res.stderr, /the ledger was NOT touched \(nothing was appended\)/, "the refusal law verbatim:\n" + res.stderr);
+    assert.ok(!/manifest-lint|lint-bans|depcheck|character-lint|layout-lint|l1-gate/.test(res.stdout + res.stderr), `NO ladder leg ran for the refused ${op} — a refused lifecycle op burns no gates:\n${res.stdout}${res.stderr}`);
+  }
+  assert.equal(hashOf(), before, "the fixture ledger is sha256-identical after BOTH refusals — no partial write, the standing foreign row byte-untouched");
+});
+
 // DW-86's departed-id half at the tool tier: a refurbish AFTER the id's
 // removed row finds no standing row — the machine left the floor.
 test("refurbish after a removed row refuses — a departed id does not stand", () => {
@@ -407,12 +432,55 @@ test("refurbish after a removed row refuses — a departed id does not stand", (
 test("game with a broken Manifest is still removable", () => {
   const root = fixtureTree("green", { attribution: undefined }); // manifest-lint-red Manifest
   plantLedger(root); // the committed row's ref matches the broken Manifest on disk
+  // QA anti-vacuity (Story 3.8 gap b): the fixture's Manifest must ACTUALLY be
+  // lint-RED standalone — if this probe greens, the removal below proves
+  // nothing (it would green through a full ladder too, and witness 4's
+  // "run manifest-lint on the removed candidate" mutation would then be
+  // unobservable). (mutation: plant a COMPLETE Manifest — attribution back —
+  // and this probe exits 0 while the pin demands 1: the leg's premise is gone,
+  // red here; observed red on this box, fixture restored byte-identical)
+  const probe = runTool(MANIFEST_LINT, root, ["--game", "mini"]);
+  assert.equal(probe.status, 1, `the broken Manifest is RED at manifest-lint run standalone — the removal leg is not vacuous:\n${probe.stdout}${probe.stderr}`);
+  assert.match(probe.stderr, /missing required field "attribution"/, "the probe's red names the SAME defect the removal ladder sheds — the shed is load-bearing:\n" + probe.stderr);
   const res = runAppend(root, ["--game", "mini", "--op", "removed"]);
   assert.equal(res.status, 0, `a Faulted machine must not be TRAPPED on the floor by its own broken build (witness 4: run manifest-lint on the removed candidate in tools/ledger-append.mjs — this fixture reddens at the manifest-lint leg, the row never lands, and AD-9's refusal-not-replace becomes a trap — red here)\n${res.stderr}`);
   assert.match(res.stdout, /mini REMOVES — slot B0 released/, "the release verdict relays through the ladder:\n" + res.stdout);
   assert.ok(!/manifest-lint|l1-gate|character-lint/.test(res.stdout + res.stderr), "the candidate-scoped legs never ran for the removal — their reds cannot trap the exit (witness 4):\n" + (res.stdout + res.stderr));
   const rows = JSON.parse(readFileSync(path.join(root, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
   assert.deepEqual(rows[1], { gameId: "mini", seq: 2, revision: 2, manifestRef: refOf(JSON.parse(readFileSync(path.join(root, "games", "mini", "manifest.json"), "utf8"))), op: "removed" }, "the removal row carries the LAST on-disk Manifest hash — row first, then delete");
+});
+
+// QA (Story 3.8 gap d): the fill-vs-smuggle asymmetry at the CLI tier —
+// DW-86's heart. Every row lands through the one writer (no hand-planted
+// lifecycle rows): refurbish-of-standing keeps B0 (same slotId — the CLI path
+// through layout-lint's kept branch), removal frees B0, a SECOND removal and
+// a departed-id refurbish both refuse at the standing precheck (ledger
+// sha256-unchanged), and a fresh `registered` row reclaims the freed slot
+// through ascending-index fill — reclaim is fill, never relocation (AD-9/AD-10).
+test("QA the lifecycle asymmetry at the CLI tier: refurbish-of-standing keeps B0, removal frees it, second removal and departed refurbish REFUSE hash-unchanged, and a fresh registered row RECLAIMS B0 through fill", () => {
+  const root = fixtureTree();
+  plantLedger(root); // mini registered rev 1 — the only hand-planted row (fixture idiom)
+  const refurb = runAppend(root, ["--game", "mini", "--op", "refurbished"]);
+  assert.equal(refurb.status, 0, `a standing refurbish rides the full ladder green:\n${refurb.stderr}`);
+  assert.match(refurb.stdout, /mini PLACES at B0[^\n]*keeps its slot/, "the CLI path shows the standing id HOLDING the identical slotId — a refurbish claims nothing (AD-9 same-slot / AD-10 never-move):\n" + refurb.stdout);
+  const remove = runAppend(root, ["--game", "mini", "--op", "removed"]);
+  assert.equal(remove.status, 0, `the removal lands on the history-tier ladder:\n${remove.stderr}`);
+  assert.match(remove.stdout, /mini REMOVES — slot B0 released/, "the freed slot is named at the placement leg:\n" + remove.stdout);
+  const hashOf = (): string => createHash("sha256").update(readFileSync(path.join(root, "arcade-ledger.json"))).digest("hex");
+  const before = hashOf();
+  const secondRemove = runAppend(root, ["--game", "mini", "--op", "removed"]);
+  assert.equal(secondRemove.status, 1, "a departed id releases no second slot — the tie refuses the double removal (mutation: stop resetting standing at the `removed` row in tools/ledger-append.mjs's precheck (`stands = false` -> `void stands`) and the precheck lets the double-remove through: the refusal grammar moves to layout-lint's candidate tier instead of 'refuses before the gate ladder' — this pin reds, and the ladder burns first, red here)");
+  assert.match(secondRemove.stderr, /refuses before the gate ladder[\s\S]*op-history tie — DW-86/, `the tool-tier refusal grammar for the double removal:\n${secondRemove.stderr}`);
+  const smuggle = runAppend(root, ["--game", "mini", "--op", "refurbished"]);
+  assert.equal(smuggle.status, 1, "the departed id cannot refurbish its way back onto a slot — op history never relocates (DW-86's smuggle half refused)");
+  assert.match(smuggle.stderr, /refuses before the gate ladder[\s\S]*op-history tie — DW-86/, `the refusal is at the precheck, not the fill scan:\n${smuggle.stderr}`);
+  assert.equal(hashOf(), before, "both refusals leave the ledger sha256-identical — no partial write, no phantom row");
+  const fill = runAppend(root, ["--game", "mini"]);
+  assert.equal(fill.status, 0, "a fresh registered row RECLAIMS the freed slot — fill, not relocation, stays open (mutation: widen the standing precheck to the registered op (op !== registered -> always) and the reclaim of a freed slot is refused too — the matrix's re-register-after-removed row dies, fill and smuggle collapse into the same door, red here):\n" + fill.stderr);
+  assert.match(fill.stdout, /mini PLACES at B0/, "ascending-index fill finds the freed B0 open:\n" + fill.stdout);
+  assert.ok(!fill.stdout.includes("keeps its slot"), "reclaim is FILL — the committed replay shows no standing mini (the asymmetry's other face):\n" + fill.stdout);
+  const rows = JSON.parse(readFileSync(path.join(root, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
+  assert.deepEqual(rows[3], { gameId: "mini", seq: 4, revision: 4, manifestRef: refOf(JSON.parse(readFileSync(path.join(root, "games", "mini", "manifest.json"), "utf8"))), op: "registered" }, "the reclaim is a NEW registered row (rev = per-id max+1) — never a resurrected refurbish row");
 });
 
 // The op vocabulary is a usage error (exit 2), not a red gate.

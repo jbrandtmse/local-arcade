@@ -256,6 +256,27 @@ test("--op usage: a missing value exits 2, a value outside the pinned three-op v
   assert.match(noGame.stderr, /--op requires --game/);
 });
 
+// QA (Story 3.8 gap a): a tampered REFURBISH-FIRST committed history reddens
+// THROUGH THIS TOOL with no candidate at all — the tool runs validateLedger
+// first, and the DW-86 tie citation (row index + gameId + seq) relays. This
+// is witness 1's layout-lint half (the validator suite owns the CLI half):
+// without the tie the tampered history replays GREEN and the refurbished row
+// claims a FRESH slot through the fill scan — relocation smuggled through op
+// history, exactly what the build tier exists to refuse.
+test("a committed refurbish-first history is RED through this tool with no candidate — the tie citation carries row index, gameId and seq, and stands as the ONLY violation (mutation: neuter validateLedger's committed-history standing tie in tools/ledger-validate.mjs and this history replays lint-GREEN — the refurbished row fills a fresh slot, exit 0, the DW-86 relocation back in the door, red here)", () => {
+  const dir = fixtureRoot();
+  const man = plantManifest(dir, "mini");
+  writeFileSync(path.join(dir, "arcade-ledger.json"), JSON.stringify([
+    { gameId: "mini", seq: 1, revision: 1, manifestRef: refOf(man), op: "refurbished" }, // planted: NO registered row precedes it
+  ], null, 2) + "\n");
+  const res = runLint(dir);
+  assert.equal(res.status, 1, "the tampered history is red on its own — no candidate needed");
+  assert.match(res.stderr, /arcade-ledger\.json row 0 \(mini\): op "refurbished" for a not-standing id/, "row index + gameId + op cited through the tool:\n" + res.stderr);
+  assert.match(res.stderr, /at seq 1/, "the citation names the offending seq:\n" + res.stderr);
+  assert.match(res.stderr, /op-history tie — DW-86/, "the tie law names itself at the placement tier too:\n" + res.stderr);
+  assert.match(res.stderr, /1 ledger violation\(s\)/, "the planted row is the ONLY law break — the red is the tie, not shape noise (QA anti-vacuity: a pile of shape errors would let a tie citation hide among them)");
+});
+
 test("a tampered ledger is RED at exit 1 - layout-lint runs validateLedger first, the one validator (mutation: skip validateLedger in layout-lint and the replay proceeds over drift; ledger-append's tamper leg names THIS leg, red there and in the citation here)", () => {
   const dir = fixtureRoot();
   plantManifest(dir, "a");
