@@ -249,11 +249,17 @@ test("the metadata + registration skills stay thin orchestrators (Story 3.3)", (
   // registration: one command — the append tool is the machine consumer of
   // the gate verdict; the skill adds no ladder, no thresholds.
   assert.ok(reg.includes("tools/ledger-append.mjs"), "the one command is the append tool (mutation: swap the command for a bare echo — 'registration' then appends nothing while every sibling pin stays green, red here)");
+  // Story 3.8 re-anchor: the lifecycle verbs are thin — one command each,
+  // naming the tool's own --op flag; the skill never grows op logic.
+  assert.ok(reg.includes("--game <game-id> --op refurbished"), "the refurbish verb rides the SAME writer via --op (mutation: drop the refurbish verb — the lifecycle ops lose their thin human path and 'just edit the JSON' becomes the fallback, red here)");
+  assert.ok(reg.includes("--game <game-id> --op removed"), "the remove verb, same one-command law (mutation: drop the remove verb — removals have no thin path, red here)");
   assert.match(reg, /red gate = game cannot be placed/, "the red-gate verdict law, exact bytes (mutation: soften the verdict prose and a red game reads as 'almost placed', red here)");
   assert.match(reg, /nothing was appended/, "the refusal half of the verdict: the ledger stays untouched on red (mutation: delete it and a red run looks like a partial success, red here)");
   assert.match(reg, /Never edit .*arcade-ledger\.json/s, "the never-edit law names the LEDGER itself — a hand-inserted row is tampering, and the validator reddens the build (mutation: delete the law and 'just fix the JSON' becomes a plausible agent move, red here)");
   // Thinness, machine-checked: neither skill enumerates the ladder —
   // gate logic lives in ci/ scripts, the ladder inside the append tool.
+  // Naming the append tool's own `--op` flag is thin (Story 3.8 — it is
+  // the tool's vocabulary, not a gate step); naming a gate script is not.
   for (const gate of ["ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/character-lint.mjs", "ci/l1-gate.mjs", "ci/layout-lint.mjs", "ci/sealed-check.mjs"]) {
     assert.ok(!meta.includes(gate), `the metadata skill must not name ${gate} — it holds no gate logic (mutation: paste the ladder into this skill and two owners of the step list appear, red here)`);
     assert.ok(!reg.includes(gate), `the registration skill must not name ${gate} — the append tool orchestrates the ladder (mutation: re-list the steps here and the skill/tool pair can drift apart, red here)`);

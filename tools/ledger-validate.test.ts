@@ -259,6 +259,63 @@ test("the highest revision wins at validation: a stale rev1 row hash is not chec
   assert.match(res.stdout, /mini rev 2/, "the winner is the highest revision (QA mutation: drop the winner-replacement in validateLedger's higher-revision branch so the FIRST row wins — the stale rev1 row's planted bogus ref becomes the winner and its manifest hash fails, this leg reds, and the gen-registry highest-wins emission leg reddens with it; observed red here, reverted, tree byte-identical):\n" + res.stdout);
 });
 
+// Story 3.8 (DW-86): the op-history TIE — a `refurbished`/`removed` row
+// requires the id STANDING at its moment. Without the tie, a refurbished
+// row for a not-standing id falls through layoutRoom's fill scan and
+// claims a FRESH slot: relocation smuggled through op history, which
+// AD-9 (same id, SAME slot) and AD-10 (never-move) forbid outright. This
+// is the build-tier pin (the layout-lint and append tiers mirror it).
+// Witness 1: delete the standing tie from validateLedger and the
+// refurbish-first fixture below reddens.
+test("a planted refurbish-first history reddens citing the op-history tie with seq and gameId (DW-86)", () => {
+  const root = fixtureLedger([{ gameId: "mini", revision: 1, op: "refurbished" }], { mini: manifestJson("mini") });
+  const res = runAt(root);
+  assert.equal(res.status, 1, "a refurbish of a never-registered id is red (mutation: delete the validator's standing tie and this planted history validates GREEN — the build consumes it, layoutRoom fills a fresh slot for the refurbish, and DW-86's relocation walks back in, red here)");
+  assert.ok(res.stderr.includes("row 0 (mini)"), `the citation is row-indexed and names the gameId:\n${res.stderr}`);
+  assert.ok(res.stderr.includes("seq 1"), `the citation names the offending seq:\n${res.stderr}`);
+  assert.ok(res.stderr.includes("op-history tie — DW-86"), `the refusal names the tie law:\n${res.stderr}`);
+});
+
+test("a removed row for an id that never stood reddens with the same tie", () => {
+  const root = fixtureLedger([{ gameId: "ghost", revision: 1, op: "removed", ref: "f".repeat(64) }], {});
+  const res = runAt(root);
+  assert.equal(res.status, 1, "removing an absent id is red, symmetric with refurbish");
+  assert.ok(res.stderr.includes("row 0 (ghost)") && res.stderr.includes("op-history tie — DW-86"), `tie citation:\n${res.stderr}`);
+});
+
+test("a refurbish AFTER a removed row reddens — a departed id does not stand", () => {
+  const root = fixtureLedger(
+    [
+      { gameId: "mini", revision: 1 },
+      { gameId: "mini", revision: 2, op: "removed", ref: "f".repeat(64) },
+      { gameId: "mini", revision: 3, op: "refurbished" }, // the smuggling attempt: reland via refurbish
+    ],
+    { mini: manifestJson("mini") },
+  );
+  const res = runAt(root);
+  assert.equal(res.status, 1, "refurbishing a departed id is red — a NEW admission needs a registered row");
+  assert.ok(res.stderr.includes("row 2 (mini)") && res.stderr.includes("op-history tie — DW-86"), `the third row carries the tie citation:\n${res.stderr}`);
+});
+
+// The green-side mirror of the tie: the legitimate lifecycle history stays
+// green — refurbish of a STANDING id (same-slot law, AC1 continuity) and a
+// registered row after a removal (the freed slot is reclaimed through fill,
+// never through op history — the matrix's re-register-after-removed row).
+test("the tie's green halves: refurbish-of-standing and registered-after-removed validate green", () => {
+  const root = fixtureLedger(
+    [
+      { gameId: "mini", revision: 1, op: "registered", ref: "0".repeat(64) }, // stale historical ref: not the winner, never checked
+      { gameId: "mini", revision: 2, op: "refurbished" },
+      { gameId: "mini", revision: 3, op: "removed", ref: "f".repeat(64) },
+      { gameId: "mini", revision: 4 }, // re-registration: legal, the id stands again
+    ],
+    { mini: manifestJson("mini") },
+  );
+  const res = runAt(root);
+  assert.equal(res.status, 0, `a full lifecycle history validates (mutation: require EVERY row's manifest to match on-disk bytes and refurbish-era rows red on their historical refs — lifecycle can never land, red here):\n${res.stderr}`);
+  assert.match(res.stdout, /mini rev 4/, "the winner is the re-registration");
+});
+
 // The 3.2 fresh-check lesson made executable at the ledger seam: the hash is
 // content-addressed, checkout-line-ending immune.
 test("a CRLF-materialized manifest validates green — the canonical-JSON hash is EOL immune", () => {

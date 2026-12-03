@@ -122,6 +122,12 @@ export interface AttractSound {
 export interface GameRegistryEntry {
   id: string;
   seed?: number;
+  /** The authored score direction (AD-12 Manifest field, embedded by
+   * tools/gen-registry.mjs — Story 3.8, CAP-11 half): true when a HIGHER
+   * score wins. The Personal-Best service stamps it at write time and
+   * treats a direction-flipping refurbish as making older bests legacy.
+   * Additive: absent means the service's whole-game default applies. */
+  scoreHigherIsBetter?: boolean;
   createSim: SimFactory;
   /** Presentation half, when the entry ships one (Story 1.5): the kernel
    * composites its canvas into the cabinet screen. */

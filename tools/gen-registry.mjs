@@ -72,6 +72,17 @@ for (const winner of winners) {
     }
     entry.seed = manifest.seed;
   }
+  // Story 3.8 (CAP-11 half, AD-12): the authored score direction rides the
+  // winner's Manifest onto the entry — the PB service's direction law with
+  // no runtime fetch. Additive: absent on the Manifest = no field (the
+  // service's whole-game default decides); a non-boolean value dies at the
+  // build like the seed law.
+  if (manifest.scoreHigherIsBetter !== undefined) {
+    if (typeof manifest.scoreHigherIsBetter !== "boolean") {
+      fail(`winner (${id}): scoreHigherIsBetter must be a boolean when present`);
+    }
+    entry.scoreHigherIsBetter = manifest.scoreHigherIsBetter;
+  }
   // Convention-derived source paths (AD-9/AD-12: neither ledger row nor
   // Manifest carries paths). The sim half's home law (Story 1.10, DW-5;
   // AD-1/AD-2/AD-13) is now structural — the path IS games/<id>/sim/
@@ -259,6 +270,7 @@ lines.push("export const gameRegistry: GameRegistryEntry[] = [");
 for (const entry of entries) {
   const fields = [`id: ${JSON.stringify(entry.id)}`];
   if (entry.seed !== undefined) fields.push(`seed: ${JSON.stringify(entry.seed)}`);
+  if (entry.scoreHigherIsBetter !== undefined) fields.push(`scoreHigherIsBetter: ${JSON.stringify(entry.scoreHigherIsBetter)}`);
   fields.push(`createSim: ${localName(entry.id, "g")}`);
   if (entry.presPath !== undefined) fields.push(`createPresentation: ${localName(entry.id, "p")}`);
   if (entry.controls !== undefined) {

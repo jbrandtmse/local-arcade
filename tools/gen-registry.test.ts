@@ -193,6 +193,29 @@ test("controls shape deaths survive the rewiring: bad leg types, bad vocab, unkn
   expectFailure(dir, "unknown controls field", "a 'butons' typo must not silently drop the buttons leg (mutation: ignore unknown controls fields and one mistyped letter removes a whole control category from the entry)");
 });
 
+// Story 3.8 (CAP-11 half, AD-12): the authored score direction rides the
+// winner's Manifest onto the entry — the runtime direction law with no
+// fetch. Additive: absent on the Manifest = no entry field (the PB
+// service's default decides); a non-boolean value dies at the build like
+// the seed law. Witness 8: skip the emission and the committed module
+// stops round-tripping (the repo regen pin at the bottom + the CI drift
+// gate redden on the same edit).
+test("scoreHigherIsBetter travels from the winner Manifest to the entry; absent skips, non-boolean dies", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha", { manifest: { id: "alpha", seed: 7, scoreHigherIsBetter: true } });
+  plantGame(dir, "golf", { manifest: { id: "golf", scoreHigherIsBetter: false } });
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }, { gameId: "golf", revision: 1 }]);
+  runGenerator(dir);
+  const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(text.includes('{ id: "alpha", seed: 7, scoreHigherIsBetter: true, createSim: gAlpha },'), "the direction emits in fixed position (after seed, before the factories) regardless of Manifest key order");
+  assert.ok(text.includes('{ id: "golf", scoreHigherIsBetter: false, createSim: gGolf },'), "a lower-wins game emits the false stamp (mutation: emit only when true and a lower-wins entry silently reads as higher-wins at PB time — the CAP-11 flip law dies quietly, red here)");
+
+  const dir2 = fixtureRoot();
+  plantGame(dir2, "alpha", { manifest: { id: "alpha", scoreHigherIsBetter: "yes" } });
+  plantLedger(dir2, [{ gameId: "alpha", revision: 1 }]);
+  expectFailure(dir2, "scoreHigherIsBetter must be a boolean when present");
+});
+
 // Story 1.6 (AC6 gate; AD-11/AD-18 data side): the authored impulse mapping
 // is validated at BUILD time and embedded as parsed data in fixed (sorted)
 // key order. 3.3: the asset path is conventional — ABSENT skips the embed,

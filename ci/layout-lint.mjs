@@ -4,12 +4,18 @@
 // committed arcade-ledger.json history through core/room/layout.ts
 // layoutRoom() (THE same pure function tools/gen-placements.mjs freezes at
 // build — one law, never two), and with `--game <id>` virtual-appends that
-// game's candidate `registered` row: the candidate either finds a lint-
-// passing slot or is refused deterministically ("room full" when the Wall
-// Slot pool is exhausted, "aisle lint" when free slots exist but none
-// clears AISLE_MIN_CLEARANCE). A refusal is RED here — tools/ledger-append
-// runs this leg in its ladder, so a refused game never reaches the ledger
-// (a red gate = game cannot be placed).
+// game's candidate row, op from `--op <registered|refurbished|removed>`
+// (Story 3.8; default `registered`): a `registered` candidate either finds a
+// lint-passing slot or is refused deterministically ("room full" when the
+// Wall Slot pool is exhausted, "aisle lint" when free slots exist but none
+// clears AISLE_MIN_CLEARANCE); a `refurbished` candidate for a standing id
+// claims NOTHING — the replay shows it keeping its slot at the SAME slotId;
+// a `removed` candidate RELEASES its slot to the fill pool. The DW-86
+// op-history tie applies to the virtual candidate too (this tool may be
+// invoked standalone): a `refurbished`/`removed` candidate for a not-standing
+// id is refused with the tie citation. A refusal is RED here —
+// tools/ledger-append runs this leg in its ladder, so a refused game never
+// reaches the ledger (a red gate = game cannot be placed).
 //
 // Postures (the ci/gate sibling law):
 // - `--root` points at a repo root; a flag without its value exits 2.
@@ -39,7 +45,7 @@ const REFUSAL_HEADLINE = {
 
 function main() {
   const args = process.argv.slice(2);
-  for (const flag of ["--root", "--game"]) {
+  for (const flag of ["--root", "--game", "--op"]) {
     const i = args.indexOf(flag);
     if (i >= 0 && args[i + 1] === undefined) {
       console.error(`layout-lint: ${flag} requires a value`);
@@ -50,6 +56,8 @@ function main() {
   const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
   const gameIdx = args.indexOf("--game");
   const game = gameIdx >= 0 ? args[gameIdx + 1] : undefined;
+  const opIdx = args.indexOf("--op");
+  const op = opIdx >= 0 ? args[opIdx + 1] : "registered";
 
   // The candidate id is shape-checked like the ledger's own row law and the
   // append tool's: a path-escape or upper-case id is a usage error, not a
@@ -59,11 +67,23 @@ function main() {
     console.error(`layout-lint: --game must be a kebab-case game id, got ${JSON.stringify(game)}`);
     process.exit(2);
   }
+  // Story 3.8: the candidate op rides the ledger's own op vocabulary —
+  // anything else is a usage error; `--op` without `--game` describes no
+  // candidate (the whole-tree replay posture has no row to tie).
+  if (game === undefined && opIdx >= 0) {
+    console.error("layout-lint: --op requires --game (the op describes the virtual candidate row)");
+    process.exit(2);
+  }
+  const OPS = ["registered", "refurbished", "removed"];
+  if (!OPS.includes(op)) {
+    console.error(`layout-lint: --op must be one of: ${OPS.join(", ")}, got ${JSON.stringify(op)}`);
+    process.exit(2);
+  }
   // The row tools/ledger-append WOULD add for the candidate — same row law
-  // (op registered), not yet in the file. Schema is manifest-lint's leg
-  // (earlier in the ladder); its Manifest is viewed through the ONE
+  // (op from --op, Story 3.8), not yet in the file. Schema is manifest-lint's
+  // leg (earlier in the ladder); its Manifest is viewed through the ONE
   // Manifest-view law (collectManifestViews), never a weaker local copy.
-  const candidateRow = game === undefined ? undefined : { gameId: game, op: "registered" };
+  const candidateRow = game === undefined ? undefined : { gameId: game, op };
 
   const ledgerPath = path.join(root, "arcade-ledger.json");
   const gamesDir = path.join(root, "games");
@@ -75,7 +95,11 @@ function main() {
   }
 
   if (hasLedger) {
-    const { errors } = validateLedger(root);
+    // The candidate rides the validator call (Story 3.8): the DW-86 tie
+    // applies to the virtual row too, and a refurbish's edited Manifest is
+    // IN FLIGHT — its committed row's old hash legitimately lags until the
+    // new row lands (the validator exempts exactly that id's re-hash).
+    const { errors } = validateLedger(root, candidateRow);
     if (errors.length > 0) {
       for (const e of errors) console.error(`layout-lint: ${e}`);
       console.error(`layout-lint: ${errors.length} ledger violation(s) — placement replays only a valid history (AD-9/AD-11)`);
@@ -122,6 +146,18 @@ function main() {
   // Green history — now the candidate verdict: the same replay with the
   // virtual row appended.
   const { placements, refusals } = layoutRoom([...rows, candidateRow], views);
+  if (candidateRow.op === "removed") {
+    // A `removed` candidate claims nothing — its verdict is the RELEASE:
+    // the held slot returns to the fill pool (re-claimable only through a
+    // later `registered` row — reclaim is fill, not relocation, AD-9/AD-10).
+    const held = history.placements.find((p) => p.gameId === game);
+    if (held === undefined || placements.some((p) => p.gameId === game)) {
+      console.error(`layout-lint: ${game} REFUSED — a removed candidate releases no slot (the committed history holds none, or the replay still places the id): op-history tie / law violation (DW-86)`);
+      process.exit(1);
+    }
+    console.log(`layout-lint: ${game} REMOVES — slot ${held.slotId} released to the fill pool (row splices out; the slot is indistinguishable from unfilled, AD-9)`);
+    return;
+  }
   const placed = placements.find((p) => p.gameId === game);
   if (placed !== undefined) {
     // The standing note states what the REPLAY shows: the id held a slot at

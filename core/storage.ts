@@ -9,10 +9,18 @@
 //    A corrupt stored value regenerates + rewrites (self-heal — inference).
 //    Nothing else about the visitor exists anywhere (no other key, no PII).
 // 2. Table state — Personal Bests persisted under
-//    `arcade.pb.<visitorId>.<gameId>` as `{initials, score}` (higher-wins at
-//    M0 — label; the AD-12 `scoreHigherIsBetter` field arrives with the
-//    Epic-3 ledger machinery, the flag is an option defaulting true so
-//    activation is one wiring line later), plus a Patron-run ring that is
+//    `arcade.pb.<visitorId>.<gameId>` as `{initials, score, hib}` (Story 3.8,
+//    CAP-11 half: `hib` is the score direction stamped AT WRITE from the
+//    game's AD-12 `scoreHigherIsBetter` (the per-game resolver option below;
+//    the global `higherIsBetter` option stays the fallback). A pre-stamp
+//    record parses with the M0 default true. A refurbish that flips the
+//    direction makes the stored record's stamped direction incomparable —
+//    the best reads LEGACY: excluded from `rowsFor` ranking and marked in
+//    `state()`. The flip never rewrites the device bytes (AD-16 continuity:
+//    legacy is a read-time comparison; PBs survive keyed on the stable
+//    gameId). The score-SCALE half of CAP-11 stays parked (spec 3.8 —
+//    no machine-representable form in any contract artifact).), plus a
+//    Patron-run ring that is
 //    RUNTIME-ONLY: derived seeds replay the same Patron runs every boot
 //    (1.6 `derivedSeed`), so persisting them would store recomputable,
 //    potentially-stale state (inference). Missing initials get a
@@ -104,6 +112,19 @@ export interface StoragePort {
 export interface PersonalBest {
   initials: string;
   score: number;
+  /** The score direction this best was EARNED under, stamped at write
+   * (Story 3.8, CAP-11 half; true = higher wins). A record written before
+   * the stamp exists reads as the M0 default `true`. The current per-game
+   * direction comes from the `higherIsBetterFor` resolver — a record whose
+   * `hib` differs from it is LEGACY (incomparable, never ranked). */
+  hib: boolean;
+}
+
+/** The debug-view PB record (Story 3.8): the stored record plus the
+ * read-time LEGACY mark — true when the stamped direction no longer matches
+ * the game's current direction (a direction-flipping refurbish). */
+export interface PersonalBestDebug extends PersonalBest {
+  legacy: boolean;
 }
 
 export interface PatronRunRow {
@@ -134,8 +155,9 @@ export interface IngestContext {
 
 export interface StorageState {
   visitorId: string;
-  /** Personal Bests this service has touched, keyed by gameId. */
-  personalBests: Record<string, PersonalBest>;
+  /** Personal Bests this service has touched, keyed by gameId, each marked
+   * with the read-time LEGACY flag (Story 3.8, CAP-11 half). */
+  personalBests: Record<string, PersonalBestDebug>;
   patronRuns: readonly PatronRunRow[];
   idleRuns: readonly IdleRunRow[];
   /** True once a port read/write threw (quota / private mode — labelled,
@@ -172,10 +194,14 @@ export interface StorageService {
 export interface StorageServiceOptions {
   storage?: StoragePort;
   uuidFn?: () => string;
-  /** Higher-wins Personal Best law at M0 (label): the provisional registry
-   * list carries no `scoreHigherIsBetter` (AD-12 field arrives with the
-   * Epic-3 ledger machinery); this option is where it will wire. */
+  /** Higher-wins Personal Best law at M0: the whole-service fallback
+   * direction, used when the per-game resolver has no answer (default
+   * true). Story 3.8 wires `higherIsBetterFor` as the primary source. */
   higherIsBetter?: boolean;
+  /** Story 3.8 (CAP-11 half, AD-12): the per-game score direction, wired
+   * from the registry entry's `scoreHigherIsBetter` (core/main.ts). `undefined`
+   * means no answer for that id — the `higherIsBetter` fallback decides. */
+  higherIsBetterFor?: (gameId: string) => boolean | undefined;
 }
 
 // --- initials sanitize + pseudonym derivation ---------------------------------
@@ -279,6 +305,14 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
   const uuidFn = opts.uuidFn ?? ((): string => (globalThis as { crypto: Crypto }).crypto.randomUUID());
   const higherIsBetter = opts.higherIsBetter ?? true;
 
+  // The live direction for one game (Story 3.8): the per-game resolver (the
+  // registry's `scoreHigherIsBetter`) first, the whole-service fallback
+  // otherwise. Read fresh on every call — a refurbish's flipped direction
+  // lands at next boot's wiring, never by rewriting stored bytes.
+  function directionFor(gameId: string): boolean {
+    return opts.higherIsBetterFor?.(gameId) ?? higherIsBetter;
+  }
+
   // The session overlay: every write lands here FIRST (so a throwing port
   // still reads back through this service), reads consult it before the
   // port. A reload is a NEW service over the port — that is the persistence
@@ -337,11 +371,14 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
 
   function parsePb(raw: string): PersonalBest | null {
     try {
-      const v = JSON.parse(raw) as { initials?: unknown; score?: unknown } | null;
+      const v = JSON.parse(raw) as { initials?: unknown; score?: unknown; hib?: unknown } | null;
       if (v == null || typeof v.initials !== "string" || typeof v.score !== "number" || !Number.isFinite(v.score)) {
         return null; // corrupt PB value self-heals on the next accepted score
       }
-      return { initials: sanitizeInitials(v.initials), score: v.score };
+      // Tolerant reader (Story 3.8): a pre-stamp record — written before the
+      // `hib` law existed — self-describes with the M0 higher-wins default.
+      const hib = typeof v.hib === "boolean" ? v.hib : true;
+      return { initials: sanitizeInitials(v.initials), score: v.score, hib };
     } catch {
       return null;
     }
@@ -362,8 +399,8 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
   const idleRuns: IdleRunRow[] = [];
   let lastIngestTick = -1;
 
-  function better(score: number, best: number): boolean {
-    return higherIsBetter ? score > best : score < best;
+  function better(score: number, best: number, hib: boolean): boolean {
+    return hib ? score > best : score < best;
   }
 
   function recordScoreSubmitted(entry: ScoreSubmittedInput, kind: "visitor" | "patron", seed: number | null, tick: number): void {
@@ -376,13 +413,19 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
         ? patronPseudonym(seed ?? 0)
         : visitorPseudonym(visitorId(), gameId, tick);
     if (kind === "visitor") {
+      const hib = directionFor(gameId);
       const existing = readPb(gameId);
-      if (existing == null || better(score, existing.score)) {
-        const pb: PersonalBest = { initials, score };
+      // Direction-comparability law (Story 3.8, CAP-11 half): a stamped
+      // record only competes under the direction it was earned in. A legacy
+      // (direction-flipped) best is incomparable — the next accepted score
+      // under the CURRENT direction becomes the new best; the flip itself
+      // never rewrites the device bytes (read-time legacy, AD-16).
+      if (existing == null || existing.hib !== hib || better(score, existing.score, hib)) {
+        const pb: PersonalBest = { initials, score, hib };
         pbCache.set(gameId, pb);
         write(pbKey(gameId), JSON.stringify(pb));
       }
-      // Lower (or equal) score than the PB: ignored, the PB is kept.
+      // Lower (or equal) score than the comparable PB: ignored, the PB is kept.
     } else {
       patronRuns.push({ gameId, initials, score, tick });
       while (patronRuns.length > PATRON_RUN_RING_MAX) patronRuns.shift(); // SEAT_EVENT_WINDOW ring idiom
@@ -391,14 +434,19 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
 
   // --- reads ---------------------------------------------------------------------
   function rowsFor(gameId: string): readonly string[] {
+    const hib = directionFor(gameId);
     const pb = readPb(gameId);
     let best: PatronRunRow | null = null;
     for (const r of patronRuns) {
       if (r.gameId !== gameId) continue;
-      if (best == null || better(r.score, best.score)) best = r; // ties keep the first (stable, deterministic)
+      if (best == null || better(r.score, best.score, hib)) best = r; // ties keep the first (stable, deterministic)
     }
     const rows: string[] = [];
-    if (pb != null) rows.push(rowText(pb)); // content law: PB row first
+    // Content law: PB row first — but only a DIRECTION-COMPARABLE PB ranks
+    // (Story 3.8 CAP-11 half): a legacy best (stamped under a direction the
+    // refurbish flipped away from) is excluded, the view degrades to
+    // Patron-only; its stored bytes stay untouched.
+    if (pb != null && pb.hib === hib) rows.push(rowText(pb));
     if (best != null && rows.length < SCORE_ROW_CAP) rows.push(rowText(best)); // PB + best Patron; Patron-only view: best 1
     return rows; // [] while the table is empty -> the CAP-8 zone renders nothing
   }
@@ -429,9 +477,13 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
   }
 
   function state(): StorageState {
+    // The debug view marks each touched PB LEGACY when its stamped
+    // direction no longer matches the game's current one (Story 3.8).
+    const personalBests: Record<string, PersonalBestDebug> = {};
+    for (const [gameId, pb] of pbCache) personalBests[gameId] = { ...pb, legacy: pb.hib !== directionFor(gameId) };
     return {
       visitorId: visitorId(),
-      personalBests: Object.fromEntries(pbCache),
+      personalBests,
       patronRuns: patronRuns.slice(),
       idleRuns: idleRuns.slice(),
       degraded,

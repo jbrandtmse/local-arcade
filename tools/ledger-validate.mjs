@@ -10,10 +10,20 @@
 // recursive key sort → stable stringify) of the winner's manifest bytes, so a
 // CRLF/LF checkout difference never false-reds while content drift and tamper
 // always do (the hermeticity law). `seed` lives ONLY in the Manifest (AD-9).
-// A `removed` winner is legal and carries no live manifest obligation (the
-// refurbish/remove FLOWS land at 3.8 — the vocabulary is already here).
-// The exported validateLedger(root) is imported by tools/gen-registry.mjs —
-// one validator, never two.
+// A `removed` winner is legal and carries no live manifest obligation.
+// Story 3.8 (DW-86): the op-history TIE — a `refurbished`/`removed` row is
+// legal only for an id STANDING at its moment (a prior `registered`/
+// `refurbished` row whose `removed` has not landed). A not-standing id has no
+// slot, so honoring such a row would let op history do what AD-10 forbids
+// outright (fall through the fill scan and claim a fresh slot). The tie also
+// applies to an optional `candidate` row { gameId, op } the caller is about to
+// append; a `refurbished` candidate exempts that id's committed live winner
+// from the manifestRef re-hash (the refurbish edits the Manifest BEFORE its
+// row lands; the new row carries the new hash), while every other live winner
+// stays strictly re-hashed and a `removed` candidate exempts nothing (the
+// departing build's files must stand until the row lands — row first, then
+// delete). The exported validateLedger(root) is imported by
+// tools/gen-registry.mjs — one validator, never two.
 // Conventions (the ci/gate sibling law): `--root` points at a repo root, a
 // flag without its value is a usage error (exit 2), a missing ledger file is
 // RED (build tamper posture — never a vacuous green), an EMPTY ledger is green
@@ -55,9 +65,10 @@ export function manifestRef(manifestText) {
 // winners are the highest-revision row per id, sorted by id; errors are
 // row-indexed citation lines (no script prefix: the CLI adds `ledger-validate:`,
 // and gen-registry adds its own).
-export function validateLedger(root) {
+export function validateLedger(root, candidate) {
   const errors = [];
   const winners = new Map(); // gameId -> { row, index }
+  const standing = new Map(); // gameId -> id stands at this point in the replay (DW-86 tie)
   const ledgerPath = path.join(root, "arcade-ledger.json");
   if (!existsSync(ledgerPath)) {
     errors.push("arcade-ledger.json: no ledger file at the repo root — the registration history IS the arcade's order record; a missing ledger is build tamper posture, never a vacuous green (AD-9)");
@@ -117,6 +128,20 @@ export function validateLedger(root) {
     }
     if (!OPS.includes(row.op)) {
       errors.push(`${named}: op must be one of: ${OPS.join(", ")} (got ${JSON.stringify(row.op)}; the vocabulary is pinned — AD-9)`);
+    } else if (typeof row.gameId === "string") {
+      // DW-86 op-history tie (Story 3.8): a `refurbished`/`removed` row is
+      // legal only while the id stands — a prior `registered`/`refurbished`
+      // row whose `removed` has not landed. A not-standing id has no slot,
+      // so honoring such a row would smuggle a relocation through op history
+      // (fall through layoutRoom's fill scan onto a fresh slot). Refuse, not
+      // replace (AD-9 same-id-same-slot; AD-10 never-move).
+      if (row.op === "registered") {
+        standing.set(row.gameId, true);
+      } else if (!standing.get(row.gameId)) {
+        errors.push(`${named}: op "${String(row.op)}" for a not-standing id — the id has no standing registered/refurbished row at seq ${String(row.seq)}, so it has no slot to refurbish or release (the op-history tie — DW-86; AD-9/AD-10)`);
+      } else if (row.op === "removed") {
+        standing.set(row.gameId, false);
+      }
     }
     if (typeof row.manifestRef !== "string" || !HEX64.test(row.manifestRef)) {
       errors.push(`${named}: manifestRef must be a 64-char lowercase-hex sha256, got ${JSON.stringify(row.manifestRef)} (AD-9)`);
@@ -125,8 +150,14 @@ export function validateLedger(root) {
   // Winner manifest obligations (live winners only — a `removed` winner has no
   // live manifest; its id simply leaves the room): the Manifest exists, parses,
   // and its canonical-JSON hash equals the row's manifestRef.
+  const refurbishEditInFlight = candidate !== undefined && candidate.op === "refurbished" && typeof candidate.gameId === "string";
   for (const { row, index } of winners.values()) {
     if (row.op === "removed") continue;
+    // A `refurbished` candidate for this id means the Manifest edit is IN
+    // FLIGHT (the new row, not yet appended, carries the new hash) — this
+    // id's committed live winner is exempt from the re-hash. Every other
+    // live winner, and a `removed` candidate's, stays strictly checked.
+    if (refurbishEditInFlight && row.gameId === candidate.gameId) continue;
     // A non-string gameId is already cited by the row-shape law above; its
     // manifest-path obligation is undefined — walking it into path.join here
     // would turn the clean row-indexed red into an uncaught TypeError stack.
@@ -146,6 +177,20 @@ export function validateLedger(root) {
     }
     if (ref !== row.manifestRef) {
       errors.push(`${cite}: manifestRef does not match sha256 of games/${row.gameId}/manifest.json canonical JSON — row carries ${row.manifestRef}, manifest hashes to ${ref}; content drift/tamper with no new row (AD-9)`);
+    }
+  }
+  // The tie mirrors at the candidate tier (Story 3.8): the tool may be
+  // invoked standalone, so the virtual-appended candidate is tied too.
+  if (candidate !== undefined) {
+    const cid = typeof candidate.gameId === "string" ? candidate.gameId : "";
+    const cite = `candidate row${cid ? ` (${cid})` : ""}`;
+    if (typeof candidate.gameId !== "string" || !KEBAB.test(candidate.gameId)) {
+      errors.push(`${cite}: gameId must be kebab-case, got ${JSON.stringify(candidate.gameId)}`);
+    }
+    if (!OPS.includes(candidate.op)) {
+      errors.push(`${cite}: op must be one of: ${OPS.join(", ")} (got ${JSON.stringify(candidate.op)}; the vocabulary is pinned — AD-9)`);
+    } else if (candidate.op !== "registered" && typeof candidate.gameId === "string" && !standing.get(candidate.gameId)) {
+      errors.push(`${cite}: op "${String(candidate.op)}" for a not-standing id — the committed history leaves the id with no standing registered/refurbished row, so it has no slot to refurbish or release (the op-history tie — DW-86; AD-9/AD-10)`);
     }
   }
   return {

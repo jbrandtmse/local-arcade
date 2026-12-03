@@ -190,6 +190,72 @@ test("a row whose Manifest is gone is fatal at the VIEW law THROUGH THIS TOOL: a
   assert.match(res2.stderr, /ghost.*no Manifest is on disk/, "the candidate is held to the one view law the generator will demand at build (mutation: drop the candidate row from collectManifestViews' row set and it PLACES with nothing to place, red)");
 });
 
+// Story 3.8 (DW-86): the candidate row is OP-AWARE — the tie applies to the
+// virtual candidate too (this tool may be invoked standalone), a
+// `refurbished` candidate claims nothing, and a `removed` candidate
+// releases. Witness 2: hardcode the candidate op to `registered` and both
+// refurbish legs below redden — the not-standing one places at a fresh
+// slot (exit 0), the standing one dies on the in-flight Manifest re-hash.
+test("a refurbished candidate for a standing id is GREEN and keeps its slot at the same slotId (DW-86's other half: the row claims nothing; mutation: hardcode the candidate op to `registered` and the validator stops exempting the refurbish's in-flight Manifest edit — this run exits 1 on the stale committed hash, red here)", () => {
+  const dir = fixtureRoot();
+  const man1 = plantManifest(dir, "mini");
+  plantLedger(dir, ["mini"]); // committed registered rev1, hash = man1
+  const history = runLint(dir); // reference replay BEFORE the edit: a plain validateLedger is still strict
+  assert.equal(history.status, 0, "the committed history replays green\n" + history.stderr);
+  const hisSlot = history.stdout.match(/B\d+(?= mini)/)?.[0];
+  const man2 = { ...man1, busy: 0.8 }; // the refurbish edits the Manifest BEFORE its row lands
+  writeFileSync(path.join(dir, "games", "mini", "manifest.json"), JSON.stringify(man2, null, 2));
+  assert.ok(hisSlot, `the committed replay places mini — reference slot:\n${history.stdout}`);
+  const res = runLint(dir, ["--game", "mini", "--op", "refurbished"]);
+  assert.equal(res.status, 0, `a standing refurbish rides the in-flight edit and claims nothing\n${res.stderr}`);
+  assert.match(res.stdout, /id already stands, keeps its slot/, "the replay shows the id HOLDING its slot, not claiming one");
+  const candSlot = res.stdout.match(/PLACES at (B\d+)/)?.[1];
+  assert.equal(candSlot, hisSlot, "SAME slotId — machines never move (AD-10); mutation: break layout.ts's kept branch and the id re-claims a different slot, red here and in the 3.4 RowOutcome witness");
+});
+
+test("a refurbished candidate for a not-standing id is REFUSED with the op-history tie at exit 1 (mutation: hardcode the candidate op to `registered` — the tie check skips the registered op, the row falls through the fill scan and PLACES at a fresh slot with exit 0, the exact DW-86 relocation this leg exists to refuse, red here)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  plantManifest(dir, "first");
+  plantLedger(dir, ["first"]); // mini was never registered — it has no slot
+  const res = runLint(dir, ["--game", "mini", "--op", "refurbished"]);
+  assert.equal(res.status, 1, "a refurbish candidate for a not-standing id is refused before any placement");
+  assert.match(res.stderr, /candidate row \(mini\): op "refurbished" for a not-standing id/, "the citation names the candidate and the op");
+  assert.match(res.stderr, /op-history tie — DW-86/, "the refusal names the tie law (the candidate tier mirrors the validator's committed-history tie)");
+});
+
+test("a removed candidate for a standing id RELEASES its slot at exit 0 — the slot returns to the fill pool, indistinguishable from unfilled (mutation: hardcode the candidate op and the release branch never runs — the replay still places the id, the verdict falls through to the vanish-guard and exits 1, red here)", () => {
+  const dir = fixtureRoot();
+  for (const id of ["one", "two"]) plantManifest(dir, id);
+  plantLedger(dir, ["one", "two"]);
+  const res = runLint(dir, ["--game", "two", "--op", "removed"]);
+  assert.equal(res.status, 0, `a removal is never blocked by placement law (a gate protects what ENTERS, never blocks what leaves — AD-8)\n${res.stderr}`);
+  assert.match(res.stdout, /two REMOVES — slot B1 released/, "the verdict names the released slot");
+});
+
+test("a removed candidate for a not-standing id is REFUSED with the same tie; and a `removed` candidate never demands the departed Manifest as a view row", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "first");
+  plantLedger(dir, ["first"]);
+  const res = runLint(dir, ["--game", "ghost", "--op", "removed"]); // ghost has no Manifest at all
+  assert.equal(res.status, 1, "removing an absent id is refused");
+  assert.match(res.stderr, /candidate row \(ghost\): op "removed" for a not-standing id/, "the tie citation fires BEFORE the Manifest-view law could demand a ghost view");
+});
+
+test("--op usage: a missing value exits 2, a value outside the pinned three-op vocabulary exits 2, and --op without --game exits 2 (there is no candidate row to tie)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  const noVal = spawnGate(["--root", dir, "--game", "mini", "--op"]);
+  assert.equal(noVal.status, 2, "--op without a value exits 2 (the gate-script flag law)");
+  assert.ok(noVal.stderr.includes("--op requires a value"), noVal.stderr);
+  const badOp = runLint(dir, ["--game", "mini", "--op", "relocated"]);
+  assert.equal(badOp.status, 2, "a fourth op token is a usage error — the vocabulary is pinned (mutation: let an unknown op through and candidateRow.op reaches layoutRoom carrying a token its branches never account, red here)");
+  assert.match(badOp.stderr, /--op must be one of/);
+  const noGame = runLint(dir, ["--op", "removed"]);
+  assert.equal(noGame.status, 2, "--op without --game describes no candidate");
+  assert.match(noGame.stderr, /--op requires --game/);
+});
+
 test("a tampered ledger is RED at exit 1 - layout-lint runs validateLedger first, the one validator (mutation: skip validateLedger in layout-lint and the replay proceeds over drift; ledger-append's tamper leg names THIS leg, red there and in the citation here)", () => {
   const dir = fixtureRoot();
   plantManifest(dir, "a");

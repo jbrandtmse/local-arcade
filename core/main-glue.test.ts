@@ -426,7 +426,16 @@ test("1.8 storage wiring (AD-16): the service is a core import created with brow
     MAIN.includes('import { browserStoragePort, createStorageService, type StorageService } from "./storage.ts";'),
     "storage is a core module consumed by the glue (AD-1 import direction: core -> core, games import nothing); 2.4 widens the import with browserStoragePort — STILL the only route to the device store, the glue names no localStorage itself (moved-pin precedent)",
   );
-  assert.ok(MAIN.includes("const storage = createStorageService();"), "the service is created with its browser-edge defaults (the localStorage port + crypto.randomUUID live behind the service's own try/catch — the glue reaches no device API directly)");
+  // Story 3.8 moved-pin (sanctioned widening, CAP-11 direction wiring):
+  // 1.8's zero-argument pin becomes "the ONLY argument is the direction
+  // resolver" — the browser-edge law it enforced still binds: no storage
+  // port, no uuidFn override reaches the constructor.
+  const storageCall = /const storage = createStorageService\(([\s\S]*?)\);/.exec(MAIN);
+  assert.ok(storageCall, "the service is created in the glue exactly once (mutation: build a SECOND storage service and two pbCaches drift apart — red here)");
+  const storageArgs = storageCall[1];
+  assert.ok(storageArgs.includes("higherIsBetterFor:"), "the shipped glue feeds the per-game PB direction resolver — the direction comes from the sealed registry entry, the same bytes the sim ships with (CAP-11 wiring: zero fetches, the entry is the single source)");
+  assert.ok(storageArgs.includes("scoreHigherIsBetter"), "the resolver reads scoreHigherIsBetter off the registry entry (mutation: resolve the direction from a fetch or a per-game callback authored into games/ — this pin and depcheck both redden)");
+  assert.ok(!storageArgs.includes("storage:") && !storageArgs.includes("uuidFn:"), "the service keeps its browser-edge defaults (the localStorage port + crypto.randomUUID live behind the service's own try/catch — the glue reaches no device API directly)");
   // Same comment-stripped scan posture as the no-ui-dom single-owner scan:
   // the ban binds CODE, so a comment may document the law without tripping it.
   const MAIN_CODE = MAIN.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");

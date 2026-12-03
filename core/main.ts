@@ -563,7 +563,14 @@ function bootArcade(): void {
   // EAGERLY at boot — "first visit generates" — the id exists before the
   // door opens (1.9's boot beat rides this wiring). The score table below
   // reaches ONLY the presentation half (AD-16/AD-28): the sim never sees it.
-  const storage = createStorageService();
+  // Story 3.8 (CAP-11 half, AD-12/AD-16): the per-game score direction
+  // resolves from the registry entry's authored `scoreHigherIsBetter` —
+  // the PB service stamps it at write, and a refurbish that flips the
+  // direction marks the old bests legacy at read time (PBs keyed on the
+  // stable gameId survive the flip untouched).
+  const storage = createStorageService({
+    higherIsBetterFor: (gameId) => gameRegistry.find((e) => e.id === gameId)?.scoreHigherIsBetter,
+  });
   storage.visitorId();
 
   // Story 1.6 (AC2): the Patron figure — three hard-cornered boxes (legs,

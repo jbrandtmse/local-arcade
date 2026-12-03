@@ -2,10 +2,10 @@
 title: 'Lifecycle: refurbish and remove rows, never move a Cabinet'
 type: 'feature'
 created: '2026-12-03'
-status: 'ready-for-dev'
-baseline_revision: '6ff523ee0f2b304dd0d5ec2fa8a484de884c9d5e'
+status: 'done'
+baseline_revision: '8a63d51ea3d21b54cebb71b04ddc0f90baabe99c'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context: []
 warnings: ['oversized']
 deferred:
@@ -80,6 +80,16 @@ deferred:
 
 ## Review Triage Log
 
+Self-review, implement stage (build-auto step-03, 2026-12-03), review discipline over the implement diff (16 files + tools/lifecycle-e2e.test.ts):
+
+- **H findings: none. M findings: none.**
+- **L-1 REJECTED (leave as-is, cited):** `tools/ledger-validate.mjs` — the `refurbished`-candidate exemption (`if (refurbishEditInFlight && row.gameId === candidate.gameId) continue;`) skips the whole live-winner obligation block for that id (file exists, parses, re-hash), while the comment says "exempt from the re-hash". Both call sites are still law-covered: layout-lint's `collectManifestViews` reds a claim candidate with no on-disk Manifest (pre-existing leg "a row whose Manifest is gone is fatal at the VIEW law THROUGH THIS TOOL" enforces exactly the candidate view), and ledger-append's manifest-lint leg + its own Manifest read die on a missing/deleted Manifest before any row lands. No reachable path lets the wider exemption hide a tamper — tightening it would trade a tested posture for an untested one.
+- **L-2 ACCEPTED (posture preserved):** `core/storage.ts` `state()` marks `legacy` only for PBs already in this boot's `pbCache` — the pre-3.8 `Object.fromEntries(pbCache)` scoping is unchanged (debug view is a read-back, not a device scan); every 3.8 leg reads through `rowsFor` before `state()`.
+- **L-3 ACCEPTED (design):** `tools/lifecycle-e2e.test.ts` regens target absolute `probe/` outputs, never the fixture's committed `generated/` census — deliberate DW-83-boundary hygiene (the boundary stays pinned where it is pinned, in `ledger-append.test.ts`'s QA leg); the e2e never works around it.
+- **Sanctioned re-anchors recorded** (spec "Shared surfaces (expect re-anchors)"): `core/storage.test.ts` stored-PB shape pins widened for the additive `hib`; `ci/ci-config.test.ts` registration-skill pin re-anchored for the two `--op` verb lines; **NEW** shared surface not listed in the spec — `core/main-glue.test.ts` 1.8's zero-argument `createStorageService()` pin (main.ts wiring is a spec Code Map target), re-anchored to "the ONLY argument is the direction resolver; no `storage:`/`uuidFn:` reaches the constructor" — the browser-edge law it enforced still binds.
+- **Matrix Test Audit:** all 11 I/O rows map to green legs — default append unchanged (green-append leg, byte-identical rows); refurbish-of-standing (layout-lint keeps-slot leg, e2e, validator green-halves leg); refurbish-not-standing (validator tie leg, layout-lint tie leg, append witness-3-named leg); refurbish-after-removed (validator leg + append leg); removed happy (layout-lint REMOVES leg, append removable leg, e2e); removed-not-standing (validator ghost leg, layout-lint ghost-tie leg, append leg); broken-Manifest removable (append witness-4-named leg); re-register-after-removed reclaim (e2e fill-at-B0 asserts + validator green-halves); PB stamp + legacy flip (storage named legs); lower-wins resolver + fallback (storage leg); entry-field emission (gen-registry leg + repo-regen pin). Skill verbs: ci-config thinness pins. No orphan rows.
+- The 8 pre-named mutation witnesses execute against the committed implement tree in this stage's verification (restore byte-identical via `git -c core.autocrlf=input checkout HEAD -- <path>`, `git hash-object` == HEAD blob); each line (mutation → observed red → restore-verified) is reported in the implement report.
+
 ## Design Notes
 
 Governing ADs (verified against the spine): **AD-9** (capability row "Registration + lifecycle (FR-8, FR-16, FR-17) → AD-8, AD-9, AD-11, AD-12"; refurbish = same id SAME SLOT, de-registration = slot to pool), **AD-10** (never-move structure), **AD-8** (gate layers — removal sheds candidate-bound layers, keeps whole-tree legs), **AD-11** (one build; regen is when removal lands), **AD-12** (the Manifest is the operation's unit), **AD-16** (PB keyed on stable gameId — "refurbish continuity is free"), **AD-18** (deterministic tools), **AD-13/AD-14** (monorepo + contract types: where the additive entry field lives).
@@ -128,3 +138,5 @@ Governing ADs (verified against the spine): **AD-9** (capability row "Registrati
 
 Status: ready-for-dev
 Blocking condition: none — halted after planning per the invocation ("Halt after planning."); the lead commits the gate.
+
+Implement stage (2026-12-03, build-auto step-03): Status: done. All Tasks landed per the Code Map; sanctioned re-anchors recorded in ## Review Triage Log; the eight pre-named witnesses executed against the implement commit (lines in the implement report). Loop tier + once tier green (typecheck, depcheck, lint-bans, character-lint, layout-lint, gen-trio drift byte-clean, build + sealed-check, real-repo ledger-validate); full `npm test` once at stage end. followup_review_recommended: true (storage direction law + the validator's candidate parameter). No spec prose changed outside frontmatter, ## Review Triage Log, and this run block; no new deferred items (CAP-11 score-scale half stays parked as pre-existing).

@@ -12,9 +12,13 @@
 // On green it validates the EXISTING ledger first (imports validateLedger
 // from ledger-validate.mjs — one validator, never two: appending onto a
 // tampered history is refused), then appends
-// {gameId, seq: last+1, revision: per-id max+1, manifestRef, op: "registered"}
-// — this story emits only `registered` (the refurbish/remove flows land at
-// 3.8 without a schema change). manifestRef = sha256 over the canonical JSON
+// {gameId, seq: last+1, revision: per-id max+1, manifestRef, op}, where the
+// op comes from `--op <registered|refurbished|removed>` (Story 3.8; default
+// `registered` — every pre-3.8 flow byte-identical, no schema change). A
+// `refurbished`/`removed` for a not-standing id REFUSES before the ladder
+// with the op-history tie (DW-86), and the ladder is op-aware: `removed`
+// sheds the candidate-scoped legs (a gate protects what ENTERS, never blocks
+// what leaves — AD-8) while whole-tree legs stay. manifestRef = sha256 over the canonical JSON
 // form (imported — CRLF/LF checkout difference never false-reds). Byte-stable
 // serialization: 2-space JSON, LF; existing rows are never rewritten.
 // Conventions: `--game <id>` REQUIRED (flag or value missing = usage exit 2),
@@ -47,19 +51,63 @@ function flagValue(flag, usage, required) {
 
 const gameId = flagValue("--game", "the game id to register", true);
 const root = path.resolve(flagValue("--root", "the repo or fixture root to register into") ?? process.cwd());
+// Story 3.8: the lifecycle op rides the SAME writer (the ledger's only one);
+// the default keeps every pre-3.8 flow byte-identical.
+const op = flagValue("--op", "the lifecycle op to append: registered, refurbished or removed (default registered)") ?? "registered";
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 if (!KEBAB.test(gameId)) {
   console.error(`ledger-append: --game must be a kebab-case game id, got ${JSON.stringify(gameId)}`);
   process.exit(1);
 }
+const OPS = ["registered", "refurbished", "removed"];
+if (!OPS.includes(op)) {
+  console.error(`ledger-append: --op must be one of: ${OPS.join(", ")}, got ${JSON.stringify(op)}`);
+  process.exit(2);
+}
+
+// Story 3.8 (DW-86): the op-history tie lands BEFORE the expensive ladder —
+// a `refurbished`/`removed` for a not-standing id has no slot, so it refuses
+// here (exit 1, ledger bytes untouched) rather than as a post-ladder
+// surprise. Unparseable history skips this precheck on purpose: the
+// ladder's validator legs cite the tamper with their row-indexed law, and
+// the refusal is never bypassed — a missing ledger simply computes as
+// not-standing, which refuses and (unlike the bootstrap append) writes
+// nothing.
+if (op !== "registered") {
+  let preRows = [];
+  const preLedgerPath = path.join(root, "arcade-ledger.json");
+  if (existsSync(preLedgerPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(preLedgerPath, "utf8"));
+      if (Array.isArray(parsed)) preRows = parsed;
+    } catch {
+      // fall through with empty rows — not-standing, refusal
+    }
+  }
+  let stands = false;
+  for (const row of preRows) {
+    if (row === null || typeof row !== "object" || row.gameId !== gameId) continue;
+    if (row.op === "registered" || row.op === "refurbished") stands = true;
+    else if (row.op === "removed") stands = false;
+  }
+  if (!stands) {
+    console.error(`ledger-append: --op ${op} refuses before the gate ladder: ${gameId} has no standing registered/refurbished row in arcade-ledger.json, so it has no slot to refurbish or release (the op-history tie — DW-86; refuse, not replace: AD-9/AD-10) — the ledger was NOT touched (nothing was appended)`);
+    process.exit(1);
+  }
+}
 
 // The gate ladder, executed verbatim as child processes — never re-implemented
 // here (the skills contain no gate logic; neither does this tool: it only
 // orchestrates). The repo's ci/ scripts run against --root so fixture trees
 // are gated by the real scripts, not mocks.
+// Story 3.8 (AD-8): the ladder is op-aware — a gate protects what ENTERS the
+// room, never blocks what leaves, so `removed` sheds the candidate-scoped
+// legs (manifest-lint, lint-bans, character-lint, l1, sealed/L2): a
+// lint-red/Faulted Machine must stay removable. Whole-tree legs (depcheck,
+// the layout-lint replay with the op-aware candidate) stay for every op.
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const steps = [
+const fullLadder = [
   { name: "ci/manifest-lint.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/lint-bans.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/depcheck.mjs", args: ["--root", root] },
@@ -79,15 +127,30 @@ const steps = [
   { name: "ci/layout-lint.mjs", args: ["--root", root, "--game", gameId] },
   { name: "ci/l1-gate.mjs", args: ["--root", root, "--game", gameId] },
 ];
-if (existsSync(path.join(root, "dist"))) {
-  steps.push({ name: "ci/sealed-check.mjs", args: ["--root", root] });
-  // Story 3.7 (AD-8 L2, header ":11" promise kept): the room audit joins the
-  // ladder AFTER the sealed check — a sealed bundle is the precondition the
-  // audit navigates. L2_AUDIT overrides the script path for the test tier's
-  // stub (same idiom the L1 tests use for injected gates); never for the
-  // real gate run.
-  const l2 = process.env.L2_AUDIT ?? "tools/l2-audit.mjs";
-  steps.push({ name: l2, args: ["--root", root] });
+let steps;
+if (op === "removed") {
+  steps = [
+    { name: "ci/depcheck.mjs", args: ["--root", root] },
+    { name: "ci/layout-lint.mjs", args: ["--root", root, "--game", gameId, "--op", "removed"] },
+  ];
+} else {
+  steps = fullLadder;
+  if (op === "refurbished") {
+    // The refurbish candidate rides the placement leg with its real op: a
+    // standing id must show "keeps its slot" at the SAME slotId (DW-86's
+    // other half — the row claims nothing).
+    steps.find((s) => s.name === "ci/layout-lint.mjs").args.push("--op", "refurbished");
+  }
+  if (existsSync(path.join(root, "dist"))) {
+    steps.push({ name: "ci/sealed-check.mjs", args: ["--root", root] });
+    // Story 3.7 (AD-8 L2, header ":11" promise kept): the room audit joins the
+    // ladder AFTER the sealed check — a sealed bundle is the precondition the
+    // audit navigates. L2_AUDIT overrides the script path for the test tier's
+    // stub (same idiom the L1 tests use for injected gates); never for the
+    // real gate run.
+    const l2 = process.env.L2_AUDIT ?? "tools/l2-audit.mjs";
+    steps.push({ name: l2, args: ["--root", root] });
+  }
 }
 
 for (const step of steps) {
@@ -101,11 +164,16 @@ for (const step of steps) {
 }
 
 // Green ladder. Validate the existing history before appending (a missing
-// ledger is legal here — append is the bootstrap that CREATES it).
+// ledger is legal here — append is the bootstrap that CREATES it). The
+// candidate rides the call (Story 3.8): a refurbish's edited Manifest is IN
+// FLIGHT — the committed row's old hash legitimately lags the on-disk bytes
+// until the new row lands (the validator exempts exactly that id's re-hash);
+// every other obligation, and a removal's, stays strict — row first, then
+// delete.
 const ledgerPath = path.join(root, "arcade-ledger.json");
 let rows = [];
 if (existsSync(ledgerPath)) {
-  const { errors } = validateLedger(root);
+  const { errors } = validateLedger(root, { gameId, op });
   if (errors.length > 0) {
     for (const e of errors) console.error(`ledger-append: existing ledger invalid: ${e}`);
     console.error("ledger-append: existing arcade-ledger.json fails validation — refusing to append onto a tampered history; ledger untouched");
@@ -128,8 +196,8 @@ try {
   process.exit(1);
 }
 
-const row = { gameId, seq, revision: topRevision + 1, manifestRef: ref, op: "registered" };
+const row = { gameId, seq, revision: topRevision + 1, manifestRef: ref, op };
 // Byte-stable serialization (2-space JSON, LF); existing rows are written back
 // verbatim from the parsed array — never rewritten by hand.
 writeFileSync(ledgerPath, JSON.stringify([...rows, row], null, 2) + "\n");
-console.log(`ledger-append: ${gameId} rev ${String(row.revision)} registered (arcade-ledger.json seq ${String(seq)}) — gate ladder GREEN, row appended`);
+console.log(`ledger-append: ${gameId} rev ${String(row.revision)} ${op} (arcade-ledger.json seq ${String(seq)}) — gate ladder GREEN, row appended`);

@@ -415,7 +415,7 @@ test("pseudonym derivations are pure and stable: same inputs -> same 3 letters a
 
 // --- AC2/AC4: the visitor path on real drained records -------------------------
 
-test("AC2/AC4 visitor: a seated score through the REAL wrapper + REAL seat lands the PB at arcade.pb.<visitorId>.<gameId> as {initials, score} with the run-tick pseudonym; lower scores never displace it; higher scores do; the reload reads the row back", () => {
+test("AC2/AC4 visitor: a seated score through the REAL wrapper + REAL seat lands the PB at arcade.pb.<visitorId>.<gameId> as {initials, score, hib} with the run-tick pseudonym; lower scores never displace it; higher scores do; the reload reads the row back", () => {
   const fake = fakePort();
   const r = visitorRig(fake, UUID_A);
   r.sit();
@@ -430,8 +430,8 @@ test("AC2/AC4 visitor: a seated score through the REAL wrapper + REAL seat lands
     [VISITOR_KEY, pbKey].sort(),
     "the ONLY keys the room ever writes: the identity and this visitor's PB for this gameId (stable gameId key, AD-9)",
   );
-  const stored = JSON.parse(fake.map.get(pbKey)!) as { initials: string; score: number };
-  assert.deepEqual(stored, { initials: visitorPseudonym(UUID_A, ENTRY.id, scoreRec.tick), score: 15230 }, "missing initials derive from (visitorId, gameId, the scoreSubmitted RECORD tick) — sim time, never a clock (AD-3)");
+  const stored = JSON.parse(fake.map.get(pbKey)!) as { initials: string; score: number; hib: boolean };
+  assert.deepEqual(stored, { initials: visitorPseudonym(UUID_A, ENTRY.id, scoreRec.tick), score: 15230, hib: true }, "missing initials derive from (visitorId, gameId, the scoreSubmitted RECORD tick) — sim time, never a clock (AD-3); the write stamps the earned direction (Story 3.8 CAP-11 half — the M0 default true here, no resolver wired in this rig)");
   assert.deepEqual(r.storage.rowsFor(ENTRY.id), [rowText(stored)], "the content view shows the PB row");
 
   // Higher-wins at M0: lower AND equal are ignored, the PB (with its
@@ -447,8 +447,9 @@ test("AC2/AC4 visitor: a seated score through the REAL wrapper + REAL seat lands
   r.sim.fire({ type: "scoreSubmitted", payload: { score: 20000 } });
   r.tick();
   const bestRec = [...r.seen].reverse().find((x) => x.event.type === "scoreSubmitted")!;
-  const stored2 = JSON.parse(fake.map.get(pbKey)!) as { initials: string; score: number };
+  const stored2 = JSON.parse(fake.map.get(pbKey)!) as { initials: string; score: number; hib: boolean };
   assert.equal(stored2.score, 20000);
+  assert.equal(stored2.hib, true, "the replacement re-stamps the live direction (the resolver is unwired in this rig — the fallback rules)");
   assert.equal(stored2.initials, visitorPseudonym(UUID_A, ENTRY.id, bestRec.tick), "the new best carries the new run's pseudonym");
   assert.notEqual(stored2.initials, stored.initials, "the run tick is part of the derivation");
 
@@ -460,6 +461,60 @@ test("AC2/AC4 visitor: a seated score through the REAL wrapper + REAL seat lands
   // AC4's read-back half: a new service over the same port sees the row.
   const r2 = createStorageService({ storage: fake.port, uuidFn: () => UUID_B });
   assert.deepEqual(r2.rowsFor(ENTRY.id), [rowText(stored2)], "reload: the PB row reads back off the port (read-through cache starts empty)");
+});
+
+// --- Story 3.8 (CAP-11 half): the direction-stamp law --------------------------
+
+test("the PB write stamps its earned direction and an unstamped pre-3.8 record reads as the M0 default true", () => {
+  const fake = fakePort();
+  const pbKey = `${PB_KEY_PREFIX}${UUID_A}.g`;
+  const svc = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: () => true });
+  svc.recordScoreSubmitted({ gameId: "g", score: 100, initials: "abc" }, "visitor", null, 5);
+  assert.equal(fake.map.get(pbKey), JSON.stringify({ initials: "ABC", score: 100, hib: true }), "the write stamps the live direction into the stored bytes (mutation: drop the `hib` stamp from the PB write and this byte pin reddens)");
+  // The tolerant reader: a record written before the stamp law existed
+  // self-describes with the M0 higher-wins default — it never vanishes.
+  const fake2 = fakePort({ [pbKey]: JSON.stringify({ initials: "OLD", score: 50 }) });
+  const svc2 = createStorageService({ storage: fake2.port, uuidFn: () => UUID_A, higherIsBetterFor: () => true });
+  assert.deepEqual(svc2.rowsFor("g"), ["OLD 50"], "an unstamped legacy-shape record still serves its row");
+  assert.equal(svc2.state().personalBests.g?.legacy, false, "and it is NOT legacy while the direction still matches");
+});
+
+test("direction-flip refurbish marks PB legacy and excludes it from `rowsFor`", () => {
+  const fake = fakePort();
+  const pbKey = `${PB_KEY_PREFIX}${UUID_A}.g`;
+  // Pre-refurbish: higher-wins game, the visitor earns 100 under that law.
+  let hib = true;
+  const svc = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: () => hib });
+  svc.recordScoreSubmitted({ gameId: "g", score: 100, initials: "abc" }, "visitor", null, 5);
+  const stamped = fake.map.get(pbKey)!;
+  assert.equal(stamped, JSON.stringify({ initials: "ABC", score: 100, hib: true }), "the earned direction rides the bytes (mutation: remove the `hib` stamp from recordScoreSubmitted and this assertion reddens — without the stamp the old record is indistinguishable from a live one and no legacy marking is possible, the matrix row cannot hold)");
+  assert.deepEqual(svc.rowsFor("g"), ["ABC 100"], "the PB row is live while the stamp matches");
+  // The refurbish flips the game's scoreHigherIsBetter — observed at next
+  // boot by a fresh service over the SAME port (the sealed bundle law).
+  hib = false;
+  const svc2 = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: () => hib });
+  assert.deepEqual(svc2.rowsFor("g"), [], "the legacy PB is EXCLUDED from ranking — the view degrades to Patron-only (empty here) (mutation: rank PBs regardless of stamp and a 100-score best outranks a 40 in a lower-wins refurbish — wrong winner on the cabinet face, red here)");
+  assert.equal(svc2.state().personalBests.g?.legacy, true, "the debug view marks the PB LEGACY (CAP-11 half)");
+  assert.equal(fake.map.get(pbKey), stamped, "the PB bytes survive UNTOUCHED — the flip never rewrites the device record (AD-16 continuity keyed on the stable gameId)");
+  // A new score under the CURRENT direction is the first comparable best:
+  svc2.recordScoreSubmitted({ gameId: "g", score: 40, initials: "xyz" }, "visitor", null, 9);
+  assert.equal(fake.map.get(pbKey), JSON.stringify({ initials: "XYZ", score: 40, hib: false }), "the incomparable legacy best is superseded by the first accepted score under the new direction, stamped fresh");
+  assert.deepEqual(svc2.rowsFor("g"), ["XYZ 40"], "and the new stamped best lives");
+});
+
+test("a lower-wins resolver ranks and replaces in the flipped order; the global fallback decides when the resolver abstains", () => {
+  const fake = fakePort();
+  const svc = createStorageService({ storage: fake.port, uuidFn: () => UUID_A, higherIsBetterFor: (id) => (id === "golf" ? false : undefined) });
+  svc.recordScoreSubmitted({ gameId: "golf", score: 68, initials: "pro" }, "visitor", null, 1);
+  svc.recordScoreSubmitted({ gameId: "golf", score: 70, initials: "bog" }, "visitor", null, 2);
+  assert.deepEqual(svc.rowsFor("golf"), ["PRO 68"], "under hib:false a LOWER score wins — 70 never displaces 68 (mutation: hardcode higher-wins in better() and 70 wins the golf board, red here)");
+  svc.recordScoreSubmitted({ gameId: "golf", score: 65, initials: "bir" }, "visitor", null, 3);
+  assert.deepEqual(svc.rowsFor("golf"), ["BIR 65"], "and a lower best replaces");
+  assert.equal(JSON.parse(fake.map.get(`${PB_KEY_PREFIX}${UUID_A}.golf`)!).hib, false, "the replacement is stamped with the lower-wins direction");
+  const low2 = createStorageService({ storage: fakePort().port, uuidFn: () => UUID_A, higherIsBetter: false });
+  low2.recordScoreSubmitted({ gameId: "x", score: 5, initials: "aaa" }, "visitor", null, 1);
+  low2.recordScoreSubmitted({ gameId: "x", score: 6, initials: "b" }, "visitor", null, 2);
+  assert.deepEqual(low2.rowsFor("x"), ["AAA 5"], "resolver undefined -> the whole-service higherIsBetter:false fallback decides (the pre-3.8 option keeps its law)");
 });
 
 test("game-supplied initials sanitize into the table: \"j.d!\" -> \"JDX\", a letterless payload falls back to the pseudonym; stored values never carry anything outside [A-Z]{3}", () => {
@@ -792,7 +847,7 @@ test("QA default port (AC6 browser-edge tier): the shipped service writes throug
     assert.equal(store.get(VISITOR_KEY), id, "the default port wrote the id THROUGH to the device store");
     assert.equal(svc.state().degraded, false, "a working store never flags degraded");
     svc.recordScoreSubmitted({ gameId: "g", score: 10, initials: "abc" }, "visitor", null, 1);
-    assert.equal(store.get(`${PB_KEY_PREFIX}${id}.g`), JSON.stringify({ initials: "ABC", score: 10 }), "the PB persists through the DEFAULT port — the shipped reload path");
+    assert.equal(store.get(`${PB_KEY_PREFIX}${id}.g`), JSON.stringify({ initials: "ABC", score: 10, hib: true }), "the PB persists through the DEFAULT port — the shipped reload path — with the direction stamped at write (Story 3.8 — this bare service has no resolver, so the whole-service default true is stamped)");
     const svc2 = createStorageService(); // reload at the default wiring
     assert.equal(svc2.visitorId(), id, "and the reload reads the same id back");
   } finally {
