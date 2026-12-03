@@ -3,8 +3,8 @@ title: 'Moon Patrol, reimplemented to the standard'
 type: 'feature'
 created: '2026-12-03'
 status: 'draft'
-baseline_revision: ''
-baseline_commit: ''
+baseline_revision: '23a56a1eefcd04d6b3bfee821b2ccebe059330f1'
+baseline_commit: '23a56a1eefcd04d6b3bfee821b2ccebe059330f1'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
