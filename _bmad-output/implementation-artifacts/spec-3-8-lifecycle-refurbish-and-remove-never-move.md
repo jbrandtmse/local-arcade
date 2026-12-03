@@ -3,6 +3,7 @@ title: 'Lifecycle: refurbish and remove rows, never move a Cabinet'
 type: 'feature'
 created: '2026-12-03'
 status: 'ready-for-dev'
+baseline_revision: '6ff523ee0f2b304dd0d5ec2fa8a484de884c9d5e'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
