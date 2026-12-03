@@ -26,6 +26,7 @@
 
 import type { StoragePort } from "./storage.ts";
 import { BOB_AMPLITUDE } from "./player.ts";
+import { AIM_MULTIPLIER_REFERENCE as AIM_REF_TUNING, BOB_PRESET_LOW_DIVISOR as BOB_LOW_TUNING, TEMPO_CALM_EVERY_N as CALM_N_TUNING } from "./tuning.ts";
 
 // --- the key (AD-16: anonymous identity lives under arcade.*) --------------
 export const SETTINGS_KEY = "arcade.settings.v1";
@@ -69,8 +70,9 @@ export const SENSITIVITY_MIN = 0;
 export const SENSITIVITY_MAX = 100;
 /** The aim-multiplier reference: value/REFERENCE = 1.0 at the default, so
  * the shipped MOUSE_SENSITIVITY law is byte-identical at defaults (matrix
- * "defaults equal shipped behaviour"). */
-export const AIM_MULTIPLIER_REFERENCE = 50;
+ * "defaults equal shipped behaviour"). The row lives in core/tuning.ts
+ * (3.7 single source); this re-export keeps the settings pins binding. */
+export const AIM_MULTIPLIER_REFERENCE = AIM_REF_TUNING;
 
 export const MASTER_VOLUME_DEFAULT = 100;
 export const VOLUME_MIN = 0;
@@ -89,10 +91,12 @@ export const FOV_DEFAULT = 60;
 export const FOV_MIN = 60;
 export const FOV_MAX = 110;
 
-/** The preset ladder (UX-DR20, [ASSUMPTION] final): off keeps 1.2's
- * authored BOB_AMPLITUDE, low halves it, full zeroes the head-bob. Walk
- * speed is NOT on this ladder (Design Notes item 4). */
-export const BOB_PRESET_LOW_DIVISOR = 2;
+/** The preset ladder (UX-DR20): off keeps 1.2's authored BOB_AMPLITUDE,
+ * low halves it, full zeroes the head-bob. Walk speed is NOT on this
+ * ladder (Design Notes item 4). The rung row lives in core/tuning.ts
+ * (3.7); the vestibular FINAL comfort feel stays the L3 seat
+ * (docs/l3-room-walk.md, DW-60's declined limb). */
+export const BOB_PRESET_LOW_DIVISOR = BOB_LOW_TUNING;
 
 /** First-visit seed law (UX-DR20, matrix "First visit" rows): the OS
  * reduce port says true -> "full"; otherwise -> "low" (the mockup's
@@ -109,8 +113,9 @@ export const DEFAULT_BINDING: Readonly<BindingRows> = {
 };
 
 /** Calm-cabinets tempo (matrix "Calm ON"): advance one phase tick per N
- * loop ticks. Off = every tick (today's law, byte-identical). */
-export const TEMPO_CALM_EVERY_N = 2;
+ * loop ticks. Off = every tick (today's law, byte-identical). The cadence
+ * row lives in core/tuning.ts (3.7). */
+export const TEMPO_CALM_EVERY_N = CALM_N_TUNING;
 
 export function defaults(preset: ComfortPreset = PRESET_SEED_DEFAULT): SettingsRows {
   return {

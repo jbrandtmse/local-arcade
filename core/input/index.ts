@@ -93,6 +93,7 @@ export interface CodeView {
 }
 
 import { DEFAULT_BINDING, type BindingRows, type LookSource } from "../settings.ts";
+import { ARROW_LOOK_PX_PER_TICK as TUNING_ARROW_LOOK_PX_PER_TICK } from "../tuning.ts";
 
 /** Story 2.4: the former hardcoded movement codes, now the DEFAULT table's
  * entries (Code Map: "hardcoded codes become the default table entries").
@@ -110,12 +111,13 @@ const PRIMARY_BUTTON = 0;
 
 /** Arrow-key look producer (matrix "Look-source arrows"): a HELD arrow
  * writes this many equivalent pixels into the SAME {dx,dy} aim channel
- * per takeView — one channel, three producers (Code Map). LABELLED
- * PLACEHOLDER ([ASSUMPTION] arrow-look rate, spec frontmatter deferred
- * item 2): the law shape is pinned, the rate waits for the L3 pass.
- * Signs follow the mouse convention: yaw decreases with +dx (ArrowRight
- * turns right), pitch decreases with +dy (ArrowUp looks up). */
-export const ARROW_LOOK_PX_PER_TICK = 6;
+ * per takeView — one channel, three producers (Code Map). The rate row
+ * lives in core/tuning.ts (3.7 settled it beside the sensitivity final:
+ * 6 px/tick x MOUSE_SENSITIVITY = 72 deg/s); this is the re-export the
+ * matrix pins bind. Signs follow the mouse convention: yaw decreases with
+ * +dx (ArrowRight turns right), pitch decreases with +dy (ArrowUp looks
+ * up). */
+export const ARROW_LOOK_PX_PER_TICK = TUNING_ARROW_LOOK_PX_PER_TICK;
 const ARROW_DX: readonly [code: string, dir: number][] = [
   ["ArrowLeft", -1],
   ["ArrowRight", 1],

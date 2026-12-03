@@ -1450,7 +1450,7 @@ test("3.5 cardContentFor: an injected placement whose gameId has no generated ca
 
 // --- Story 3.6: the sit-down shell through the DW-43 seam --------------------
 
-test("Story 3.6 sit-down shell through the placement seam: an injected sit-down record at B1 builds ITS shell — the SITDOWN profiles extrude for sides/core, the bench trio takes the grille trio's slot, the shell fills the footprint envelope exactly (bench back edge at collision.depth/2, outer face at collision.width/2), the glow lights hang at the SITDOWN face heights with the treatment hue, and the coin-door family poses off the sit-down geometry via coinDoorPoseFor — while the shipped `built` rig never creates a sit-down geometry (the lazy memo) and both shells carry exactly two emissive faces (mutation: key the geometry selection to the stand-up shell regardless of cabinetType — the B1 group carries SIDE_PROFILE/INNER_PROFILE meshes and the profile-identity legs reddens; mutation: move the bench seat off (0, 0.395, 0.175) — the envelope cross-pin below breaks and the bench leaves the 0.60 m budget the aisle law lints; mutation: drop the isSit branch — the grille trio rides the sit-down shell, red on the no-grille leg)", () => {
+test("Story 3.6 sit-down shell through the placement seam: an injected sit-down record at B1 builds ITS shell — the SITDOWN profiles extrude for sides/core, the bench trio takes the grille trio's slot, the shell fills the footprint envelope exactly (bench back edge at collision.depth/2, outer face at collision.width/2), the glow lights hang at the SITDOWN face heights with the treatment hue, and the coin-door family poses off the sit-down geometry via coinDoorPoseFor — while the shipped `built` rig never creates a sit-down geometry (the lazy memo) and both shells carry exactly two emissive faces (mutation: key the geometry selection to the stand-up shell regardless of cabinetType — the B1 group carries SIDE_PROFILE/INNER_PROFILE meshes and the profile-identity legs reddens; mutation: move the bench seat off (0, 0.395, 0.19) — the envelope/clearance cross-pin below breaks and the bench either leaves the 0.60 m budget the aisle law lints or re-intrudes on the coin-door sheet (DW-96); mutation: drop the isSit branch — the grille trio rides the sit-down shell, red on the no-grille leg)", () => {
   const sit: CabinetPlacement = {
     volumeId: "cabinet-B1",
     slotId: "B1",
@@ -1495,15 +1495,25 @@ test("Story 3.6 sit-down shell through the placement seam: an injected sit-down 
   assert.equal(sideXs.length, 2, "two sit-down side panels");
   const t = sitSide!.depth!;
   assert.ok(Math.abs(sideXs[1]! - SITDOWN_SHELL.collision.width / 2) < 1e-9 && Math.abs(sideXs[0]! - t + SITDOWN_SHELL.collision.width / 2) < 1e-9, "outer side faces land on the 0.70 m envelope edges (mutation: slide a side panel inward — the shell no longer fills its pre-declared footprint)");
-  const seat = kids.find((x) => x.geo.kind === "box" && Math.abs(x.geo.w - (SITDOWN_SHELL.body.width - 2 * t)) < 1e-9 && Math.abs(x.geo.d - (SITDOWN_SHELL.collision.depth / 2 - SITDOWN_SHELL.frontOffset)) < 1e-9);
-  assert.ok(seat, "a bench seat slab spans between the body front plane and the envelope edge");
+  // DW-96 fix (3.7): the slab's front edge LEFT the body front plane — the
+  // coin door/slot sheet and the Instruction Card pose ON that plane, and
+  // the old slab (0.05..0.30) interpenetrated both. The law now: back edge
+  // at the envelope boundary (unchanged), front edge at the door sheet's
+  // front face (frontOffset + coinDoor.thickness/2 = 0.06) plus the 0.02 m
+  // clearance the scene comment names — 0.08..0.30.
+  const benchClear = 0.02;
+  const benchFrontEdge = SITDOWN_SHELL.frontOffset + SITDOWN_SHELL.coinDoor.thickness / 2 + benchClear;
+  const seat = kids.find((x) => x.geo.kind === "box" && Math.abs(x.geo.w - (SITDOWN_SHELL.body.width - 2 * t)) < 1e-9 && Math.abs(x.geo.d - (SITDOWN_SHELL.collision.depth / 2 - benchFrontEdge)) < 1e-9);
+  assert.ok(seat, "a bench seat slab spans from just clear of the coin-door sheet to the envelope edge (DW-96: depth 0.22, NOT the pre-3.7 0.25 that started on the door plane)");
   assert.ok(
     Math.abs(seat!.z + seat!.geo.d / 2 - SITDOWN_SHELL.collision.depth / 2) < 1e-9 &&
-      Math.abs(seat!.z - seat!.geo.d / 2 - SITDOWN_SHELL.frontOffset) < 1e-9,
-    "the seat's back edge IS the envelope boundary the aisle law lints and its front edge the body front plane — rendered shell == collision box == footprint budget (mutation M8: drift the bench-seat mount and this envelope cross-pin breaks)",
+      Math.abs(seat!.z - seat!.geo.d / 2 - benchFrontEdge) < 1e-9,
+    "back edge IS the envelope boundary the aisle law lints (unchanged — the 0.60 m footprint budget still holds) and front edge clears the coin-door/slot sheet it used to interpenetrate; the rest play pose (front plane + standoff 0.25) lands the seated eye ON the slab (mutation M8: drift the bench-seat mount off (0, 0.395, 0.19) and this cross-pin breaks)",
   );
   const benchPanels = f.meshes.filter((x) => x.parent === B1 && x.geo.points === SITDOWN_BENCH_SIDE_PROFILE);
   assert.equal(benchPanels.length, 2, "profiled bench sides at the body-width edges, in the grille trio's part slot");
+  const sitShadowMesh = kids.find((x) => x.geo.kind === "box" && Math.abs(x.geo.w - SITDOWN_SHELL.collision.width) < 1e-9 && Math.abs(x.geo.h - 0.002) < 1e-9 && Math.abs(x.geo.d - SITDOWN_SHELL.collision.depth) < 1e-9 && Math.abs(x.y - 0.022) < 1e-9);
+  assert.ok(sitShadowMesh, "DW-96: the sit shell's contact shadow is envelope-SIZED — 0.70 x 0.60, derived from the collision box (one geometry source), at the same 0.022 floor hug; the 0.60 stand-up sheet left the wider body's sides ungrounded (mutation: mount the shared stand-up shadowGeo under the sit shell — this search empties AND the canvas census above drops to 4+5x2)");
 
   // Emissive law per shell: the sit-down group glows on exactly the screen + marquee faces, at the SITDOWN sheet dims.
   const glowMeshes = f.meshes.filter((x) => under(x) && "emissive" in x.mat.params);
@@ -1514,7 +1524,11 @@ test("Story 3.6 sit-down shell through the placement seam: an injected sit-down 
     "the two glow sheets carry the SITDOWN screen/marquee dims (mutation: mount the stand-up bezel/screen geos on the sit shell — the dims leave the shell's own numbers, red)",
   );
   assert.equal(f.mats.filter((x) => "emissive" in x.params).length, 4, "two emissive materials per cabinet across BOTH shells in one build");
-  assert.equal(w.canvasTexts.length, 4 + 5 * 2, "the painted-canvas census is shell-blind: marquee + screen + side-art + overlay + card per placement, whatever the shell");
+  assert.equal(
+    w.canvasTexts.length,
+    5 + 5 * 2,
+    "the painted-canvas census: marquee + screen + side-art + overlay + card per placement is shell-blind, and the shared block is 5 in a MIXED build — carpet + flyer + glazing + the stand-up contact shadow + the DW-96 sit-down contact shadow (the sit sheet is built LAZILY, so the stand-up-only shipped census at the file top still paints FOUR shared sheets — that byte-identity is the lazy-memo pair above)",
+  );
 
   // Glow lights ride the SITDOWN face heights and the treatment hue.
   const halo = f.lights.filter((l) => l.color === GLOW_SITDOWN);

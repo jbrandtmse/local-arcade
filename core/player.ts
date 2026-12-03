@@ -11,17 +11,22 @@ import { math } from "./contract/index.ts";
 import { MS_PER_TICK } from "./loop.ts";
 import type { DeviceView } from "./input/index.ts";
 import type { CollisionVolume } from "./room/collision-volumes.ts";
+import { BOB_AMPLITUDE as TUNING_BOB_AMPLITUDE, MOUSE_SENSITIVITY as TUNING_MOUSE_SENSITIVITY } from "./tuning.ts";
 
 // --- Spec-pinned numbers ---------------------------------------------------
 /** Eye height, metres (UX-DR3). */
 export const EYE_HEIGHT = 1.6;
 /** Walk speed, m/s (spec "Always"). */
 export const WALK_SPEED = 1.4;
-/** Head-bob amplitude, metres (spec "Always"). */
-export const BOB_AMPLITUDE = 0.04;
-// --- (inference) defaults from Design Notes item 5 -------------------------
-/** Mouse sensitivity, rad/px. */
-export const MOUSE_SENSITIVITY = 0.0025;
+/** Head-bob amplitude, metres — the core/tuning.ts row re-exported under the
+ * name this module's pins bind (the value spec-pinned since 1.2; its HOME
+ * moved at 3.7). */
+export const BOB_AMPLITUDE = TUNING_BOB_AMPLITUDE;
+// --- comfort finals (3.7: tuning.ts single source; DW-75 flick budget) -----
+/** Mouse sensitivity, rad/px — DW-75's settled final (0.0035: a scripted
+ * 1000 px flick turns 3.5 rad, inside the tuning rows' [FLICK_YAW_MIN_RAD,
+ * FLICK_YAW_BUDGET_RAD] window the audit's flick-budget leg asserts). */
+export const MOUSE_SENSITIVITY = TUNING_MOUSE_SENSITIVITY;
 /** Pitch clamp, ±85° in rad. */
 export const PITCH_LIMIT = math.PI * (85 / 180);
 /** Player collision circle radius, m (collision-volumes r). */

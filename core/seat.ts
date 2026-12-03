@@ -34,6 +34,7 @@
 // computation, coord-free like the rest of the cabinet layer.
 
 import { math, type GameControls, type GameInstance, type TickInput } from "./contract/index.ts";
+import { PLAY_VIEW_DOMINANCE_FLOOR as DOMINANCE_FLOOR_TUNING, PLAY_ZOOM_RAMP_TICKS as ZOOM_RAMP_TUNING } from "./tuning.ts";
 import type { CodeView, DeviceView } from "./input/index.ts";
 import type { PlayerController } from "./player.ts";
 import {
@@ -151,20 +152,22 @@ export function kernelSeed(): number {
  * from the sit pose to the shell's closeStandoff linearly over this many
  * ticks, and back out when the machine leaves play. Tick-state, never wall
  * clock (AD-3/AD-15) — the same determinism law as the cabinet phase cycle
- * and the entry dolly. Provisional comfort number (the spec defers the
- * by-eye tune to 3.7). */
-export const PLAY_ZOOM_RAMP_TICKS = 120;
+ * and the entry dolly. The row lives in core/tuning.ts (3.7 settled; the
+ * by-eye pace stays an L3 seat). */
+export const PLAY_ZOOM_RAMP_TICKS = ZOOM_RAMP_TUNING;
 
 /** The analytic screen-dominance floor (Story 3.6, DW-77): the pinned close
  * pose must let the cabinet screen fill at least this fraction of the
  * vertical FOV. Computed, never rendered — a fit law like the paint fit
  * laws, falsifiable by unit (the widened-floor mutation rides the pin).
- * Provisional (3.7 tunes); stand-up sits at 0.56 in the sit pose (under the
- * floor — the DW-77 problem) and 0.79 at the close pose; sit-down 1.37 and
- * 1.66 — it carries the stand-up 0.52 m face panel from the chair already
- * (the face law on a shorter face can't host a two-word attract title),
- * so its screen dominates the view before the zoom even starts. */
-export const PLAY_VIEW_DOMINANCE_FLOOR = 0.6;
+ * tuning.ts row (3.7 settled); stand-up sits at 0.56 in the sit pose (under
+ * the floor — the DW-77 problem) and 0.79 at the close pose; sit-down 0.77
+ * at rest and 0.81 at the close pose — DW-96's 1.6 m play eye FITS the
+ * 0.52 m face panel into the frame (the projected-corner law below, 46 deg
+ * at rest) instead of overflowing it, so the floor is cleared at BOTH poses
+ * and the zoom buys closeness, not visibility. "Dominates as FELT" is the
+ * L3 seat (DW-97's declined limb, docs/l3-room-walk.md). */
+export const PLAY_VIEW_DOMINANCE_FLOOR = DOMINANCE_FLOOR_TUNING;
 
 /** The dominance fraction of one placement's shell screen at a standoff,
  * given the vertical FOV in degrees: slant eye->screen-centre distance
@@ -177,6 +180,80 @@ export function playViewDominanceFraction(placement: CabinetPlacement, standoffM
   const dy = shell.screen.centerY - shell.play.eyeHeight;
   const d = Math.sqrt(standoffM * standoffM + dy * dy);
   return (2 * math.atan2(shell.screen.height / 2, d) * 180) / (math.PI * fovVerticalDeg);
+}
+
+/** DW-97's analytic half (Story 3.7): the rest-pose FIT law — the whole
+ * attract face (the screen face: the shell's screen sheet, the surface the
+ * attract render paints) must project fully inside the frame at the shell's
+ * REST play pose, the pose the zoom ramps FROM (shell.play.standoff, eye at
+ * shell.play.eyeHeight, pitch re-aimed at the screen-face centre exactly as
+ * playViewPose aims it). Projected corner bounds, not a subtended-angle
+ * proxy: each of the four face corners is projected onto the camera basis
+ * and must clear depth and both tangent half-planes (horizontal from the
+ * rectilinear identity tan(fovH/2) = tan(fovV/2) * aspect). This is what
+ * DW-96's eye-height fix buys: the pre-fix sit-down eye (1.2 m) puts the
+ * face's vertical span at ~82 deg at the 0.25 m rest standoff — outside a
+ * 60 deg frame, red here — where the 1.6 m row fits at ~46 deg. Computed
+ * headless (no render); the L3 audit re-witnesses the same frame rendered,
+ * and "dominates as FELT" stays the human leg (docs/l3-room-walk.md).
+ * Pure per-call math through core/contract/math (AD-4). */
+export function playFaceCornersInsideView(
+  placement: CabinetPlacement,
+  fovVerticalDeg: number,
+  aspect: number,
+): boolean {
+  const shell = shellForType(placement.cabinetType);
+  const g = placementGeometry(placement.slotId, placement.cabinetType);
+  // The rest-pose eye: standoff out from the front plane along the facing,
+  // at the shell's seated eye height.
+  const ex = g.front.x + g.facing.x * shell.play.standoff;
+  const ez = g.front.z + g.facing.z * shell.play.standoff;
+  const ey = shell.play.eyeHeight;
+  // The camera forward: the pitch law aims it at the screen-face centre on
+  // the front plane (same aim playViewPose computes — yaw along -facing,
+  // pitch to centerY).
+  const dx = g.front.x - ex;
+  const dy = shell.screen.centerY - ey;
+  const dz = g.front.z - ez;
+  const dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const fx = dx / dl;
+  const fy = dy / dl;
+  const fz = dz / dl;
+  // Camera right = normalize(forward x up) — up-cross keeps it horizontal;
+  // up = right x forward. standoff > 0 keeps forward non-vertical, so the
+  // basis is always defined.
+  const rx = fz;
+  const rz = -fx;
+  const rl = Math.sqrt(rx * rx + rz * rz);
+  const rnx = rx / rl;
+  const rnz = rz / rl;
+  // up = right x forward (r.y = 0, so the x/z terms drop).
+  const ux = -rnz * fy;
+  const uy = rnz * fx - rnx * fz;
+  const uz = rnx * fy;
+  // Half-frame tangents (rectilinear identity for the horizontal).
+  const tanV = math.tan((fovVerticalDeg / 2) * (math.PI / 180));
+  const tanH = tanV * aspect;
+  // The four screen-face corners on the front plane: half-width across the
+  // plane's horizontal in-plane axis (facing x up = (fz, 0, -fx)), half-
+  // height vertically about centerY.
+  const hw = shell.screen.width / 2;
+  const hh = shell.screen.height / 2;
+  const ax = g.facing.z;
+  const az = -g.facing.x;
+  for (const sw of [-1, 1]) {
+    for (const sh of [-1, 1]) {
+      const cx = g.front.x + ax * hw * sw - ex;
+      const cy = shell.screen.centerY + hh * sh - ey;
+      const cz = g.front.z + az * hw * sw - ez;
+      const depth = cx * fx + cy * fy + cz * fz;
+      if (depth <= 0) return false;
+      const u = cx * rnx + cz * rnz;
+      const v = cx * ux + cy * uy + cz * uz;
+      if (Math.abs(u) > depth * tanH || Math.abs(v) > depth * tanV) return false;
+    }
+  }
+  return true;
 }
 
 /** The authored play pose for one placement, from room data alone and the

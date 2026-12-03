@@ -201,10 +201,16 @@ test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors togg
   // 2.4 moved it again: the line gains the settings service (device rows +
   // stored/degraded flags) and the guarded instances map (the boot tier's
   // stateHash-identity pin reads the LIVE instances — settings never
-  // fork a seeded run).
+  // fork a seeded run). 3.7 moved it once more (re-anchor, moved-pin
+  // precedent): the row list is unchanged through sitePage and the block
+  // gains the renderer posture leg (DW-44) — which pushed the assignment
+  // multi-line; the pin now rides the exact LF block, full list, exact
+  // order, nothing re-typed.
   assert.ok(
-    MAIN.includes("window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances, sitePage: sitePage! };"),
-    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), and the site-page controller (2.5 — state() open/closed/failed; 2.5 moved pin: the line gains the sitePage leg) — console-only, zero UI (AD-24)",
+    MAIN.includes(
+      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
+    ),
+    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), the site-page controller (2.5 — state() open/closed/failed), and the renderer posture row (3.7/DW-44 — tone curve name, exposure, colour space, anisotropy cap, read live) — console-only, zero UI (AD-24)",
   );
   for (const banned of ["performance.now", "Date.now", "Math.random", "tickCount"]) {
     assert.ok(!body.includes(banned), `the 1.4 frame legs must not read ${banned} either (liveness derives from tick state)`);
@@ -658,7 +664,10 @@ test("2.5 site-page boot block: page mounted before the renderer, probe gate bef
   assert.ok(MAIN.includes("if (sitePage != null) {"), "the catch guards the handoff (a mountSitePage throw leaves no page to show failure on — one logged line, never an uncaught second throw)");
   assert.ok(labelAt > rendererAt && labelAt < appendAt, "the canvas label pair lands right after renderer CONSTRUCTION, before the canvas is appended (AC2/UX-DR22)");
   assert.ok(MAIN.includes('renderer.domElement.setAttribute("aria-label", CANVAS_LABEL);'), "aria-label rides the single exported constant (the boot shim's attribute recorder asserts the recorded pair at the boot tier)");
-  assert.ok(MAIN.includes("onEnter: () => sitePage?.close(),"), "the entry control dismisses through the controller's idempotent close() (matrix Entry-click row; dismissal idempotence is executed at the boot tier)");
+  assert.ok(
+    MAIN.includes("onEnter: () => {\n      sitePage?.close();") && MAIN.includes("bootCanvas?.focus();\n    },"),
+    "the entry control dismisses through the controller's idempotent close() AND lands focus on the canvas (DW-65, Story 3.7: the first keystroke reaches the room without a click; the boot tier executes the activeElement landing, and the canvas tabindex=-1 attribute is asserted there too)",
+  );
   assert.ok(MAIN.includes("onSettings: () => openSettingsHook(),"), "the skip link reaches the glue seam — not a mock panel (Rule 1 Integration: the boot tier fires it against the REAL openExitView)");
   assert.ok(MAIN.includes("openSettingsHook = openExitView;"), "the seam IS the idempotent openExitView the hash hook uses — never a reload, never a hash clear (2.4 BH-9 posture; the assignment sits inside bootArcade, before any click can land — a probe-fail page carries no skip link)");
   assert.ok(
@@ -667,6 +676,24 @@ test("2.5 site-page boot block: page mounted before the renderer, probe gate bef
   );
   assert.ok(MAIN.includes("onReload: () => location.reload(),"), "the failure block's Reload is the real one, wired at the glue — the page module never names the navigation primitive (workbench's injected-reload idiom)");
   assert.ok(MAIN.includes("sitePage: SitePage;"), "the arcadeDebug TYPE carries the additive 2.5 leg (field-access readers only — the boot tier reads state())");
+});
+
+// Story 3.7 (DW-65/DW-44) glue pins: the DW-65 focus landing (canvas
+// tabindex + the Enter handler's focus call) and the arcadeDebug renderer
+// posture row the L2 audit reads back — the tone curve BY NAME, exposure,
+// colour space, anisotropy cap. The executed half (attributes recorded,
+// activeElement after Enter, the posture row's live values) is
+// core/main-boot-qa.test.ts's 3.7 tier; the room-level focus/contrast/
+// failure-block legs are tools/l2-audit.mjs's browser tier.
+test("3.7 glue: the canvas is programmatically focusable but tab-inert (DW-65), the Enter handler focuses it after close(), and arcadeDebug gains the renderer posture row read from the LIVE renderer (DW-44) — tone curve name, exposure, output colour space, anisotropy cap", () => {
+  assert.ok(MAIN.includes('renderer.domElement.setAttribute("tabindex", "-1");'), "DW-65: tabindex=\"-1\" on the renderer's own element — focusable by script, OUT of the tab ring (role=img promises no operable Tab stop; the audit's tab-order leg asserts the room's tab walk never lands on the canvas)");
+  const tabindexAt = MAIN.indexOf('renderer.domElement.setAttribute("tabindex", "-1");');
+  const appendAt = MAIN.indexOf("document.body.appendChild(renderer.domElement)");
+  assert.ok(tabindexAt > 0 && tabindexAt < appendAt, "the focusability lands before the canvas joins the DOM (one element, attributes first — the label-pair ordering posture)");
+  assert.ok(MAIN.includes("toneMapping: toneCurveName(renderer.toneMapping),"), "the posture row names the tone curve THROUGH toneCurveName — a bare number would make the audit re-derive the shipped law's meaning (mutation: cite renderer.toneMapping raw and the audit leg's \"ACESFilmic\" comparison dies)");
+  assert.ok(MAIN.includes("toneMappingExposure: renderer.toneMappingExposure,") && MAIN.includes("outputColorSpace: renderer.outputColorSpace,") && MAIN.includes("maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),"), "exposure, colour space and the anisotropy cap are read from the LIVE renderer — the boot lines' text is not the evidence (DW-44: posture witnesses, not source greps, inside the audit)");
+  assert.ok(MAIN.includes("case THREE.ACESFilmicToneMapping:") && MAIN.includes('return "ACESFilmic";'), "the shipped boot curve (bootArcade sets ACESFilmic at exposure 1.0) has a NAME in the mapping (mutation: change bootArcade's curve — the row answers with the new name and the audit's expectation reddens in lockstep)");
+  assert.ok(MAIN.includes("renderer: ArcadeRendererPosture;"), "the arcadeDebug TYPE carries the additive 3.7 leg (plain scalars; the boot tier reads the live values)");
 });
 
 // Story 2.6 (DW-67/DW-68) glue pins: the announce gate and the wait-cue

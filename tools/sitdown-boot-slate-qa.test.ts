@@ -303,6 +303,9 @@ function cloneRepo(label: string): string {
 const LAW_OVERLAYS = [
   "tools/gen-placements.mjs",
   "tools/gen-cards.mjs",
+  // Story 3.7 (AD-27): seat/cabinets (and everything they pull) import the
+  // single config module — the git-HEAD clone predates core/tuning.ts.
+  "core/tuning.ts",
   "core/main.ts",
   "core/seat.ts",
   "core/patrons/scheduler.ts",

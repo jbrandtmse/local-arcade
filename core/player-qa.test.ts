@@ -17,6 +17,7 @@ import {
   type PlayerController,
 } from "./player.ts";
 import { createInputService, type DeviceView } from "./input/index.ts";
+import { FLICK_YAW_BUDGET_RAD, FLICK_YAW_MIN_RAD } from "./tuning.ts";
 import { collisionVolumes, type CollisionVolume } from "./room/collision-volumes.ts";
 import { createKernelLoop, type KernelLoop } from "./loop.ts";
 
@@ -100,6 +101,22 @@ test("aim deltas land exactly once through the real loop: the next tick sees zer
   loop.step(); // tick 3: ...nothing carries into the next view
   assert.equal(player.state.yaw, yawAfter);
   assert.equal(runs, 3);
+});
+
+test("the DW-75 flick window through the shipped player law: a 1000 px flick burst (50 px/tick x 20 ticks, each step far under the PI wrap) turns exactly MOUSE_SENSITIVITY x 1000 rad, inside [FLICK_YAW_MIN_RAD, FLICK_YAW_BUDGET_RAD] — the audit's flick-budget leg measures the same turn in the real page (mutation: revert MOUSE_SENSITIVITY to 0.0025 and the 2.5 rad turn falls under the PI floor HERE, as it does in the audit leg)", () => {
+  const p = createPlayerController(collisionVolumes, { x: 0, z: 0 });
+  let turn = 0;
+  let prev = p.state.yaw;
+  for (let i = 0; i < 20; i++) {
+    p.step(1, mv([0, 0], [50, 0]));
+    let d = p.state.yaw - prev;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    turn += Math.abs(d);
+    prev = p.state.yaw;
+  }
+  assert.ok(Math.abs(turn - 1000 * MOUSE_SENSITIVITY) < 1e-9, `the law is linear in px: the summed per-step turn ${String(turn)} must equal sensitivity x 1000 (float accumulation only)`);
+  assert.ok(turn >= FLICK_YAW_MIN_RAD && turn <= FLICK_YAW_BUDGET_RAD, `a 1000 px flick turned ${String(turn)} rad — outside the settled DW-75 window [${String(FLICK_YAW_MIN_RAD)}, ${String(FLICK_YAW_BUDGET_RAD)}]`);
 });
 
 test("determinism seam (AC7): player and input derive from contract math, never wall-clock or engine-variable intrinsics", () => {

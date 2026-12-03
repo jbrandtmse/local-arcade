@@ -24,6 +24,12 @@
 // construction), driving the catch's NO-canvas-appended shape: the
 // bootCanvas receipt stays null and the catch's guard must never call
 // removeCanvas with it.
+// Story 3.7 grows the stub for the two new boot-tier witnesses: the
+// domElement gains a focus() recorder (DW-65 — the entry control's click
+// lands focus on the canvas, observed at the boot tier), and the renderer
+// stub mirrors three 0.187's outputColorSpace default "srgb" so the
+// arcadeDebug posture row (DW-44: tone curve / exposure / colour space /
+// max anisotropy) reads the shipped posture instead of undefined fields.
 // Reached ONLY via the hook (parentURL guard below) from that one test
 // file; every other suite boots in its own process and sees real three.
 export * from "three";
@@ -77,10 +83,27 @@ export class WebGLRenderer {
       },
       addEventListener() {},
       requestPointerLock() {},
+      // 3.7 (DW-65): the site page's Enter closes the page and FOCUSES the
+      // canvas (the canvas is tabindex="-1": tab-inert, programmatically
+      // focusable). The boot tier must see the landing, not just the call
+      // substring — the recorder counts per element.
+      focusCalls: 0,
+      focus() {
+        this.focusCalls += 1;
+      },
     };
     this.capabilities = { getMaxAnisotropy: () => 1 };
     this.toneMapping = 0;
     this.toneMappingExposure = 1;
+    // 3.7 (DW-44 posture row): arcadeDebug reads the renderer's own
+    // posture. three 0.187's WebGLRenderer defaults outputColorSpace to
+    // SRGBColorSpace ("srgb") and main.ts never assigns it — the stub
+    // mirrors the default so the row reads the shipped value at the boot
+    // tier (an absent field would read undefined and the row lie).
+    // toneMapping starts 0 (three's NoToneMapping default) exactly like
+    // the real renderer; main.ts's ACES assignment overwrites it before
+    // the row is taken, which is what the posture pin witnesses.
+    this.outputColorSpace = "srgb";
   }
   setClearColor() {}
   setSize() {}

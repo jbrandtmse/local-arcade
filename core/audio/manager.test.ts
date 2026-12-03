@@ -71,7 +71,7 @@ function createFakeGraph(initialState: GraphState) {
   const pannerSetups: PannerSetup[] = [];
   const pannerPositions: Array<{ x: number; y: number; z: number } | null> = [];
   const buffers: Array<{ sampleCount: number; sampleRate: number; writtenLengths: number[] }> = [];
-  const sources: Array<{ bufferIndex: number | null; started: number }> = [];
+  const sources: Array<{ bufferIndex: number | null; started: number; stopped: number }> = [];
   const listenerMoves: Array<{ x: number; y: number; z: number }> = [];
   let nodeCount = 0;
   let resumeAttempts = 0;
@@ -112,10 +112,13 @@ function createFakeGraph(initialState: GraphState) {
     createLoopSource: (buffer) => {
       const handle = makeNode("source");
       const index = sources.length;
-      sources.push({ bufferIndex: (buffer as { fakeIndex?: number }).fakeIndex ?? null, started: 0 });
+      sources.push({ bufferIndex: (buffer as { fakeIndex?: number }).fakeIndex ?? null, started: 0, stopped: 0 });
       return Object.assign(handle, {
         start: () => {
           sources[index]!.started += 1;
+        },
+        stop: () => {
+          sources[index]!.stopped += 1;
         },
       });
     },
@@ -298,7 +301,7 @@ test("the chain carries the recipe as PCM and the Manager renders ONE shared cue
     { sampleCount: 35280, sampleRate: 22050, writtenLengths: [35280] },
     { sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] },
   ], "attract render first, then the WAIT_CLAIM_CUE render — the same renderAttractLoop synth, one cue buffer per Manager (mutation: per-Cabinet cue renders land a third buffer here)");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }, { bufferIndex: 1, started: 1 }], "attract source + cue source, both started once at build even suspended (forever-loop law: the GAIN carries the cue, start/stop never does)");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }, { bufferIndex: 1, started: 1, stopped: 0 }], "attract source + cue source, both started once at build even suspended (forever-loop law: the GAIN carries the cue, start/stop never does — the sole stop is the waitCue event, witnessed in the 2.6 cue tier)");
 });
 
 test("HRTF panners with the authored distance model, each positioned exactly once: the attract panner at the Cabinet's authored speaker point, the 2.6 cue panner at the CLOSED coin-slot pose", () => {
@@ -329,7 +332,7 @@ test("the Cabinet with no recipe keeps its full chain but starts no ATTRACT sour
     player: playerKit.player,
     entry: entryKit.entry,
   });
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }], "the ONLY source is the Core cue source: a missing recipe still starts no ATTRACT source (the 1.x silent-attract law intact — mutation: starting an attract source without a recipe reds the buffer count)");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }], "the ONLY source is the Core cue source: a missing recipe still starts no ATTRACT source (the 1.x silent-attract law intact — mutation: starting an attract source without a recipe reds the buffer count)");
   assert.deepEqual(rig.buffers, [{ sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] }], "no attract buffer is rendered from a missing recipe; the single buffer is the shared WAIT_CLAIM_CUE render (2.6: the cue is Core-owned, not game content)");
   assert.equal(rig.labels.lowpasses.length, 1);
   assert.equal(rig.labels.gains.length, 3, "one chain gain + one cue gain (2.6) + the one master (2.4); recipe-less skips neither the master nor the cue");
@@ -395,7 +398,13 @@ test("the browser adapter maps a shadowed raw context onto the seam: looped sour
     },
   });
   let started = 0;
-  const source = Object.assign(rawNode("source"), { buffer: null, loop: false, start: () => { started += 1; } });
+  let stopped = 0;
+  const source = Object.assign(rawNode("source"), {
+    buffer: null,
+    loop: false,
+    start: () => { started += 1; },
+    stop: () => { stopped += 1; },
+  });
   const chanData = new Float32Array(4);
   let rawBuffer: { getChannelData(channel: number): Float32Array } | null = null;
   const filter = Object.assign(rawNode("filter"), { frequency: rawParam(), type: "bandpass" });
@@ -434,6 +443,8 @@ test("the browser adapter maps a shadowed raw context onto the seam: looped sour
   assert.equal(source.buffer, rawBuffer, "the source carries the wrapped buffer itself");
   srcHandle.start();
   assert.equal(started, 1, "start() reaches the raw source");
+  srcHandle.stop();
+  assert.equal(stopped, 1, "DW-69: stop() reaches the raw source too (AudioBufferSourceNode stop is one-way — the manager rebuilds a fresh source at the next claim, it never restarts a stopped one)");
   const lpHandle = graph.createLowpass();
   assert.equal(filter.type, "lowpass", "the adapter SETS the colouration type (the contract spelling, not a node default)");
   lpHandle.frequency.setTarget(1500);
@@ -575,7 +586,7 @@ test("occupancy through the manager: seated ducks the gain to zero law-only (no 
   manager.tick();
   assert.equal(gainParam.targets.at(-1), 0);
   assert.equal(freqParam.targets.at(-1), OPEN_PROFILE.lowpassHz, "gate is gain-only: colour stays open");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }, { bufferIndex: 1, started: 1 }], "the looping sources are never started/stopped by occupancy (2.6 widened: attract + cue ride the same forever-loop law)");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }, { bufferIndex: 1, started: 1, stopped: 0 }], "the looping sources are never started/stopped by occupancy (2.6 widened: attract + cue ride the same forever-loop law; DW-69's stop belongs to the claim event, not to any tick path — stopped stays 0 here)");
 
   occupancy.value = "patron-autoplay";
   manager.tick();
@@ -738,6 +749,38 @@ test("Story 2.2 doorway ordering at the manager tier: at the spawn pose exactly 
   assert.equal(dbg.chains[1]!.distanceM, spawnDistTo("B1"));
   assert.equal(dbg.chains[0]!.audible, true, "both chains are awake and in budget at the shipped placeholders (the no-cull-today row: CULL_RADIUS_M sits past the room diagonal, NEAREST_N above the two)");
   assert.equal(dbg.chains[1]!.audible, true);
+});
+
+test("DW-53's manager-tier half: the NEARER recipe-less chain holds no ladder priority and no budget seat — the sounding chain keeps the clear rung at full level and the silent machine reads gain 0 (mutation: drop the !other.hasRecipe skip in manager.ts's ladder loop and B0 lands the low rung here — red; force hasRecipe true into the budget call and the ghost takes a budget seat, b1Gain leaves 0 — red)", () => {
+  const rig = createFakeGraph("running");
+  const entryKit = makeEntry("control", 1);
+  const occupancy: { B0: Occupancy; B1: Occupancy } = { B0: "attract", B1: "attract" };
+  const playerKit = makePlayer();
+  const ghostPlacements: readonly CabinetPlacement[] = [
+    twoPlacements[0]!,
+    { ...twoPlacements[1]!, gameId: "ghost-attract" }, // no registry entry: the chain builds recipe-less
+  ];
+  const manager = createAudioManager({
+    graph: rig.graph,
+    registry,
+    scheduler: makeSchedulerTwo(occupancy),
+    player: playerKit.player,
+    entry: entryKit.entry,
+    placements: ghostPlacements,
+  });
+  const [b0Gain, b1Gain] = gainParamsOf(rig);
+  assert.ok(b0Gain !== undefined && b1Gain !== undefined);
+  // The doorway test's geometry stands: B1's speaker is the NEAREST to the
+  // spawn ear — a recipe-less nearest machine must never duck the sounding
+  // one nor take a channel seat (Story 2.2's DW-53 law, manager wiring).
+  for (let i = 0; i < LADDER_DWELL_TICKS + 5; i++) manager.tick();
+  const dbg = manager.state();
+  assert.equal(dbg.chains[1]!.hasRecipe, false, "the ghost placement built a recipe-less chain: the DW-53 subject exists in the rig");
+  assert.equal(dbg.chains[0]!.ladderApplied, "clear", "B0's nearest-other skips the silent machine — no nearer SOUNDING candidate, so the clear rung (mutation: drop the ladder-loop skip -> B0 'low' — red)");
+  assert.equal(b0Gain!.targets.at(-1), ATTRACT_BASE_GAIN, "the sounding chain keeps full attract level beside a silent nearer neighbour (mutation: drop the skip -> 0.125 — red)");
+  assert.equal(dbg.chains[1]!.audible, false, "the recipe-less chain holds no budget seat (DW-53's budget filter, fed by the manager's hasRecipe wiring)");
+  assert.equal(b1Gain!.targets.at(-1), 0, "budget silence is gain-only: the ghost reads 0 and its loop source never started (mutation: force hasRecipe true into the budget call -> the ghost lands a rung level — red)");
+  assert.equal(dbg.chains[0]!.audible, true, "the sounding chain stays awake and in budget beside the ghost");
 });
 
 test("the seated focus mix at the manager tier: sitting at B0 collapses every OTHER chain to the FOCUS_DUCK floor while 2.1's seated gate keeps B0's own attract silent (Design Notes 1's composition)", () => {
@@ -985,7 +1028,7 @@ test("budget silence at the manager tier is gain-only: turned away past the near
   assert.equal(chain.gain, 0, "silence is the gain multiplier, computed in the law");
   assert.equal(gainParam.targets.at(-1), 0, "and it reaches the param as a setTarget value, never as a stop");
   assert.ok(freqParam.targets.every((t) => t === OPEN_PROFILE.lowpassHz), "the lowpass never moved: budget silence never re-colours a chain");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1 }, { bufferIndex: 1, started: 1 }], "the looping sources (attract + 2.6 cue) are neither started nor stopped by the budget (gain-only law, widened)");
+  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }, { bufferIndex: 1, started: 1, stopped: 0 }], "the looping sources (attract + 2.6 cue) are neither started nor stopped by the budget (gain-only law, widened; DW-69's stop belongs to the waitCue EVENT, never a tick path)");
 });
 
 test("two Placements, one graph, still exactly one looping chain each: no new node kind anywhere (AD-7's one-graph law widened to the Story 2.2 room, and the 2.6 cue subgraph rides per-Cabinet on the SAME kinds)", () => {
@@ -1073,6 +1116,42 @@ test("2.6 cue while the graph is suspended (autoplay-blocked boot): nothing is a
   assert.deepEqual(r.cueB0.targets, [0, WAIT_CUE_GAIN, 0], "the envelope still tick-decays on a silent graph — by resume time the slot is settled quiet, so a late resume never double-blips");
   assert.deepEqual(r.chainB0.targets, [0], "the mix law actuated nothing on the suspended ticks (2.1's autoplay posture byte-unchanged)");
   assert.equal(r.rig.listenerMoves.length, 0, "nothing audible: no listener move either");
+});
+
+// Story 3.7 (DW-69): the forever-loop law keeps governing the TICK path,
+// but a claim is a boot-actuation-precedent EVENT — waitCue resets the cue
+// loop's PHASE (stop the live source, start a fresh one on the same shared
+// buffer, same cue gain) so the authored blip pair lands immediately at
+// ANY prior loop phase: a late claim (after the window ran out) and a
+// mid-window reaffirm both hear the whole pair, not a fragment of it.
+test("DW-69: the claim resets the cue PHASE — waitCue stops the chain's live cue source and rebuilds one on the SAME shared buffer into the SAME cue gain; the attract forever-loops and the other Cabinet's cue source are never stopped, and no PCM is re-rendered (the one named exception to the forever-loop law is the claim event)", () => {
+  const r = cueRig("running");
+  const census = () => r.rig.sources.map((s) => [s.bufferIndex, s.started, s.stopped]);
+  // Boot census (build order per chain: attract source, then cue source):
+  // B0 attract (buffer 0), B0 cue (shared buffer 1), B1 attract (buffer 2),
+  // B1 cue (buffer 1 again — the shared render).
+  assert.deepEqual(census(), [[0, 1, 0], [1, 1, 0], [2, 1, 0], [1, 1, 0]], "boot: four forever-loop sources, nothing stopped");
+  for (let t = 1; t <= ATTRACT_DWELL_TICKS; t++) r.sched.dispatch([], t);
+  r.sched.claimWait("cabinet-B0");
+  for (const cue of r.sched.drainWaitCues()) r.manager.waitCue(cue.volumeId);
+  assert.deepEqual(
+    census(),
+    [[0, 1, 0], [1, 1, 1], [2, 1, 0], [1, 1, 0], [1, 1, 0]],
+    "the claim STOPS B0's live cue source (the build one, now stopped:1) and starts a FRESH one on the shared cue buffer (index 1) — the loop restarts at phase 0 so the blip pair lands immediately (mutation: drop the stop/rebuild pair in waitCue — the census stays at four rows, red here, and a claim landing mid-cycle would hear a blip fragment: no unit tier but this pin sees DW-69)",
+  );
+  // Late-claim leg: run the window out to the quiet settle, then claim
+  // again — the previous fresh source is stopped and replaced, and the
+  // envelope re-raises on the SAME cue gain.
+  for (let i = 0; i < WAIT_CUE_WINDOW_TICKS; i++) r.manager.tick();
+  assert.equal(r.cueB0.targets.at(-1), 0, "the window ran out: the cue gain settled to 0 (2.6's law intact)");
+  r.sched.claimWait("cabinet-B0");
+  for (const cue of r.sched.drainWaitCues()) r.manager.waitCue(cue.volumeId);
+  assert.deepEqual(census().slice(0, 4), [[0, 1, 0], [1, 1, 1], [2, 1, 0], [1, 1, 0]], "the attract forever-loops never stop and B1's cue source stays untouched (the exception is per-chain, per-claim)");
+  assert.deepEqual(census().slice(4), [[1, 1, 1], [1, 1, 0]], "the late claim stops the previous fresh source and starts a third — every rebuild starts exactly once, always on buffer index 1 (ONE shared cue render, never re-buffered at claim)");
+  assert.equal(r.rig.buffers.length, 3, "still three buffers: two attract renders + the ONE cue render — the rebuild re-reads the cue buffer, it never re-renders PCM");
+  const cueGainLabel = r.cueB0.label.slice(0, -".gain".length);
+  assert.equal(r.rig.connects.filter((l) => l.endsWith(`->${cueGainLabel}`)).length, 3, "boot source + both claim rebuilds connect into the SAME cue gain node — the GAIN is never rebuilt (no new node kind, no new param)");
+  assert.equal(r.rig.labels.gains.length, 5, "still 2 chain gains + 2 cue gains + 1 master: the exception rebuilds a SOURCE only (the param-order census pins above stay byte-true)");
 });
 
 test("determinism twin over the two-chain walk: identical rigs with a scripted pose walk and a mid-walk seat record identical param sequences and identical debug records", () => {

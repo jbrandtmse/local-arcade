@@ -4,13 +4,14 @@
 // kind-filters to the occluder set: wall, pillar, door. Cabinet and street
 // volumes never occlude (a Cabinet must not silence its own attract; the
 // street is open sky, not a collider for ears). Pure geometry: no clock,
-// no DOM, no WebAudio. Story 1.3's sibling 2D segment-vs-rect helper in
-// core/room/occlusion.test.ts re-derives the same slab clip for the
-// movement plane; unification lands with the 3.7 visual pass (Design
-// Notes: this suite re-derives expectations from authored data, it never
-// imports that sibling).
+// no DOM, no WebAudio. Story 3.7 (DW-51) UNIFIES the 1.3/2.1 duplicate:
+// the slab clip is exported here, and core/room/occlusion.test.ts (the 2D
+// movement-plane sibling) now rides this ONE clip instead of re-deriving it
+// (Rule 2 "extend, don't copy" — the copy the rule tracked since 1.3/2.1
+// is deleted there).
 
 import { collisionVolumes, type CollisionVolume, type VolumeKind } from "../room/collision-volumes.ts";
+import { DEADBAND_M as TUNING_DEADBAND_M } from "../tuning.ts";
 
 /** A point in room space for the ray endpoints (metres, same axes as the
  * collision volumes). */
@@ -26,9 +27,10 @@ export const OCCLUDER_KINDS: readonly VolumeKind[] = ["wall", "pillar", "door"];
 
 /** Dead-band, metres — a box is shrunk by this before the clip, so a ray
  * grazing a face boundary reads as clear (the hysteresis pair's spatial
- * leg; the temporal leg is DWELL_TICKS in mix.ts). Placeholder pending
- * 3.7's authored audio pass; the grazing pin goes red at 0. */
-export const DEADBAND_M = 0.05;
+ * leg; the temporal leg is DWELL_TICKS in mix.ts). Story 3.7 (AD-27)
+ * settled the row in core/tuning.ts; this is the domain re-export the
+ * grazing pin binds, and the grazing pin goes red at 0. */
+export const DEADBAND_M = TUNING_DEADBAND_M;
 
 // Parallel-axis test threshold — the sibling 2D clip uses the same 1e-12
 // discipline: an axis-aligned ray exactly on a slab is inside iff the
@@ -36,8 +38,11 @@ export const DEADBAND_M = 0.05;
 const PARALLEL_EPS = 1e-12;
 
 /** Clip one axis slab against the segment parameter window [t0, t1];
- * false means the segment misses the box entirely. */
-function clipAxis(lo: number, hi: number, a: number, b: number, bounds: { t0: number; t1: number }): boolean {
+ * false means the segment misses the box entirely. Story 3.7 (DW-51):
+ * EXPORTED — the 2D movement-plane clip in core/room/occlusion.test.ts
+ * rides this primitive (one slab clip for ear and eye, the 1.3/2.1
+ * duplicate deleted there). */
+export function clipAxis(lo: number, hi: number, a: number, b: number, bounds: { t0: number; t1: number }): boolean {
   const d = b - a;
   if (Math.abs(d) < PARALLEL_EPS) return a >= lo && a <= hi;
   let ta = (lo - a) / d;
@@ -54,8 +59,19 @@ function clipAxis(lo: number, hi: number, a: number, b: number, bounds: { t0: nu
 
 /** Entry parameter t of the segment (from -> to) into the dead-band-shrunk
  * box, or null on a miss. Y is a full clip axis: a ray passing ABOVE or
- * BELOW the volume clears it (under-door and over-pillar hearing). */
-function segEntryT(v: CollisionVolume, from: RayPoint, to: RayPoint): number | null {
+ * BELOW the volume clears it (under-door and over-pillar hearing).
+ *
+ * DW-50 clamp: the dead-band shrink INVERTS the slab when a volume is
+ * thinner than 2xDEADBAND_M on some axis (hi < lo) — such a volume is a
+ * sub-grazing sliver for the ear and NEVER occludes: segEntryT returns
+ * null before any clip. (Before the clamp, the inverted slab's divide
+ * produced a spurious hit window — a hair-thin authored volume silenced a
+ * whole sightline. The thin-volume pin in occlusion.test.ts is red on the
+ * pre-fix behavior.) Exported for the pin's direct witness. */
+export function segEntryT(v: CollisionVolume, from: RayPoint, to: RayPoint): number | null {
+  if (v.max.x - v.min.x < 2 * DEADBAND_M) return null;
+  if (v.max.y - v.min.y < 2 * DEADBAND_M) return null;
+  if (v.max.z - v.min.z < 2 * DEADBAND_M) return null;
   const bounds = { t0: 0, t1: 1 };
   if (!clipAxis(v.min.x + DEADBAND_M, v.max.x - DEADBAND_M, from.x, to.x, bounds)) return null;
   if (!clipAxis(v.min.y + DEADBAND_M, v.max.y - DEADBAND_M, from.y, to.y, bounds)) return null;

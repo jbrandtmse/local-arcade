@@ -201,10 +201,13 @@ export const CARD_MARGIN_PX = Math.round(CARD_MARGIN_M * SURFACE_PX_PER_M);
 
 /** Heading + rules/controls stack: the flyer's narrow era-print family
  * (never loaded as a webfont — the fallback chain is what ships). */
-const CARD_NARROW_STACK = `"Archivo Narrow", "Arial Narrow", sans-serif`;
+// Story 3.7 (card-font L2 leg): exported so tools/l2-audit.mjs measures the
+// shipped wrap against the SAME stacks the painter uses — one source, no
+// retyped font strings at the audit tier.
+export const CARD_NARROW_STACK = `"Archivo Narrow", "Arial Narrow", sans-serif`;
 /** Attribution stack: the plain Archivo family (provenance print, lighter
  * than the 600 heading/rules weight). */
-const CARD_BODY_STACK = `"Archivo", "Arial", sans-serif`;
+export const CARD_BODY_STACK = `"Archivo", "Arial", sans-serif`;
 
 /**
  * Paint one Instruction Card (heading + rules lines + CONTROLS block +

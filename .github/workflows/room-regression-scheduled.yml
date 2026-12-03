@@ -1,0 +1,68 @@
+# AD-20 cadence (Story 3.7): the scheduled full-room L1–L2 regression.
+# ci.yml gates each push/PR with the touched-game L1 selection; this job
+# re-proves the WHOLE sealed room on a clock — full build chain, L1 for
+# every game (bare l1-gate, no diff selection), then the L2 room audit in
+# BOTH enforced browsers (AD-17: the --browser legs are the point). A red
+# scheduled run is a red room, relayed by exit code — zero gate logic
+# here: the YAML only invokes ci/ scripts, package.json scripts and
+# tools/l2-audit.mjs (AD-20). Actions pinned to the same commit SHAs as
+# ci.yml; Node per package.json engines. No publish/deploy step.
+name: Room regression (scheduled)
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # daily 03:30 UTC — off the working hours, before the first push cadence
+  workflow_dispatch: # a manual full-room proof, same steps, no logic difference
+
+permissions:
+  contents: read
+
+jobs:
+  room-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Sealed build BEFORE npm test: the audit's smoke/red-grammar pins
+      # skip loudly when dist/ is missing — building first makes them
+      # execute at the test tier too, not just in the dedicated legs below.
+      - name: Sealed build (AD-18/AD-26)
+        run: npm run build
+      - run: npm test
+      - name: L0 manifest schema (AD-12)
+        run: node ci/manifest-lint.mjs
+      - name: L0 sim-path bans (AD-3/AD-4/AD-7)
+        run: node ci/lint-bans.mjs
+      - name: AD-1/AD-2 dependency direction
+        run: node ci/depcheck.mjs
+      - name: L0 character lint (AD-24/DW-21/UX-DR19)
+        run: node ci/character-lint.mjs
+      - name: L0 layout lint (AD-10)
+        run: node ci/layout-lint.mjs
+      - name: L1 for EVERY game — the full room, not the touched selection (AD-8/AD-20)
+        run: node ci/l1-gate.mjs
+      - name: Registry drift (generated/ must match its generators)
+        run: |
+          node tools/gen-registry.mjs
+          node tools/gen-placements.mjs
+          node tools/gen-cards.mjs
+          git diff --exit-code -- generated/
+      - name: L2 room audit — Chrome (AD-8/AD-17)
+        run: node tools/l2-audit.mjs --root . --browser chrome
+      # Edge is NOT preinstalled on GitHub's ubuntu runner images — without
+      # this install step the second AD-17 target can never go green (the
+      # audit exits 2 naming the probed paths). Same pinned Microsoft repo
+      # the docs publish; plain invocations, no gate logic.
+      - name: Install Microsoft Edge (the second AD-17 target)
+        run: |
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor --yes -o /usr/share/keyrings/microsoft-edge.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-edge.gpg] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/microsoft-edge.list
+          sudo apt-get update
+          sudo apt-get install -y microsoft-edge-stable
+      - name: L2 room audit — Edge (AD-17 enforced targets)
+        run: node tools/l2-audit.mjs --root . --browser edge

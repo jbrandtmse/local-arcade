@@ -574,7 +574,16 @@ export function buildRoomScene(
     // Marquee face under the 0.03 overhang front; retainers hug the strip.
     marqueeFaceZ: 0.0225,
     retainerZ: 0.0315,
-    benchSeat: { width: 0.662, height: 0.05, depth: 0.25, centerY: 0.395, centerZ: 0.175 },
+    // DW-96 fix (Story 3.7): the slab used to start at the body's front
+    // plane (z 0.05) — it interpenetrated the coin door/slot sheet and the
+    // Instruction Card (card centre y 0.45, 0.60 tall) both posed ON that
+    // plane. The slab now spans 0.08..0.30: 0.02 clear of the door/slot
+    // sheet (door thickness 0.02 centred on 0.05, slot 0.006) and 0.026
+    // clear of the card sheet (centre proud by 0.002, CARD_T 0.0025), and
+    // flush with the footprint's back edge — the rest play pose (front
+    // plane + standoff 0.25 = local z 0.30) puts the seated eye ON the
+    // bench, not hovering past its back edge.
+    benchSeat: { width: 0.662, height: 0.05, depth: 0.22, centerY: 0.395, centerZ: 0.19 },
   };
   const sitdownGeos = (): NonNullable<typeof sitGeos> => {
     if (sitGeos == null) {
@@ -619,6 +628,32 @@ export function buildRoomScene(
     depthWrite: false,
     roughness: 1,
   });
+  // DW-96 fix (Story 3.7): the 0.60 sheet was undersized for the 0.70 x
+  // 0.60 sit-down shell — the grounding pool came up short of the body's
+  // sides and the shadow read as a stand-up footprint on a wider machine.
+  // The sit-down shell gets its OWN sheet, sized from its collision box
+  // (one geometry source, the envelope law), built LAZILY exactly like the
+  // bench trio: the shipped census holds no sit-down placement, so the
+  // shipped build stays byte-identical (no extra geometry until one
+  // stands). Shared per placement like every other geometry (brief
+  // section 7); only the texture is built once, at first use.
+  let sitShadow: { geo: object; mat: object } | null = null;
+  const sitShadowParts = (): { geo: object; mat: object } => {
+    if (sitShadow == null) {
+      sitShadow = {
+        geo: THREE.boxGeometry(SITDOWN_SHELL.collision.width, 0.002, SITDOWN_SHELL.collision.depth),
+        mat: THREE.standardMaterial({
+          map: THREE.canvasTexture(
+            paintContactShadow(makeCanvas, toCss(CABINET_BLACK), SITDOWN_SHELL.collision.width),
+          ),
+          transparent: true,
+          depthWrite: false,
+          roughness: 1,
+        }),
+      };
+    }
+    return sitShadow;
+  };
 
   for (const p of placements) {
     // Story 3.6 (one geometry source, keyed not copied): the shell comes
@@ -721,8 +756,15 @@ export function buildRoomScene(
     mount(geo.sideArtGeo, artMat, -m.artX, m.artY, m.artZ);
     mount(geo.sideArtGeo, artMat, m.artX, m.artY, m.artZ);
 
-    // 4f contact shadow (grounds the cabinet on the carpet).
-    mount(shadowGeo, shadowMat, 0, 0.022, 0);
+    // 4f contact shadow (grounds the cabinet on the carpet). DW-96: the
+    // sit-down shell mounts its own envelope-sized sheet (built lazily —
+    // the stand-up path stays byte-identical, geometry and texture alike).
+    if (isSit) {
+      const sp = sitShadowParts();
+      mount(sp.geo, sp.mat, 0, 0.022, 0);
+    } else {
+      mount(shadowGeo, shadowMat, 0, 0.022, 0);
+    }
 
     // 4a screen assembly: the sub-group carries the lean (about -9.8 deg
     // X for the stand-up shell — top edge further back than the bottom,

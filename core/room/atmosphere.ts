@@ -28,16 +28,19 @@
 // The tier is cabinet-mesh-independent (the DW-29 separation contract): it
 // mounts from placementGeometry/slot records, the collisionVolumes records
 // and the authored face constants — it names no shell profile, part list,
-// or mesh, so any cabinet rebuild re-mounts it untouched. Every number is a
-// labelled placeholder ("tuned by eye at the smoke" family; the finals are
-// Story 3.7's authored-data pass per AD-27's Deferred row). No wall clock,
-// no Date/performance identifiers (the room-scoped scan in
-// atmosphere.test.ts enrols this module automatically), no core/audio
-// import (the asymmetry pin).
+// or mesh, so any cabinet rebuild re-mounts it untouched. The attribution
+// rows the audit filters on (FLASH ceiling, SPILL_REACH_M) and the idle-
+// pulse cadence are core/tuning.ts rows (3.7, AD-27) re-exported here; the
+// remaining authored visual numbers stay the "tuned by eye at the smoke"
+// family — their finals are the L2 ordering legs' witnessed reads, not
+// moved rows. No wall clock, no Date/performance identifiers (the
+// room-scoped scan in atmosphere.test.ts enrols this module
+// automatically), no core/audio import (the asymmetry pin).
 
 import { math } from "../contract/index.ts";
 import { CABINET_LIGHT_INTENSITY, placementGeometry, type CabinetPlacement, type Vec2XZ } from "./cabinets.ts";
 import { WALL_TOP, type CollisionVolume } from "./collision-volumes.ts";
+import { FLASH_RATE_CEILING_PER_SEC as TUNING_FLASH_RATE_CEILING_PER_SEC, IDLE_PULSE_PERIOD_TICKS as TUNING_IDLE_PULSE_PERIOD_TICKS, SPILL_REACH_M as TUNING_SPILL_REACH_M } from "../tuning.ts";
 import type { Placed, RoomScene, Three } from "./scene.ts";
 
 // --- Haze law (labelled placeholders; finals 3.7) ----------------------------
@@ -78,14 +81,16 @@ export function hazeFactor(distanceM: number): number {
 /** The pulse floor (labelled placeholder — a floor of 0 is the falsifiable
  * "goes black mid-swell" bug; the machine keeps glowing, AD-27). */
 export const GLOW_PULSE_FLOOR = 0.7;
-/** Pulse period in ticks (labelled placeholder; half an attract cycle =>
- * one swell per cycle, 0.5 Hz by the flash-rate law — well under the
- * owner-fixed ceiling). */
-export const GLOW_PULSE_PERIOD_TICKS = 120;
+/** Pulse period in ticks — the idle-pulse cadence row of core/tuning.ts
+ * (3.7 AD-27; the tie "2 x period = one attract cycle" stays pinned in
+ * atmosphere.test.ts). Half an attract cycle => one swell per cycle, 0.5 Hz
+ * by the flash-rate law — well under the owner-fixed ceiling. */
+export const GLOW_PULSE_PERIOD_TICKS = TUNING_IDLE_PULSE_PERIOD_TICKS;
 /** The owner-fixed flash ceiling, flashes per second per authored element
  * (NFR-9 — stated in the PRD/epics, used as given, never re-derived; the
- * machine probe across all authored elements is Story 3.7's L2 tier). */
-export const FLASH_RATE_CEILING_PER_SEC = 3;
+ * machine probe across all authored elements is Story 3.7's L2 tier; the
+ * row lives in core/tuning.ts, consumed by the audit too). */
+export const FLASH_RATE_CEILING_PER_SEC = TUNING_FLASH_RATE_CEILING_PER_SEC;
 
 /** Flash rate, per second, of a periodic effect with `periodTicks` at the
  * fixed 60 Hz kernel rate (AD-3: tick time, never wall time). */
@@ -131,8 +136,10 @@ export const SPILL_FLOOR_MOUNT_M = 0.12;
  * derives from the authored WALL_TOP, never a retyped 3.0 (labelled
  * placeholder). */
 export const SPILL_CEILING_INSET_M = 0.2;
-/** Reach of each bleed point light, metres (labelled placeholder). */
-export const SPILL_REACH_M = 5;
+/** Reach of each bleed point light, metres — the DW-58 row in
+ * core/tuning.ts (must stay DISTINCT from CABINET_LIGHT_REACH: the audit's
+ * attribution legs filter the two light families by these two constants). */
+export const SPILL_REACH_M = TUNING_SPILL_REACH_M;
 /** Nominal intensity of a bleed node — derived from the cabinet light
  * nominal the haze multiplies, never retyped (labelled placeholder; 3.7
  * may re-tune it beside the cabinet pair). */

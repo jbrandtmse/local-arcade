@@ -9,7 +9,8 @@ import { ENTRY_SPAWN, WALL_TOP, collisionVolumes } from "../room/collision-volum
 import { ENTRY_STREET_VIEW } from "../entry.ts";
 import { EYE_HEIGHT } from "../player.ts";
 import { placementGeometry } from "../room/cabinets.ts";
-import { DEADBAND_M, OCCLUDER_KINDS, occlusionIds, type RayPoint } from "./occlusion.ts";
+import { DEADBAND_M, OCCLUDER_KINDS, occlusionIds, segEntryT, type RayPoint } from "./occlusion.ts";
+import type { CollisionVolume } from "../room/collision-volumes.ts";
 
 // Test-local probe height: the ray endpoints need SOME y inside the wall
 // extent; the exact speaker height is the manager's concern, pinned there.
@@ -106,6 +107,37 @@ test("dead-band invariant: every authored occluder stays fat under the shrink (t
       );
     }
   }
+});
+
+test("DW-50 clamp: an INJECTED volume thinner than 2xDEADBAND_M on an axis never occludes (the dead-band shrink would invert its slab); at the exact boundary a volume still clips (the door's 0.120 m leg is 0.02 clear of it)", () => {
+  // The authored list is guaranteed fat (the pin above), so the clamp's
+  // only witness is an injected volume: a foil pillar 0.06 m deep — half
+  // the dead-band twice over. Pre-clamp, the inverted shrunk slab (min >
+  // max) made the slab divide answer with a spurious hit window: this same
+  // segment returned a non-empty occluder list.
+  const thin: CollisionVolume = {
+    id: "foil-pillar",
+    kind: "pillar",
+    min: { x: -0.05, y: 0.0, z: -0.03 }, // z extent 0.06 < 2 x DEADBAND_M
+    max: { x: 0.05, y: 3.0, z: 0.03 },
+    blocksMovement: true,
+    targetable: false,
+  };
+  const from: RayPoint = { x: 0, y: PROBE_Y, z: -2 };
+  const to: RayPoint = { x: 0, y: PROBE_Y, z: 2 }; // straight THROUGH the foil's centre
+  assert.equal(segEntryT(thin, from, to), null, "segEntryT refuses the sub-dead-band volume outright (mutation: delete the three DW-50 guards — the inverted slab divides into a ghost hit and this returns a number, red here)");
+  assert.deepEqual(occlusionIds(from, to, [thin]), [], "the occluder walk reports line-of-sound past a foil (a hair-thin authored volume can never silence a whole sightline)");
+  // The boundary equality leg: exactly 2xDEADBAND_M is NOT thin — the
+  // guard is strict <, so the shrunk slab degenerates to a plane and a
+  // segment crossing it still registers. The authored door (z extent
+  // 2 x DOOR_T... its 0.120 m) rides this side of the law.
+  const boundary: CollisionVolume = {
+    ...thin,
+    id: "boundary-pillar",
+    min: { x: -0.05, y: 0.0, z: -DEADBAND_M }, // x AND z extents EXACTLY 2 x DEADBAND_M (the foil's 0.06 m z stays thin — spreading only max would still trip the guard at 0.08)
+    max: { x: 0.05, y: 3.0, z: DEADBAND_M },
+  };
+  assert.equal(segEntryT(boundary, from, to), 0.5, "a straight-through crossing registers at the boundary (the shrunk slab degenerates to the plane z=0, entered at t=0.5): the guard is strict < — equality is FAT, it still occludes (mutation: <= on the guards — the boundary volume falls out of the occluder set and this returns null, red here; the authored door's 0.120 m z-extent sits 0.02 clear of this same line)");
 });
 
 test("Y is a full clip axis: a ray over the top of a pillar clears it", () => {

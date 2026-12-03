@@ -1,16 +1,20 @@
 // Story 1.3 (AC3, CAP-2 seed): the sampled-sightline pins over the SINGLE
 // volume list — the same AABBs Epic 2's audio raycasts will ride (AD-7:
-// "what blocks the ear blocks the eye"). Test-local 2D segment-vs-AABB
-// (XZ-plane slab clip): the Audio Manager's real raycaster lands in Epic 2;
-// what this story pins is that the authored geometry produces the designed
-// occlusion — each door->backmost-side-slot sightline breaks on exactly one
-// pillar, and both door->frontmost-slot roadmap sightlines stay unobstructed
-// from the entry spawn. Endpoints come from the authored data itself
-// (ENTRY_SPAWN, Wall Slot centres), never retyped coordinates.
+// "what blocks the ear blocks the eye"). Story 3.7 (DW-51) UNIFIES the
+// clip: the XZ-plane sightlines below ride the SAME exported slab clip
+// core/audio/occlusion.ts runs for the ear (the 1.3/2.1 duplicate deleted
+// here — Rule 2 "extend, don't copy"); only the 2-axis wiring stays local,
+// and the raw rects stay UNSHRUNK (this is authored-geometry design, not
+// the ear's hysteresis). What this story pins is unchanged: each
+// door->backmost-side-slot sightline breaks on exactly one pillar, and
+// both door->frontmost-slot roadmap sightlines stay unobstructed from the
+// entry spawn. Endpoints come from the authored data itself (ENTRY_SPAWN,
+// Wall Slot centres), never retyped coordinates.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ENTRY_SPAWN, collisionVolumes } from "./collision-volumes.ts";
 import { wallSlots } from "./slot-config.ts";
+import { clipAxis } from "../audio/occlusion.ts";
 
 interface RectXZ {
   minX: number;
@@ -19,28 +23,15 @@ interface RectXZ {
   maxZ: number;
 }
 
-// Slab-clipped segment vs axis-aligned rect; a segment lying parallel to a
-// slab AND inside it on that axis stays a candidate (never an early miss),
-// which is the case the naive divide-by-zero version gets wrong.
+// Slab-clipped segment vs axis-aligned rect — DW-51: built on the ONE
+// shared clip (core/audio/occlusion.ts clipAxis, the ear's own slab test).
+// A segment lying parallel to a slab AND inside it on that axis stays a
+// candidate (never an early miss): that discipline is clipAxis's, pinned
+// at the clip tier below.
 function segHitsRect(ax: number, az: number, bx: number, bz: number, r: RectXZ): boolean {
-  const p = [bx - ax, bz - az];
-  const a = [ax, az];
-  const mn = [r.minX, r.minZ];
-  const mx = [r.maxX, r.maxZ];
-  let t0 = 0;
-  let t1 = 1;
-  for (let i = 0; i < 2; i++) {
-    if (Math.abs(p[i]!) < 1e-12) {
-      if (a[i]! < mn[i]! || a[i]! > mx[i]!) return false; // parallel and outside this slab
-      continue;
-    }
-    let ta = (mn[i]! - a[i]!) / p[i]!;
-    let tb = (mx[i]! - a[i]!) / p[i]!;
-    if (ta > tb) [ta, tb] = [tb, ta];
-    t0 = Math.max(t0, ta);
-    t1 = Math.min(t1, tb);
-    if (t0 > t1) return false;
-  }
+  const bounds = { t0: 0, t1: 1 };
+  if (!clipAxis(r.minX, r.maxX, ax, bx, bounds)) return false;
+  if (!clipAxis(r.minZ, r.maxZ, az, bz, bounds)) return false;
   return true;
 }
 
@@ -86,10 +77,14 @@ test("roadmap sightlines stay clear: spawn->L6 and spawn->R5 hit no occluder pil
   assert.deepEqual(blockedBy(ENTRY_SPAWN.x, ENTRY_SPAWN.z, r5.x, r5.z), []);
 });
 
-test("the ray helper itself: parallel-inside stays a hit, parallel-outside misses (helper trust \u2014 the divide-by-zero case)", () => {
-  const r: RectXZ = { minX: 0, maxX: 1, minZ: 0, maxZ: 1 };
-  assert.equal(segHitsRect(0.5, -1, 0.5, 2, r), true, // parallel to X slabs, inside them, crossing Z
-  );
-  assert.equal(segHitsRect(2, -1, 2, 2, r), false, // parallel and outside on X
-  );
+test("the shared slab clip itself (DW-51, helper trust): parallel-inside stays a candidate, parallel-outside misses \u2014 the divide-by-zero case now pins the EAR's clip, not a room-side copy", () => {
+  const inside = { t0: 0, t1: 1 };
+  assert.equal(clipAxis(0, 1, 0.5, 0.5, inside), true, "parallel to the slab and inside it: no early miss (the naive divide-by-zero version returns a NaN window and reddens here AND the sightlines above)");
+  const outside = { t0: 0, t1: 1 };
+  assert.equal(clipAxis(0, 1, 2, 2, outside), false, "parallel and outside the slab: miss");
+  // The wiring tier the room side adds on top of the clip: two axes share
+  // ONE t-window, so an entry on one axis can push past the other's exit.
+  const crossing = { t0: 0, t1: 1 };
+  assert.equal(clipAxis(0, 1, 0, 0.4, crossing), true, "X crosses the rect (t up to 0.4)");
+  assert.equal(clipAxis(0, 1, 2, 3, crossing), false, "Z never reaches the rect: the shared window collapses \u2014 a per-axis AND would have wrongly passed");
 });

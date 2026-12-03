@@ -207,7 +207,8 @@ test("the eye-height mirror cross-pin: SHELL.play carries the room's standing nu
   assert.equal(SHELL.play.standoff, PLAY_STANDOFF_M, "PLAY_STANDOFF_M IS the shell's standoff (re-export, one home)");
   assert.equal(SHELL.play.eyeHeight, EYE_HEIGHT, "the stand-up shell's eye IS the room's EYE_HEIGHT mirror (the AISLE_ROOM mirror idiom: cabinets.ts must not import player.ts; this pin is the bond)");
   assert.equal(SHELL.play.closeStandoff, 0.5, "the pinned zoom target (DW-77; provisional — the dominance law in seat.test binds what it must achieve)");
-  assert.ok(SITDOWN_SHELL.play.standoff < SHELL.play.standoff && SITDOWN_SHELL.play.eyeHeight < EYE_HEIGHT, "sit-down sits CLOSER with a LOWER eye than stand-up — that is what 'sit-down' means (the DW-77 close pose dominates even harder)");
+  assert.ok(SITDOWN_SHELL.play.standoff < SHELL.play.standoff, "sit-down sits CLOSER than stand-up at the rest pose (0.25 vs 0.8 m) — that is what 'sit-down' means (the bench pose, the DW-77 close pose from there)");
+  assert.equal(SITDOWN_SHELL.play.eyeHeight, EYE_HEIGHT, "DW-96 (Story 3.7): the sit-down play eye equals the room's standing EYE_HEIGHT — the pre-3.7 1.2 'lower eye' guess made the zoom endpoint SNAP against the un-zoomed first-person branch (and overflowed the face: seat.test's DW-96/97 leg witnesses the fit at 1.6; mutation: revert core/tuning.ts SITDOWN_PLAY_EYE_HEIGHT_M to 1.2 — this pin and that fit leg both red)");
 });
 
 // --- coin-door state + pose law ----------------------------------------------

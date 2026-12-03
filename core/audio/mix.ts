@@ -20,12 +20,14 @@
 // tie boundary never flips the mix per tick). The focus layer is a pure
 // multiplier read off the scheduler's settled occupancy: self full, every
 // other cabinet ducked to the FOCUS_DUCK floor, none neutral (AD-7's
-// seated "tuned in"). Every ladder/focus number is a labelled placeholder
-// pending 3.7's authored finals.
+// seated "tuned in"). The 3.7 finals settled the duck/profile/dwell rows
+// in core/tuning.ts; this module keeps the names the law pins bind
+// (re-exports, not duplicate tables — "extend, don't copy").
 
 import { collisionVolumes, type CollisionVolume } from "../room/collision-volumes.ts";
 import type { EntryPhase, EntryState } from "../entry.ts";
 import type { Occupancy } from "../patrons/scheduler.ts";
+import { OCCLUSION_PROFILES as OCCLUSION_PROFILES_TUNING, DWELL_TICKS as DWELL_TUNING, LADDER_DWELL_TICKS as LADDER_DWELL_TUNING, LADDER_FAR_DUCK as LADDER_FAR_DUCK_TUNING, FOCUS_DUCK as FOCUS_DUCK_TUNING } from "../tuning.ts";
 
 /** One occlusion colour: level + colouration. */
 export interface OcclusionProfile {
@@ -33,14 +35,11 @@ export interface OcclusionProfile {
   lowpassHz: number;
 }
 
-// Per-kind authored profiles — placeholder numbers pending 3.7's sound
-// pass (the spine pins the SHAPE: occluder kind -> gain + lowpass). All
-// binary-friendly so law tests pin exact literals.
-export const OCCLUSION_PROFILES: Record<"wall" | "pillar" | "door", OcclusionProfile> = {
-  wall: { gain: 0.125, lowpassHz: 420 },
-  pillar: { gain: 0.375, lowpassHz: 900 },
-  door: { gain: 0.5, lowpassHz: 1500 },
-};
+// Per-kind authored profiles — the table MOVED to core/tuning.ts (3.7,
+// AD-27 single source); this is the re-export the profile pins bind (the
+// spine pins the SHAPE: occluder kind -> gain + lowpass; swapping two
+// profiles' numbers turns the profile pins red).
+export const OCCLUSION_PROFILES: Record<"wall" | "pillar" | "door", OcclusionProfile> = OCCLUSION_PROFILES_TUNING;
 
 /** Line-of-sound: full level, wide open. */
 export const OPEN_PROFILE: OcclusionProfile = { gain: 1, lowpassHz: 12000 };
@@ -51,9 +50,9 @@ export const ATTRACT_BASE_GAIN = 0.5;
 
 /** Temporal half of the hysteresis pair: an applied occluder class flips
  * only after DWELL consecutive tick samples agree on a different one.
- * Placeholder pending 3.7; the flap pin goes red if this is removed or
- * set to 1. */
-export const DWELL_TICKS = 30;
+ * tuning.ts row (3.7 final, law-shape); the flap pin goes red if this is
+ * removed or set to 1. */
+export const DWELL_TICKS = DWELL_TUNING;
 
 /** The per-chain hysteresis memory: which occluder id ("" = open) is
  * APPLIED, plus the candidate pending its dwell count. Immutable records —
@@ -76,25 +75,25 @@ export const PROXIMITY_BAND_M = 0.25;
 
 /** Temporal half of the ladder's hysteresis pair: an applied ladder tier
  * flips only after this many consecutive tick samples agree on the other
- * one. A separate constant from DWELL_TICKS so 3.7 can tune the ladder and
- * the occlusion timing apart (same machine, two key spaces — Design
- * Notes 2). Placeholder pending 3.7. */
-export const LADDER_DWELL_TICKS = 15;
+ * one. A separate constant from DWELL_TICKS — the ladder and the occlusion
+ * timing tune apart (same machine, two key spaces — Design Notes 2).
+ * tuning.ts row (3.7 final, law-shape). */
+export const LADDER_DWELL_TICKS = LADDER_DWELL_TUNING;
 
 /** The "low" rung's level multiplier: every chain outside the band around
  * the nearest lands LADDER_FAR_DUCK x its own profile product (FR-3: at
- * the doorway only the nearest machines read clearly). Placeholder,
- * binary-friendly for exact literal pins; the low-tier and doorway-ordering
- * pins go red at 1. */
-export const LADDER_FAR_DUCK = 0.25;
+ * the doorway only the nearest machines read clearly). tuning.ts row
+ * (law-shape, binary-friendly for exact literal pins; the low-tier and
+ * doorway-ordering pins go red at 1). */
+export const LADDER_FAR_DUCK = LADDER_FAR_DUCK_TUNING;
 
 /** The seated focus floor (AD-7 "tuned in"): while a visitor sits, every
  * non-focus cabinet's chain multiplies to this near-silent authored level.
  * The focused chain's multiplier stays FULL (1) — 2.1's occupancyGate is
  * what keeps that cabinet's own attract silent while it sits (Design
- * Notes 1's composition). Placeholder pending 3.7; the collapse and
- * floor-literal pins go red at 1. */
-export const FOCUS_DUCK = 0.0625;
+ * Notes 1's composition). tuning.ts row (law-shape; the collapse and
+ * floor-literal pins go red at 1). */
+export const FOCUS_DUCK = FOCUS_DUCK_TUNING;
 
 /** Which side of the seated focus layer this chain is on, derived by the
  * manager from the scheduler's SETTLED occupancy only (AD-23): "self" = a

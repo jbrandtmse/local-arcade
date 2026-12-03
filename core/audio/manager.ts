@@ -12,6 +12,10 @@
 // only manager-measured distances and booleans) -> setTarget on each
 // chain's gain + lowpass. Actuation stays gain + lowpass only: budget,
 // ladder, and focus are gain-only — no start/stop churn, no new nodes. The
+// ONE named exception is DW-69's wait-claim cue phase reset: at CLAIM (a
+// boot-actuation-precedent event, never the tick law) the cue source is
+// stopped and a fresh one built from the same shared buffer, so the blip
+// pair lands immediately at any loop phase. The
 // law path sees NO time at all: the injected AudioGraph seam hands out param
 // handles whose setTarget(value) is stamped at the audio clock inside the
 // labelled adapter below (AD-3 exemption, Design Notes item 8 — an audio
@@ -29,6 +33,7 @@ import type { Occupancy, PatronScheduler } from "../patrons/scheduler.ts";
 import { collisionVolumes, type CollisionVolume } from "../room/collision-volumes.ts";
 import { cabinetPlacements, coinDoorPoseFor, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
 import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
+import { PANNER_TUNING, SPEAKER_HEIGHT_M as SPEAKER_HEIGHT_TUNING, SMOOTHING_S as SMOOTHING_TUNING, WAIT_CUE_GAIN as WAIT_CUE_GAIN_TUNING, WAIT_CUE_WINDOW_TICKS as WAIT_CUE_WINDOW_TUNING } from "../tuning.ts";
 import { occlusionIds, type RayPoint } from "./occlusion.ts";
 import { computeBudget } from "./budget.ts";
 import {
@@ -60,6 +65,11 @@ export interface AudioBufferHandle {
 }
 export interface AudioSourceHandle extends AudioNodeHandle {
   start(): void;
+  /** DW-69 (3.7): the wait-claim cue's phase reset — a claim stops the
+   * live cue source so a fresh one (same shared buffer) restarts at phase
+   * 0 and the blip pair lands immediately. The ONLY stop in the repo:
+   * the attract sources never churn (the forever-loop law). */
+  stop(): void;
 }
 export interface AudioLowpassHandle extends AudioNodeHandle {
   frequency: AudioParamHandle;
@@ -96,24 +106,19 @@ export interface AudioGraph {
   readonly destination: AudioNodeHandle;
 }
 
-/** Speaker mounting height, metres above the floor — placeholder pending
- * 3.7's authored audio pass: every Cabinet's attract source sits here. */
-export const SPEAKER_HEIGHT_M = 1.5;
+/** Speaker mounting height, metres above the floor — tuning.ts row (3.7
+ * final, law-shape): every Cabinet's attract source sits here. */
+export const SPEAKER_HEIGHT_M = SPEAKER_HEIGHT_TUNING;
 
-/** Authored panner law (AC "HRTF + authored distance model") —
- * placeholder numbers pending 3.7; the fake rig pins what the manager
- * hands every panner. */
-export const PANNER_SETUP: PannerSetup = {
-  panningModel: "HRTF",
-  distanceModel: "inverse",
-  refDistance: 1.5,
-  maxDistance: 40,
-  rolloffFactor: 1,
-};
+/** Authored panner law (AC "HRTF + authored distance model") — the 3.7
+ * finals live in core/tuning.ts (PANNER_TUNING); this is the re-export the
+ * fake rig deepEqual pins. */
+export const PANNER_SETUP: PannerSetup = PANNER_TUNING;
 
-/** setTargetAtTime time-constant, seconds (placeholder): param moves are
- * smoothed so occupancy re-arms and occlusion flips never step-click. */
-export const SMOOTHING_S = 0.15;
+/** setTargetAtTime time-constant, seconds — tuning.ts row (law-shape):
+ * param moves are smoothed so occupancy re-arms and occlusion flips never
+ * step-click. */
+export const SMOOTHING_S = SMOOTHING_TUNING;
 
 // --- Story 2.6 (DW-67): the wait-claim confirmation, diegetic only --------
 // The E-press claim is confirmed by this cue AT THE COIN SLOT (UX-DR25:
@@ -125,12 +130,12 @@ export const SMOOTHING_S = 0.15;
 // fixture→event→Manager confirmation idiom, AD-7 one graph).
 
 /** The authored era coin-slot cue: two short square blips — the cabinet
- * accepting a wait claim. Numbers are placeholders pending 3.7's
- * authored audio pass; the SHAPE (recipe-rendered, one shared buffer) is
- * the law. Window shorter than the loop (0.75 s < 0.9 s) means at most
- * ONE blip pair can sound per claim; which part of the pair lands inside
- * the window follows the loop's phase at claim time — phase alignment is
- * part of 3.7's authored pass, together with the final numbers. */
+ * accepting a wait claim. The SHAPE (recipe-rendered, one shared buffer)
+ * is the law. Window shorter than the loop (0.75 s < 0.9 s) means at most
+ * ONE blip pair can sound per claim; DW-69's claim-time phase reset (the
+ * cue source is stopped and rebuilt from the shared buffer at every claim)
+ * pins the pair's landing inside the window at any prior loop phase — the
+ * immediacy witness is the late-claim pin in manager.test.ts. */
 export const WAIT_CLAIM_CUE: AttractSound = {
   sampleRate: 22050,
   loopSeconds: 0.9,
@@ -143,14 +148,18 @@ export const WAIT_CLAIM_CUE: AttractSound = {
 };
 
 /** The cue envelope's gain-node level (join and reaffirm render ONE
- * identical cue — kind rides the kernel record for 3.9 consumers). */
-export const WAIT_CUE_GAIN = 0.5;
+ * identical cue — kind rides the kernel record for 3.9 consumers).
+ * tuning.ts row (3.7 final, law-shape; the envelope pins bind this name). */
+export const WAIT_CUE_GAIN = WAIT_CUE_GAIN_TUNING;
 
 /** Cue envelope window, kernel ticks (AD-3: tick-derived, never wall
- * clock): 45 ticks = 0.75 s at 60 Hz. The envelope DECAYS on the tick
- * even while the graph is suspended (the silent-graph law's twin:
- * nothing is audible, the param still settles to 0). */
-export const WAIT_CUE_WINDOW_TICKS = 45;
+ * clock): 45 ticks = 0.75 s at 60 Hz, shorter than the 0.9 s cue loop so
+ * at most ONE blip pair can sound per claim — and with DW-69's claim-time
+ * phase reset the pair always lands inside this window. The envelope DECAYS
+ * on the tick even while the graph is suspended (the silent-graph law's
+ * twin: nothing is audible, the param still settles to 0). tuning.ts row
+ * (3.7 final, law-shape). */
+export const WAIT_CUE_WINDOW_TICKS = WAIT_CUE_WINDOW_TUNING;
 
 // --- The browser adapter: the ONLY repo code touching node factories ------
 // Raw structural shape (no host interface named); a real AudioContext
@@ -171,6 +180,7 @@ export interface RawSource extends RawNode {
   buffer: RawAudioBuffer | null;
   loop: boolean;
   start(): void;
+  stop(): void;
 }
 export interface RawFilter extends RawNode {
   frequency: RawParam;
@@ -259,7 +269,7 @@ export function createWebAudioGraph(ctx: RawContext): AudioGraph {
       source.buffer = (buffer as Partial<WrappedBuffer>).rawBuffer ?? null;
       source.loop = true; // the attract source is a forever-loop, not a one-shot
       const handle = nodeHandle(source);
-      return Object.assign(handle, { start: () => source.start() }) as AudioSourceHandle & WrappedNode;
+      return Object.assign(handle, { start: () => source.start(), stop: () => source.stop() }) as AudioSourceHandle & WrappedNode;
     },
     createLowpass: () => {
       const filter = ctx.createBiquadFilter();
@@ -315,7 +325,7 @@ export function createSilentGraph(): AudioGraph {
     state: () => "suspended",
     resume: () => Promise.resolve(),
     createBuffer: () => ({ write: () => {} }),
-    createLoopSource: () => ({ connect: () => {}, start: () => {} }),
+    createLoopSource: () => ({ connect: () => {}, start: () => {}, stop: () => {} }),
     createLowpass: () => ({ connect: () => {}, frequency: noopParam }),
     createGain: () => ({ connect: () => {}, gain: noopParam }),
     createPanner: () => ({ connect: () => {}, setPosition: () => {} }),
@@ -355,10 +365,14 @@ interface Chain {
   lowpassNode: AudioLowpassHandle;
   /** Story 2.6 (DW-67): the cue subgraph's gain node — 0 at rest; the
    * waitCue() envelope raises it, the tick law returns it to 0 at window
-   * expiry. The cue's panner/source are build-fixed (forever-loop law:
-   * gain, not start/stop, carries the state change), so only the gain
-   * needs to ride the chain record. */
+   * expiry. The cue's panner is build-fixed (the forever-loop law: gain,
+   * not start/stop, carries the STATE change). DW-69 adds the one named
+   * exception: the chain carries its live cue SOURCE so a claim can reset
+   * the phase — stop + rebuild from the shared buffer — and the pair
+   * lands immediately at any prior loop phase. */
   cueGainNode: AudioGainHandle;
+  /** The chain's live cue source (rebuilt at every waitCue, DW-69). */
+  cueSource: AudioSourceHandle;
   /** Kernel ticks left in this claim's cue envelope (0 = quiet). */
   cueTicksLeft: number;
   dwell: DwellState;
@@ -524,6 +538,7 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
       gainNode,
       lowpassNode,
       cueGainNode,
+      cueSource,
       cueTicksLeft: 0,
       dwell: INITIAL_DWELL,
       ladderDwell: INITIAL_LADDER_DWELL,
@@ -585,9 +600,11 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
       distanceOf.set(chain.volumeId, Math.sqrt(dx * dx + dz * dz));
     }
     // One budget call per tick over the chain candidates: the awake set
-    // (visitor-seated ∪ near radius ∪ frustum cone) and the distance-cull
-    // + nearest-N selection inside it (AD-7/AD-27 interlock: audible ⇒
-    // awake, structural to computeBudget).
+    // (visitor-seated ∪ near radius ∪ frustum cone) and the recipe-filter +
+    // distance-cull + nearest-N selection inside it (AD-7/AD-27 interlock:
+    // audible ⇒ awake, structural to computeBudget). DW-53 hands the
+    // chain-build fact hasRecipe down; DW-54's seated priority rides the
+    // same visitorOccupied truth already passed here.
     const budget = computeBudget(
       { x: listener.x, z: listener.z, yaw: listener.yaw },
       chains.map((c) => ({
@@ -595,6 +612,7 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
         x: c.speaker.x,
         z: c.speaker.z,
         visitorOccupied: occupancies.get(c.volumeId) === "visitor-seated",
+        hasRecipe: c.hasRecipe,
       })),
     );
     const awake = new Set(budget.awakeIds);
@@ -616,7 +634,11 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
       const distanceM = distanceOf.get(chain.volumeId)!;
       let nearestOtherM = Infinity;
       for (const other of chains) {
-        if (other === chain) continue;
+        // DW-53: a recipe-less chain holds no LADDER priority either — the
+        // nearest-other the ladder compares against is the nearest
+        // SOUNDING candidate, not the nearest silent placeholder (the
+        // recipe-less chain stays fully awake for liveness above).
+        if (other === chain || !other.hasRecipe) continue;
         const d = distanceOf.get(other.volumeId)!;
         if (d < nearestOtherM) nearestOtherM = d;
       }
@@ -665,6 +687,20 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
   function waitCue(volumeId: string): void {
     const chain = chains.find((c) => c.volumeId === volumeId);
     if (chain == null) return; // a Cabinet with no chain on this graph has no coin slot to sound
+    if (cueBuffer == null) return; // no chains built (empty placement census) — cueBuffer never made
+    // DW-69: phase reset at claim. The forever-loop law governs the TICK
+    // path (gain-only); a claim is a boot-actuation-precedent EVENT: stop
+    // the live cue source, build a fresh one on the SAME shared buffer, and
+    // start it — the loop restarts at phase 0, so the authored blip pair
+    // (0.03..0.23 s into the loop) lands immediately, at ANY prior loop
+    // phase, inside the 45-tick (0.75 s) window. The late-claim pin in
+    // manager.test.ts witnesses the source stop/rebuild; the attract
+    // source is never touched (it stays the forever loop).
+    chain.cueSource.stop();
+    const fresh = graph.createLoopSource(cueBuffer);
+    fresh.start();
+    fresh.connect(chain.cueGainNode);
+    chain.cueSource = fresh;
     chain.cueTicksLeft = WAIT_CUE_WINDOW_TICKS;
     // Raised unconditionally (boot-actuation precedent): on a suspended
     // context the value lands but nothing is audible, and the tick law

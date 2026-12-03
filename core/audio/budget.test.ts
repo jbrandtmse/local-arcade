@@ -29,8 +29,11 @@ const AT_ORIGIN_FACING_BACK: BudgetListener = { x: 0, z: 0, yaw: 0 };
 
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 
-function target(volumeId: string, x: number, z: number, visitorOccupied = false): BudgetTarget {
-  return { volumeId, x, z, visitorOccupied };
+// DW-53 added the recipe truth to the candidate; the pins default it TRUE
+// (the shipped Cabinet carries an attractSound), so every 2.2 pin below
+// reads byte-identical — only the two DW rows pass false.
+function target(volumeId: string, x: number, z: number, visitorOccupied = false, hasRecipe = true): BudgetTarget {
+  return { volumeId, x, z, visitorOccupied, hasRecipe };
 }
 
 test("the budget constants are authored placeholders, pinned literally (3.7 owns the finals; AD-27 Deferred row)", () => {
@@ -129,6 +132,25 @@ test("volumeId tie-break is stable and decides the cut (same distance -> id asc,
     target("cabinet-b", 0, -14), // ...with b ahead of it by id
   ]);
   assert.deepEqual(decision.inBudgetIds, ["cabinet-a", "cabinet-z", "cabinet-m", "cabinet-b"], "the 14 m tie cuts by id: cabinet-b in, cabinet-q out (mutation: drop the tie-break \u2014 insertion order would admit cabinet-q here)");
+});
+
+test("DW-53: a recipe-less chain stays a full AWAKE candidate but never wins a budget seat \u2014 the silent machine holds no seat, the wake set never forks on the recipe", () => {
+  const decision = computeBudget(AT_ORIGIN_FACING_BACK, [
+    target("cabinet-silent-near", 0, -2, false, false), // nearest of the room, but no attractSound recipe
+    target("cabinet-noisy-far", 0, -12), // further, carries a recipe
+  ]);
+  assert.deepEqual(decision.awakeIds, ["cabinet-silent-near", "cabinet-noisy-far"], "the wake legs never see the recipe (the near leg still wakes the silent machine: liveness rides the attract HASH, not this list)");
+  assert.deepEqual(decision.inBudgetIds, ["cabinet-noisy-far"], "the seat pool narrows to recipe-bearing chains (mutation: drop the hasRecipe filter in computeBudget \u2014 the silent machine takes the nearer seat, red here)");
+});
+
+test("DW-54: selection puts visitor-seated FIRST, then distance ascending, then id \u2014 a seated cabinet outranks a nearer empty one (the seated machine's attract is the one the room is about)", () => {
+  const decision = computeBudget(AT_ORIGIN_FACING_BACK, [
+    target("empty-near", 0, -1),
+    target("seated-mid", 0, -5, true),
+    target("empty-mid", 0, -5),
+    target("seated-far", 0, -20, true),
+  ]);
+  assert.deepEqual(decision.inBudgetIds, ["seated-mid", "seated-far", "empty-near", "empty-mid"], "seated class first (distance asc within the class), then the empties nearest-first (mutation: drop the visitor-seated sort key \u2014 the order collapses to plain distance and empty-near outranks seated-mid, red here)");
 });
 
 test("interlock over a mixed room: inBudget \u2286 awake, and the seated-beyond-near chain is in both (AD-27 audible \u21d2 awake)", () => {

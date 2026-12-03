@@ -18,6 +18,7 @@ import { math } from "../contract/index.ts";
 import { PINBALL_SLOTS, wallSlots } from "./slot-config.ts";
 import { gamePlacements } from "../../generated/game-placements.ts";
 import type { CabinetPlacement } from "./layout.ts";
+import { CABINET_LIGHT_REACH as CABINET_LIGHT_REACH_TUNING, SITDOWN_PLAY_CLOSE_STANDOFF_M, SITDOWN_PLAY_EYE_HEIGHT_M, SITDOWN_PLAY_STANDOFF_M } from "../tuning.ts";
 
 // The record types live in layout.ts now (Story 3.4) — re-exported so every
 // consumer (scene.ts, the audio manager, the scheduler, collision-volumes,
@@ -133,12 +134,21 @@ export const SITDOWN_SHELL: CabinetShellSpec = {
   // shell agree on one volume (one geometry source; cabinets.test.ts pins
   // the equality against slot-config footprints).
   collision: { width: 0.7, depth: 0.6, height: 1.45 },
-  // Seated pose: the eye lands on the bench (0.25 m in front of the front
-  // plane, bench spans 0.05..0.30 + the body wall), the seated eye height
-  // 1.2 (seat top 0.42 + a seated torso — inference), and the DW-77 zoom
-  // closes to 0.15. Provisional (3.7 tunes); the dominance law below pins
-  // the close pose dominates the view.
-  play: { standoff: 0.25, closeStandoff: 0.15, eyeHeight: 1.2 },
+  // Seated pose — SETTLED at the 3.7 fit-law pass (DW-96/97), the dims
+  // composed from the core/tuning.ts rows: rest standoff 0.25 m (the eye
+  // on the bench, which spans 0.08..0.30 — the DW-96 bench-slab fix — past
+  // the body's 0.05 front plane), zoom closes to 0.15. DW-96's eye-snap
+  // fix: the seated eye sits at the room's standing EYE_HEIGHT 1.6 (not
+  // 1.2), so the zoom endpoint and the un-zoomed branch are CONTINUOUS —
+  // the pose never snaps when the ramp lands. The projected-corner fit law
+  // in seat.ts (DW-97's analytic half) witnesses the attract face fully
+  // inside the frame at the rest pose; the dominance law pins the close
+  // pose dominates the view.
+  play: {
+    standoff: SITDOWN_PLAY_STANDOFF_M,
+    closeStandoff: SITDOWN_PLAY_CLOSE_STANDOFF_M,
+    eyeHeight: SITDOWN_PLAY_EYE_HEIGHT_M,
+  },
 };
 
 // --- The two authored profiles (brief section 2, byte-for-byte) ---------------
@@ -592,7 +602,10 @@ export const SCREEN_ATTRACT_CAP_M = 0.08;
  * (inference — candela-law derived at rework; "tuned by eye at the smoke"
  * binds at the lead's re-smoke.) */
 export const CABINET_LIGHT_INTENSITY = 0.25;
-export const CABINET_LIGHT_REACH = 4;
+/** Glow-light reach — the DW-58 row in core/tuning.ts (row A; stays
+ * DISTINCT from SPILL_REACH_M, row B — the audit's light-attribution legs
+ * filter the two families by these two constants). */
+export const CABINET_LIGHT_REACH = CABINET_LIGHT_REACH_TUNING;
 
 /** How far in front of the body front plane both cabinet glow lights hang,
  * metres along the facing (inference — the "tuned by eye at the smoke"

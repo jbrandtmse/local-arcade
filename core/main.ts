@@ -165,7 +165,47 @@ declare global {
       settings: SettingsService;
       instances: Map<string, GameInstance>;
       sitePage: SitePage;
+      /** Story 3.7 (DW-44): the LIVE renderer's posture row the L2 room
+       * audit reads back — tone curve by NAME (the raw constant is a
+       * number; a name is what the audit cites), exposure, output colour
+       * space, and the anisotropy cap the canvas-texture seam clamps
+       * every painted texture against. State only — zero control surface. */
+      renderer: ArcadeRendererPosture;
     };
+  }
+}
+
+/** Story 3.7 (DW-44): the arcadeDebug renderer posture row's shape — plain
+ * scalars, nothing the page itself is supposed to read (QA surface only). */
+interface ArcadeRendererPosture {
+  toneMapping: string;
+  toneMappingExposure: number;
+  outputColorSpace: string;
+  maxAnisotropy: number;
+}
+
+/** Tone-curve constant -> readable name (DW-44's posture witness). The
+ * shipped law sets ACESFilmic (bootArcade); any other curve answers with
+ * its name, and an unrecognised number answers as custom(N) — the row
+ * never renders a bare number the audit would have to re-derive. */
+function toneCurveName(toneMapping: THREE.ToneMapping): string {
+  switch (toneMapping) {
+    case THREE.NoToneMapping:
+      return "none";
+    case THREE.LinearToneMapping:
+      return "linear";
+    case THREE.ReinhardToneMapping:
+      return "reinhard";
+    case THREE.CineonToneMapping:
+      return "cineon";
+    case THREE.ACESFilmicToneMapping:
+      return "ACESFilmic";
+    case THREE.AgXToneMapping:
+      return "AgX";
+    case THREE.NeutralToneMapping:
+      return "Neutral";
+    default:
+      return `custom(${toneMapping})`;
   }
 }
 
@@ -228,7 +268,16 @@ try {
 // continues untouched until the entry control dismisses the page.
 function bootSite(): void {
   sitePage = mountSitePage(document, {
-    onEnter: () => sitePage?.close(),
+    onEnter: () => {
+      sitePage?.close();
+      // DW-65 (Story 3.7): closing the page is only half the exit law —
+      // focus LANDS on the canvas (programmatically focusable via the
+      // tabindex="-1" bootArcade sets), so the visitor's first keystroke
+      // reaches the room without a click. bootCanvas is set whenever an
+      // Enter control exists (bootArcade ran — the failure block carries
+      // no Enter), and the optional chain keeps every path safe.
+      bootCanvas?.focus();
+    },
     onSettings: () => openSettingsHook(),
     onReload: () => location.reload(),
   });
@@ -250,6 +299,16 @@ function bootArcade(): void {
   // this labels a node, it grows no markup.
   renderer.domElement.setAttribute("role", "img");
   renderer.domElement.setAttribute("aria-label", CANVAS_LABEL);
+  // DW-65 (Story 3.7, focus law): the canvas is a PROGRAMMATIC focus
+  // target only. The site page's Enter control lands focus here (bootSite
+  // below) so the first keystroke reaches the room without an intervening
+  // click, and the L2 audit's focus leg reads document.activeElement right
+  // after the click. tabindex="-1" keeps it OUT of the tab ring: role="img"
+  // promises no operable content a Tab stop should serve, and the panel's
+  // focus ring is the room's only visible focus story. setAttribute stays
+  // unbanned in the no-ui-dom main.ts leg on purpose — it labels/focuses
+  // a node, it grows no markup.
+  renderer.domElement.setAttribute("tabindex", "-1");
   // Story 2.0 (brief section 5): the tone-curve substrate the DW-23
   // exposure law is re-pinned against — ACES filmic at exposure 1.0. The
   // scene.test.ts exposure pins derive their literals from measurements
@@ -1160,5 +1219,29 @@ function bootArcade(): void {
   // 2.5 adds the site-page controller (state() — open/closed/failed; the
   // boot tier reads it, and sitePage! is honest here: bootArcade only runs
   // after bootSite mounted the page).
-  window.arcadeDebug = { player, loop, cabinets, seat, scheduler, presenter, containment, storage, entry, audio, atmosphere: atmosphereLegs, settings, instances, sitePage: sitePage! };
+  // 3.7 adds the renderer posture row (DW-44): the audit reads the tone
+  // curve, exposure, colour space and anisotropy cap back from the LIVE
+  // renderer instead of trusting the boot lines' text.
+  window.arcadeDebug = {
+    player,
+    loop,
+    cabinets,
+    seat,
+    scheduler,
+    presenter,
+    containment,
+    storage,
+    entry,
+    audio,
+    atmosphere: atmosphereLegs,
+    settings,
+    instances,
+    sitePage: sitePage!,
+    renderer: {
+      toneMapping: toneCurveName(renderer.toneMapping),
+      toneMappingExposure: renderer.toneMappingExposure,
+      outputColorSpace: renderer.outputColorSpace,
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+    },
+  };
 }

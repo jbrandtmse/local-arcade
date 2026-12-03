@@ -98,6 +98,9 @@ function cloneRepo(label: string): string {
 // generated/ is NEVER overlaid.
 const LAW_OVERLAYS = [
   "tools/gen-placements.mjs",
+  // Story 3.7 (AD-27): the single config module — the overlaid room tier
+  // (cabinets, surfaces...) imports it, and a git-HEAD clone predates it.
+  "core/tuning.ts",
   "core/room/cabinets.ts",
   "core/room/slot-config.ts",
   "core/room/collision-volumes.ts",
@@ -411,18 +414,24 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   const sidePanels = f.meshes.filter((m) => (m.geo as ExtrudeRec).points === cloneCabs.SITDOWN_SIDE_PROFILE);
   assert.equal(sidePanels.length, 2, "two body side extrusions off the sit-down SIDE profile");
   const panelT = (benchPanels[0]!.geo as ExtrudeRec).depth; // the panel thickness feeds the seat-box law
+  // DW-96 re-anchor (Story 3.7): the slab's front edge starts clear of the
+  // coin-door/slot sheet (frontOffset + door half-thickness + 0.02 m), not
+  // on the old front plane it interpenetrated; the back edge still IS the
+  // envelope boundary the aisle law lints. Same law scene.test.ts pins.
+  const benchClear = 0.02;
+  const benchFrontEdge = SITDOWN_SHELL.frontOffset + SITDOWN_SHELL.coinDoor.thickness / 2 + benchClear;
   const seat = f.meshes.filter((m) => {
     const g = m.geo as GeoRec;
-    // Float-tolerant: the mount literals (0.662 / 0.25) equal these derived
-    // laws only up to representation error.
+    // Float-tolerant: the mount literals equal these derived laws only up
+    // to representation error.
     return (
       Math.abs(g.w - (SITDOWN_SHELL.body.width - 2 * panelT)) < 1e-9 &&
       g.h === 0.05 &&
-      Math.abs(g.d - (SITDOWN_SHELL.collision.depth / 2 - SITDOWN_SHELL.frontOffset)) < 1e-9
+      Math.abs(g.d - (SITDOWN_SHELL.collision.depth / 2 - benchFrontEdge)) < 1e-9
     );
   });
-  assert.equal(seat.length, 1, "exactly one bench seat box: body width minus the panel thickness, spanning frontOffset to the ENVELOPE front (the collision-box-equals-slot-footprint law, witnessed across the clone chain)");
-  assert.ok(Math.abs(seat[0]!.z - (SITDOWN_SHELL.frontOffset + SITDOWN_SHELL.collision.depth / 2) / 2) < 1e-12, "the seat box is centred in the BENCH half of the envelope, behind the body's front plane");
+  assert.equal(seat.length, 1, "exactly one bench seat box: body width minus the panel thickness, spanning the DOOR-SHEET clearance to the ENVELOPE back edge (DW-96: the collision-box-equals-slot-footprint law, witnessed across the clone chain)");
+  assert.ok(Math.abs(seat[0]!.z - (benchFrontEdge + SITDOWN_SHELL.collision.depth / 2) / 2) < 1e-12, "the seat box is centred between the door-sheet clearance and the envelope back edge, behind the body's front plane");
   assert.ok(seat[0]!.y > 0.2 && seat[0]!.y < 0.8, `the seat top rides seated-hip height (${String(seat[0]!.y)} m), not body height (mutation: hoist the bench seat to stand-up eye height in the repo's scene.ts mount and the sit-down comfort story dies HERE first, red)`);
 
   // The one-geometry-source face law at scale: BOTH shells carry the SAME

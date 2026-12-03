@@ -50,6 +50,7 @@ import {
   PLAY_VIEW_DOMINANCE_FLOOR,
   PLAY_ZOOM_RAMP_TICKS,
   SEAT_EVENT_WINDOW,
+  playFaceCornersInsideView,
   playPoseFor,
   playPoseForPlacement,
   playViewDominanceFraction,
@@ -561,7 +562,7 @@ test("1.7 the fault lands mid-seat: the Visitor is released by the stand law in 
 const fakeSu = { slotId: "B0", cabinetType: "stand-up" } as CabinetPlacement;
 const fakeSd = { slotId: "B1", cabinetType: "sit-down" } as CabinetPlacement;
 
-test("playPoseForPlacement keys the pose to the shell (Story 3.6): the stand-up fake deep-equals playPoseFor('cabinet-B0') — the census path and the placement path are one law — and the sit-down fake poses at ITS shell's standoff 0.25 / eye 1.2 / pitch to the lower screen centre off B1's front plane; an unmodelled cabinetType dies with a throw naming it (mutation: drop \"sit-down\" from SHELL_BY_TYPE — shellForType throws and this leg plus every sit-down consumer reddens; nudge SITDOWN frontOffset 0.05 -> 0.30 — B1's front plane and the pose x/z shift together, red on the geometry cross-check)", () => {
+test("playPoseForPlacement keys the pose to the shell (Story 3.6): the stand-up fake deep-equals playPoseFor('cabinet-B0') — the census path and the placement path are one law — and the sit-down fake poses at ITS shell's standoff 0.25 / eye 1.6 (DW-96) / pitch DOWN from that eye to the shell's 1.04 screen centre off B1's front plane; an unmodelled cabinetType dies with a throw naming it (mutation: drop \"sit-down\" from SHELL_BY_TYPE — shellForType throws and this leg plus every sit-down consumer reddens; nudge SITDOWN frontOffset 0.05 -> 0.30 — B1's front plane and the pose x/z shift together, red on the geometry cross-check)", () => {
   assert.deepEqual(playPoseForPlacement(fakeSu), playPoseFor("cabinet-B0"), "placement path == census path for stand-up, byte-for-byte (mutation: make the stand-up path read a different constant than the map — the 1.5 pose pins above and this equality part company)");
   const g = placementGeometry("B1", "sit-down");
   const pose = playPoseForPlacement(fakeSd);
@@ -573,7 +574,7 @@ test("playPoseForPlacement keys the pose to the shell (Story 3.6): the stand-up 
   assert.equal(pose.yaw, Math.atan2(g.facing.x, g.facing.z), "the same facing->yaw law serves both shells");
   assert.ok(
     Math.abs(pose.pitch - Math.atan2(s.screen.centerY - s.play.eyeHeight, s.play.standoff)) < EPS,
-    "pitch reads down from the SITDOWN eye (1.20) at the lower screen centre (0.97) (mutation: hardcode the stand-up eye — the sit-down pitch reddens, and the stand-up cross-pin to EYE_HEIGHT above keeps its own law)",
+    "pitch reads DOWN from the DW-96 SITDOWN eye (1.6, the room's standing eye — the face centre sits BELOW it) to the shell's 1.04 m screen centre (this leg is deliberately symbolic: it stays green under any eye row — the DW-96 continuity pin below is what reddens a revert of core/tuning.ts SITDOWN_PLAY_EYE_HEIGHT_M to the pre-3.7 1.2)",
   );
   assert.throws(
     () => playPoseForPlacement({ slotId: "B0", cabinetType: "pinball" } as CabinetPlacement),
@@ -648,7 +649,7 @@ test("play-view zoom is tick state, never FOV (DW-77): the sit tick starts the P
   near("fresh chair");
 });
 
-test("the pinned poses' screen dominance is computed, never rendered (DW-77 fit law): the floor is the named 0.6; stand-up sits at 0.56 UNDER it (the DW-77 problem the zoom exists to fix) and reaches 0.79 at its close pose; sit-down carries the 0.52 m face panel from the chair already — 1.37 at sit, 1.66 at close, vertical FOV overflow even before the zoom; the fraction is monotone as the standoff shrinks; and the seat.ts comment cites THESE numbers (mutation: widen PLAY_VIEW_DOMINANCE_FLOOR to 0.9 — the stand-up close pose 0.79 fails the floor; key the fraction on a fixed shell instead of shellForType(placement.cabinetType) — the sit-down legs fall onto stand-up numbers; shrink the SITDOWN screen face back to the 0.36 m draft — 1.37/1.66 collapse to 0.93/1.11, the overflow leg and the comment pin reddens, and the scene build would meanwhile die on drawScreen's attract-above-NEXT law)", () => {
+test("the pinned poses' screen dominance is computed, never rendered (DW-77 fit law, re-anchored by DW-96): the floor is the named 0.6; stand-up sits at 0.56 UNDER it (the DW-77 problem the zoom exists to fix) and reaches 0.79 at its close pose; sit-down at the DW-96 1.6 m play eye clears the floor at BOTH poses — 0.77 at rest, 0.81 at close — the 0.52 m face now FITS the frame (the projected-corner leg below), it no longer overflows it; the fraction is monotone as the standoff shrinks; and the seat.ts comment cites THESE numbers (mutation: widen PLAY_VIEW_DOMINANCE_FLOOR to 0.9 — the stand-up close pose 0.79 fails the floor; key the fraction on a fixed shell instead of shellForType(placement.cabinetType) — the sit-down legs fall onto stand-up numbers; shrink the SITDOWN screen face back to the 0.36 m draft — 0.77/0.81 collapse to 0.54/0.58, the rest-pose floor leg reddens, and the scene build would meanwhile die on drawScreen's attract-above-NEXT law)", () => {
   assert.equal(PLAY_VIEW_DOMINANCE_FLOOR, 0.6);
   assert.equal(FOV_DEFAULT, 60, "the shipped vertical FOV the fit law divides by is settings' own default (applyRows owns the camera FOV; this law reads the same number, never writes it)");
   const frac = (pl: CabinetPlacement, standoff: number) => playViewDominanceFraction(pl, standoff, FOV_DEFAULT);
@@ -658,13 +659,34 @@ test("the pinned poses' screen dominance is computed, never rendered (DW-77 fit 
   const sdClose = frac(fakeSd, SITDOWN_SHELL.play.closeStandoff);
   assert.ok(suSit < PLAY_VIEW_DOMINANCE_FLOOR, `stand-up's SIT pose sits under the floor — the DW-77 problem itself (${suSit.toFixed(3)})`);
   assert.ok(suClose > PLAY_VIEW_DOMINANCE_FLOOR, `the pinned stand-up close pose clears the floor (${suClose.toFixed(3)} >= 0.6) — mutation M3: raise the floor to 0.9 and THIS leg reddens`);
-  assert.ok(sdSit > PLAY_VIEW_DOMINANCE_FLOOR, `sit-down needs no fix even at its sit pose (${sdSit.toFixed(3)})`);
-  assert.ok(sdSit > 1, `the sit-down face overflows the vertical FOV from the chair already (${sdSit.toFixed(3)} > 1) — the face law (attract cap + scan band + the authored 0.18 m NEXT floor on a two-word title) forces a >= 0.50 m face, and a sit-down Cabinet is made to be read from the bench`);
-  assert.ok(sdClose > sdSit, "the sit-down close pose dominates further still");
+  assert.ok(sdSit > PLAY_VIEW_DOMINANCE_FLOOR, `the sit-down REST pose clears the floor on its own — DW-96's 1.6 m eye carries the face dominance from the bench (${sdSit.toFixed(3)})`);
+  assert.ok(sdSit <= 1 && sdClose <= 1, `the face stays INSIDE the vertical FOV at both sit-down poses (${sdSit.toFixed(3)}, ${sdClose.toFixed(3)} <= 1) — the overflow posture belonged to the pre-3.7 1.2 m eye; what keeps it inside is the projected-corner law below, not this proxy`);
+  assert.ok(sdClose > sdSit, "the sit-down close pose dominates further still (monotone as the standoff shrinks)");
   assert.ok(
-    Math.abs(suSit - 0.56) < 0.01 && Math.abs(suClose - 0.79) < 0.01 && Math.abs(sdSit - 1.37) < 0.01 && Math.abs(sdClose - 1.66) < 0.01,
-    "the seat.ts dominance comment cites these four — a shell-dim edit moves the math and reddens here instead of leaving the prose stale",
+    Math.abs(suSit - 0.56) < 0.01 && Math.abs(suClose - 0.79) < 0.01 && Math.abs(sdSit - 0.77) < 0.01 && Math.abs(sdClose - 0.81) < 0.01,
+    "the seat.ts dominance comment cites these four — a shell-dim or eye-row edit moves the math and reddens here instead of leaving the prose stale",
   );
+});
+
+test("DW-96/97 (Story 3.7): the sit-down play eye IS the room's standing EYE_HEIGHT — the fully-ramped zoom pose and the un-zoomed first-person branch share it, so no eye-snap lands at the ramp endpoint — and the projected-corner fit law witnesses the whole attract face inside the frame at the REST pose: four corners, depth + both tangent half-planes, pitch aimed at the face centre like playViewPose aims it (mutation: revert core/tuning.ts SITDOWN_PLAY_EYE_HEIGHT_M to the pre-3.7 1.2 — the eye literal below reddens (the 82-deg face at a 1.2 eye overflows a 60-deg frame: DW-96's reason), and the audit's rendered rest-frame leg reddens with it; delete the u half-plane check in playFaceCornersInsideView — the portrait leg below goes green, red; delete the v check — a 30-deg-tall frame would pass, red)", () => {
+  assert.equal(SITDOWN_SHELL.play.eyeHeight, EYE_HEIGHT, "DW-96: the sit-down play eye is the room's standing eye (1.6), not the old 1.2 bench guess — the zoom endpoint y equals the normal branch's EYE_HEIGHT camera height, and the shell-keyed zoom test's capped-eye leg rides the same row");
+  // The rest-pose fit at the shipped FOV and a landscape viewport.
+  assert.ok(playFaceCornersInsideView(fakeSd, FOV_DEFAULT, 16 / 9), "the whole 0.44 x 0.52 attract face projects inside the 60-deg frame at the 0.25 m rest standoff (the face spans ~46 deg vertically — inside, with the corners' horizontal spread cleared by the 16:9 aspect)");
+  assert.ok(playFaceCornersInsideView(fakeSd, FOV_DEFAULT, 4 / 3), "a 4:3 landscape frame still fits (the fit law is aspect-honest, not a 16:9 artifact)");
+  assert.ok(!playFaceCornersInsideView(fakeSd, FOV_DEFAULT, 0.5), "a 0.5 portrait frame FAILS the fit (the face is 40.6 deg wide against a 30-deg horizontal FOV) — the horizontal half-plane leg genuinely bites (mutation: drop the u check — this leg reddens)");
+  assert.ok(!playFaceCornersInsideView(fakeSd, 30, 16 / 9), "a 30-deg frame would cut the face's top and bottom corners (the v half-plane leg bites too; the shipped FOV_MIN is 60, so this is law-shape, not a shipped setting)");
+  // Stand-up rest pose: its DW-77 problem is a SMALL face, never an
+  // off-frame one — the law's stand-up legs stay green (the fit function
+  // witnesses the shell's rest pose; the zoom's close-pose fit rides the
+  // monotone dominance numbers above).
+  assert.ok(playFaceCornersInsideView(fakeSu, FOV_DEFAULT, 16 / 9) && playFaceCornersInsideView(fakeSu, FOV_DEFAULT, 4 / 3), "the stand-up rest pose keeps the face in frame at both landscape aspects");
+  // The arithmetic DW-96's eye row answers: at the pre-3.7 1.2 m eye the
+  // same face at the same rest standoff spans atan2 math straight past the
+  // frame — this pin is why the row reads 1.6 and not 1.2.
+  const oldEyeSpanDeg = (2 * Math.atan2(SITDOWN_SHELL.screen.height / 2, Math.sqrt(SITDOWN_SHELL.play.standoff ** 2 + (SITDOWN_SHELL.screen.centerY - 1.2) ** 2)) * 180) / Math.PI;
+  assert.ok(oldEyeSpanDeg > FOV_DEFAULT, `the pre-3.7 1.2 m eye put the face at ${oldEyeSpanDeg.toFixed(1)} deg — outside the 60-deg frame (the 45.97-deg fit below is DW-96's, purchased by the eye row, not by shrinking the face)`);
+  const restSpanDeg = (2 * Math.atan2(SITDOWN_SHELL.screen.height / 2, Math.sqrt(SITDOWN_SHELL.play.standoff ** 2 + (SITDOWN_SHELL.screen.centerY - SITDOWN_SHELL.play.eyeHeight) ** 2)) * 180) / Math.PI;
+  assert.ok(restSpanDeg < FOV_DEFAULT, `the shipped rest pose spans ${restSpanDeg.toFixed(1)} deg of the 60-deg frame — the fit holds`);
 });
 
 // --- Story 3.6 (AC3 integration limb): the seam stands a sit-down cabinet --
@@ -674,10 +696,13 @@ test("the pinned poses' screen dominance is computed, never rendered (DW-77 fit 
 // seats the rig cabinet without a census coin door, and the exact-restore,
 // zoom-to-the-sit-down-close-pose, and attract-return laws ride the seam.
 // (mutation: hard-key SHELL inside playViewPose — the capped view falls onto
-// the stand-up closeStandoff 0.5/eye 1.6/pitch and this leg reddens while the
-// B0 zoom legs above stay green; delete the seam — placementFor throws here on
+// the stand-up closeStandoff 0.5 and a pitch aimed at the stand-up screen's
+// 1.28 centre, and this leg reddens while the B0 zoom legs above stay green
+// (DW-96 put BOTH shells' play eyes at 1.6, so the eye leg no longer
+// discriminates the shells — the standoff and pitch legs carry that
+// mutation now); delete the seam — placementFor throws here on
 // the never-registered "cabinet-SD1".)
-test("the placement seam stands a sit-down cabinet through the seat service (Story 3.6 AC3): takeOver teleports to the SITDOWN play pose off B1, the view ramps to the sit-down closeStandoff 0.15 at the 1.20 m bench eye with the pitch re-aimed, and standing exact-restores the walk pose with the zoom gone and the machine back in attract", () => {
+test("the placement seam stands a sit-down cabinet through the seat service (Story 3.6 AC3): takeOver teleports to the SITDOWN play pose off B1, the view ramps to the sit-down closeStandoff 0.15 at the DW-96 1.6 m play eye with the pitch re-aimed down to the lower screen centre, and standing exact-restores the walk pose with the zoom gone and the machine back in attract", () => {
   const v = rig(() => 4242);
   const entry = gameRegistry.find((e) => e.id === "moon-patrol")!;
   const sdInstance = createGameInstance(entry.createSim, entry.seed ?? 0);
@@ -710,8 +735,8 @@ test("the placement seam stands a sit-down cabinet through the seat service (Sto
   // B1's facing is the z axis (back row), so the standoff law must be measured
   // on z — an x-only pin would ride 0/0 and stand no matter the standoff.
   assert.ok(Math.abs(capped.x - (g.front.x + g.facing.x * SITDOWN_SHELL.play.closeStandoff)) < EPS && Math.abs(capped.z - (g.front.z + g.facing.z * SITDOWN_SHELL.play.closeStandoff)) < EPS, "the capped view stands 0.15 m off B1's SITDOWN front plane — the sit-down closeStandoff, not the stand-up 0.5 (mutation: stand-up standoff 0.5 on this shell moves z, red)");
-  assert.ok(Math.abs(capped.y - SITDOWN_SHELL.play.eyeHeight) < EPS, "the capped eye rides the 1.20 m bench eye (mutation: shell-key the view on SHELL and the 1.6 mirror lands here, red)");
-  assert.ok(Math.abs(capped.pitch - Math.atan2(SITDOWN_SHELL.screen.centerY - SITDOWN_SHELL.play.eyeHeight, SITDOWN_SHELL.play.closeStandoff)) < EPS, "the capped pitch re-aims down to the lower screen centre");
+  assert.ok(Math.abs(capped.y - SITDOWN_SHELL.play.eyeHeight) < EPS, "the capped eye rides the DW-96 row (1.6, the room's standing eye — the DW-96/97 leg above pins the row against EYE_HEIGHT; reverting it to the pre-3.7 1.2 reddens there AND here, and the un-zoomed branch's EYE_HEIGHT camera no longer matches the ramp endpoint — the eye-snap DW-96 removed)");
+  assert.ok(Math.abs(capped.pitch - Math.atan2(SITDOWN_SHELL.screen.centerY - SITDOWN_SHELL.play.eyeHeight, SITDOWN_SHELL.play.closeStandoff)) < EPS, "the capped pitch re-aims DOWN from the 1.6 eye to the lower 1.04 screen centre (the DW-96 sign sits below the eye line; a hard-keyed stand-up pitch — atan2(1.28 - 1.6, 0.5) — lands at a different number, red)");
   assert.equal(v.seat.seatedAt("cabinet-B0"), false, "the chair sits at the seam cabinet only — the census B0 never gains a chair (the shipped room is untouched)");
   v.seat.handleInteract("cabinet-SD1"); // stand: the coin-door guard skips the never-registered door
   assert.equal(v.seat.state().seated, false, "standing releases the chair");

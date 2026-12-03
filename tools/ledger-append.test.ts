@@ -38,9 +38,12 @@ interface RunResult {
   stderr: string;
 }
 
-function runTool(script: string, rootDir: string, extraArgs: string[] = []): RunResult {
+function runTool(script: string, rootDir: string, extraArgs: string[] = [], env?: Record<string, string>): RunResult {
   try {
-    const stdout = execFileSync(process.execPath, [script, "--root", rootDir, ...extraArgs], { encoding: "utf8" });
+    const stdout = execFileSync(process.execPath, [script, "--root", rootDir, ...extraArgs], {
+      encoding: "utf8",
+      env: env == null ? process.env : { ...process.env, ...env },
+    });
     return { status: 0, stdout, stderr: "" };
   } catch (err) {
     const e = err as { status?: number; stdout?: string; stderr?: string };
@@ -48,8 +51,8 @@ function runTool(script: string, rootDir: string, extraArgs: string[] = []): Run
   }
 }
 
-function runAppend(rootDir: string, extraArgs: string[] = ["--game", "mini"]): RunResult {
-  return runTool(TOOL, rootDir, extraArgs);
+function runAppend(rootDir: string, extraArgs: string[] = ["--game", "mini"], env?: Record<string, string>): RunResult {
+  return runTool(TOOL, rootDir, extraArgs, env);
 }
 
 // Local canonical-hash witness for the manifestRef equality pins.
@@ -376,12 +379,24 @@ test("a planted character violation refuses the append: an attribution marker in
   assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger byte-identical — red gate = nothing appended");
 });
 
+// The L2 stub for the dist-conditional ladder (Story 3.7): the REAL
+// tools/l2-audit.mjs would drive a headless browser over the fixture's
+// planted dist — impossible and pointless here. L2_AUDIT overrides the
+// script path (the tool's documented test seam); the stub proves the leg
+// RUNS (relay + args) and reddens honestly on demand.
+function l2Stub(pass: boolean): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "l2-stub-"));
+  const file = path.join(dir, "stub.mjs");
+  writeFileSync(file, `console.log("l2-stub ran " + process.argv.slice(2).join(" "));\nprocess.exit(${pass ? "0" : "1"});\n`);
+  return file;
+}
+
 // The sealed-check posture (contract-test step 5): run ONLY when dist/ exists.
 test("sealed-check legs: absent dist skips it silently; a planted dist makes it a real gate leg", () => {
   const withDist = fixtureTree();
   mkdirSync(path.join(withDist, "dist"), { recursive: true });
   writeFileSync(path.join(withDist, "dist", "app.js"), "console.log(1);\n");
-  const clean = runAppend(withDist);
+  const clean = runAppend(withDist, ["--game", "mini"], { L2_AUDIT: l2Stub(true) });
   assert.equal(clean.status, 0, `sealed-check must PASS a clean planted dist and append (mutation: drop the dist-conditional entirely and sealed checks never ride registration — the step-list law breaks, red here):\n${clean.stderr}`);
   assert.ok(clean.stdout.includes("sealed-check: dist GREEN"), "sealed-check's own report relayed — it really ran:\n" + clean.stdout);
 
@@ -397,6 +412,26 @@ test("sealed-check legs: absent dist skips it silently; a planted dist makes it 
   const skipped = runAppend(noDist);
   assert.equal(skipped.status, 0);
   assert.ok(!skipped.stdout.includes("sealed-check"), "no dist/ = the step is skipped, not run-and-red (mutation: run sealed-check unconditionally and pre-build registrations all die — red here):\n" + skipped.stdout);
+});
+
+// Story 3.7 (AD-8, header ":11" promise): the L2 room audit joins the
+// dist-conditional ladder AFTER sealed-check — a green dist is the room the
+// audit navigates. A red L2 reddens the whole ladder: the refusal relays,
+// the ledger is never created. And with no dist the L2 leg never runs.
+test("L2 joins the dist-conditional ladder (Story 3.7): a red room audit refuses the append and the ledger stays absent; the stub leg sees --root", () => {
+  const dir = fixtureTree();
+  mkdirSync(path.join(dir, "dist"), { recursive: true });
+  writeFileSync(path.join(dir, "dist", "app.js"), "console.log(1);\n");
+  const red = runAppend(dir, ["--game", "mini"], { L2_AUDIT: l2Stub(false) });
+  assert.equal(red.status, 1, "a red L2 reddens the ladder (mutation: ignore the L2 step's exit and an unaudited room enters the ledger — red here)");
+  assert.ok(red.stdout.includes(`l2-stub ran --root ${dir}`), "the L2 leg really ran against the fixture root:\n" + red.stdout);
+  assert.match(red.stderr, new RegExp(`stub\\.mjs exited 1.*ledger was NOT touched`, "su"), "the refusal relays in the ladder's own grammar");
+  assert.equal(readFileSyncOrAbsent(dir), false, "ledger never created by a red L2");
+
+  const noDist = fixtureTree();
+  const green = runAppend(noDist);
+  assert.equal(green.status, 0);
+  assert.ok(!green.stdout.includes("l2-stub"), "no dist/ = no L2 leg either (the whole dist-conditional block is skipped)");
 });
 
 // QA (Story 3.3) — the DW-83 boundary, pinned not fixed: today a game the

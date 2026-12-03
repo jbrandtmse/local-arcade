@@ -17,8 +17,8 @@
 // 3. The stateHash-stall watcher lives inside the guard: every `cycleTicks`
 //    (= CABINET_PHASE_CYCLE_TICKS, the one attract-cycle source in the
 //    codebase) guarded-tick calls it samples the wrapper stateHash; N
-//    consecutive equal samples (= MAX_STALL_CYCLES, labelled placeholder —
-//    the spine defers the real numbers to M2/Epic 3) synthesize ONE fault
+//    consecutive equal samples (= MAX_STALL_CYCLES — the fault-stall N the
+//    epic deferred to M2, settled at 3.7 in core/tuning.ts) synthesize ONE fault
 //    via supervisor.invoke under hook "stall" and quarantine (the dev
 //    dead-machine predicate, FR-17 L1 precursor / CAP-7). The watcher
 //    counts guarded ticks — sim time, never wall clock (AD-3) — and stops
@@ -51,12 +51,15 @@ import {
 } from "./contract/index.ts";
 import { type HookName, type Supervisor } from "./supervisor.ts";
 import { CABINET_PHASE_CYCLE_TICKS } from "./room/cabinets.ts";
+import { MAX_STALL_CYCLES as TUNING_MAX_STALL_CYCLES } from "./tuning.ts";
 
-/** Dev-surface stall threshold — LABELLED PLACEHOLDER (like
- * MAX_FAULT_RECORDS: the spine keeps numeric thresholds Deferred; the AC
- * itself mandates a placeholder N here). Consecutive equal stateHash
- * samples before the watcher synthesizes its "stall" fault. */
-export const MAX_STALL_CYCLES = 3;
+/** Dev-surface stall threshold — the fault-stall N, settled into
+ * core/tuning.ts at 3.7 (AD-27: every number the epic defers to M2 lives
+ * there); this is the domain re-export the stall-boundary pins ride (the
+ * L2 dead-machine leg rides the same law through the fault marker).
+ * Consecutive equal stateHash samples before the watcher synthesizes its
+ * "stall" fault. */
+export const MAX_STALL_CYCLES = TUNING_MAX_STALL_CYCLES;
 
 /** The loop slice the seam needs — the real KernelLoop satisfies this
  * structurally; keeping it narrow means containment never imports (or

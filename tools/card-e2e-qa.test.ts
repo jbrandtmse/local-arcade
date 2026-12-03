@@ -103,7 +103,10 @@ function cloneRepo(label: string): string {
 // sit-down shell constants, so cabinets.ts joins the overlay (at HEAD this
 // is still a byte-identical no-op; mid-stage it keeps the clone's scene
 // tier answerable at all).
-const LAW_OVERLAYS = ["core/room/scene.ts", "core/room/surfaces.ts", "core/room/cards.ts", "core/room/cabinets.ts"];
+// core/tuning.ts joins the overlay (Story 3.7, AD-27): the working-tree
+// room tier imports the single config module, and the git-HEAD clone has
+// no byte-HEAD copy of it to fall back on.
+const LAW_OVERLAYS = ["core/room/scene.ts", "core/room/surfaces.ts", "core/room/cards.ts", "core/room/cabinets.ts", "core/tuning.ts"];
 function overlayLawFiles(scratch: string): void {
   for (const rel of LAW_OVERLAYS) {
     writeFileSync(path.join(scratch, ...rel.split("/")), readFileSync(path.join(REPO, ...rel.split("/"))));

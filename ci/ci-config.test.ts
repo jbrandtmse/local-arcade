@@ -261,6 +261,29 @@ test("the metadata + registration skills stay thin orchestrators (Story 3.3)", (
   assert.ok(!meta.includes("tools/ledger-append.mjs"), "metadata never registers — authoring and placement split cleanly (AD-9: the Manifest is authored before it is placed)");
 });
 
+// Story 3.7 (AD-8's L2 tier + the thin-skills law): the health-check skill
+// is ONE command — the L2 room audit. Same text-tier posture; the executed
+// tier IS the audit itself (tools/l2-audit.test.ts spawns it for real).
+test("the health-check skill stays a thin one-command orchestrator (Story 3.7)", () => {
+  const health = path.join(REPO, ".claude", "skills", "health-check", "SKILL.md");
+  assert.ok(existsSync(health), "the health-check skill exists at .claude/skills/health-check/SKILL.md (mutation: delete the file — the L2 skill deliverable is gone, red here)");
+  const skill = readRepoText(health);
+  assert.match(skill, /^name:[ \t]*health-check[ \t]*$/m, "the frontmatter slug is health-check (mutation: rename the slug — the host never invokes the skill, red here)");
+  assert.ok(skill.includes("node tools/l2-audit.mjs --root ."), "the ONE command is the audit CLI, verbatim (mutation: swap the command for a bare echo — 'health-check' then proves nothing while every sibling pin stays green, red here)");
+  assert.match(skill, /exactly ONE command/, "the one-command law, exact bytes (mutation: soften the law and a second 'helper' step becomes skill-local gate logic, red here)");
+  assert.match(skill, /exit\s*\n?code and output verbatim/, "the relay law: the tool's verdict is quoted unchanged (mutation: delete it and the skill starts paraphrasing gate results, red here)");
+  assert.match(skill, /census of expected legs matched the executed/, "the anti-vacuous-green law is relayed, not re-implemented (mutation: drop the census sentence and a zero-leg green run reads as health, red here)");
+  assert.match(skill, /L2 GREEN/, "the green verdict token, exact bytes (mutation: delete it and the skill reports exit codes without naming what green means, red here)");
+  assert.match(skill, /Exit 2 is a usage/, "the usage-vs-red split: exit 2 never reads as a room verdict (mutation: drop it and 'no browser installed' becomes 'the room is red', red here)");
+  // Thinness, machine-checked: the skill enumerates NO gate and no number —
+  // the legs and thresholds live inside tools/l2-audit.mjs alone.
+  for (const gate of ["ci/manifest-lint.mjs", "ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/character-lint.mjs", "ci/layout-lint.mjs", "ci/l1-gate.mjs", "ci/sealed-check.mjs"]) {
+    assert.ok(!skill.includes(gate), `the health-check skill must not name ${gate} — it holds no gate logic (mutation: paste a ladder step here and two owners of the step list appear, red here)`);
+  }
+  assert.ok(!skill.includes("tools/ledger-append.mjs"), "health-check never registers — auditing and placement split cleanly (AD-8)");
+  assert.ok(!/\d+\s*(fps|ms|px|m\b|sec)/.test(skill), "no threshold number in the skill — every number lives in the audit tool / core/tuning.ts (mutation: inline a framerate floor here and two sources of the floor drift apart, red here)");
+});
+
 test("npm run build leads with the ledger validator, then the placement lint, then the character lint, then vite, then the seal (Stories 3.3 + 3.4 + 3.5)", () => {
   const pkg = JSON.parse(readRepoText(PKG_JSON)) as { scripts: Record<string, string> };
   assert.match(
@@ -289,4 +312,45 @@ test("cadence shape: push + PR triggers, the full ladder, and nothing that pushe
   assert.ok(!/\bllm\b|anthropic|openai|api[_ -]?key/i.test(text), "zero LLM steps (AD-18)");
   assert.ok(!text.includes("secrets."), "no secrets consumed — the gate is sealed machinery");
   assert.ok(!/\bdeploy\b\s*:|steps?\.deploy/i.test(text), "no deploy job");
+});
+
+// Story 3.7 (AD-20 cadence + AD-17 enforced targets): the scheduled
+// full-room L1–L2 regression beside ci.yml — same pinning discipline,
+// and zero gate logic: no shell conditionals, no touched-game selection
+// (the whole room is the point), the L2 legs named for BOTH browsers.
+test("the scheduled room-regression workflow: pinned like ci.yml, full-room L1, L2 in BOTH browsers, zero gate logic (Story 3.7, AD-17/AD-20)", () => {
+  const SCHEDULED = path.join(REPO, ".github", "workflows", "room-regression-scheduled.yml");
+  assert.ok(existsSync(SCHEDULED), "the scheduled regression exists beside ci.yml (mutation: delete it and AD-20's full-room cadence is gone, red here)");
+  const text = readRepoText(SCHEDULED);
+  assert.match(text, /^on:\n\s+schedule:\n\s+- cron:/m, "the cadence is a schedule (mutation: add a push: trigger and the full-room job doubles every push's minutes — red here)");
+  assert.ok(!/^on:[\s\S]*?\n\s+push:/m.test(text), "NOT a push cadence — ci.yml owns per-push gating (mutation: add push: and two owners of the push gate appear, red here)");
+  // Same Actions law as ci.yml: 40-hex SHA pins, only the two allowed.
+  const uses = [...text.matchAll(/^\s*-?\s*uses:\s*(\S+)\s*(?:#.*)?$/gm)].map((m) => m[1]!);
+  assert.ok(uses.length >= 2, `checkout + setup-node present (${uses.length})`);
+  for (const u of uses) {
+    assert.ok(/^actions\/(checkout|setup-node)@[0-9a-f]{40}$/.test(u), `uses: "${u}" must be a SHA-pinned allowed Action (mutation: re-pin to @v4 and AD-20's mutable-footprint ban breaks — red here)`);
+  }
+  const pkg = JSON.parse(readRepoText(PKG_JSON)) as { engines: { node: string } };
+  const engineMajor = /\d+/.exec(pkg.engines.node)?.[0];
+  const wfNode = /node-version:\s*"?(\d+)/.exec(text)?.[1];
+  assert.equal(wfNode, engineMajor, `scheduled Node ${wfNode} must equal engines major ${engineMajor}`);
+  // The mirrored chain + the full-room point: bare l1-gate (EVERY game),
+  // no selection skeleton.
+  for (const step of ["npm run typecheck", "npm test", "node ci/manifest-lint.mjs", "node ci/lint-bans.mjs", "node ci/depcheck.mjs", "node ci/character-lint.mjs", "node tools/gen-registry.mjs", "node tools/gen-placements.mjs", "node tools/gen-cards.mjs", "git diff --exit-code -- generated/", "npm run build"]) {
+    assert.ok(text.includes(step), `the scheduled chain mirrors ci.yml — missing ${step} (mutation: drop any chain leg and the scheduled proof no longer proves the sealed room, red here)`);
+  }
+  const bareRuns = (text.match(/^\s*(?:run:\s*)?node ci\/l1-gate\.mjs\s*$/gm) ?? []).length;
+  assert.equal(bareRuns, 1, "exactly ONE bare all-games L1 leg — the scheduled job needs no selection logic at all (mutation: paste ci.yml's selection skeleton here and gate logic enters the YAML, red here)");
+  assert.ok(!text.includes("touched-games.mjs"), "no touched-game selection — the whole room is the regression (mutation: import the ci.yml skeleton and the YAML grows an owner of game selection, red here)");
+  // AD-17: the L2 legs are the reason this workflow exists — both targets,
+  // named explicitly.
+  assert.match(text, /node tools\/l2-audit\.mjs --root \. --browser chrome/, "the Chrome L2 leg (mutation: drop it and the scheduled proof stops covering the room, red here)");
+  assert.match(text, /node tools\/l2-audit\.mjs --root \. --browser edge/, "the Edge L2 leg — AD-17's enforced targets are BOTH re-proved on the clock (mutation: drop --browser edge and one target silently rots, red here)");
+  // Zero gate logic, machine-checked: no shell conditionals anywhere.
+  assert.ok(!/if \[|\|\||&& /.test(text), "zero gate logic in the YAML — steps are bare invocations that relay exit codes (mutation: wrap a leg in a shell condition and the YAML starts deciding verdicts, AD-20, red here)");
+  // The Never-list again, for this file: no deploy, no git writes, no
+  // secrets, no model reach.
+  assert.ok(!/\b(git push|git commit|surge|netlify|vercel|rsync|scp -|aws s3|firebase)\b/.test(text), "no deploy/publish step — 3.15 owns deploy");
+  assert.ok(!/\bllm\b|anthropic|openai|api[_ -]?key/i.test(text), "zero LLM steps (AD-18)");
+  assert.ok(!text.includes("secrets."), "no secrets consumed");
 });

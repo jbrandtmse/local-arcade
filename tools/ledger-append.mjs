@@ -81,10 +81,18 @@ const steps = [
 ];
 if (existsSync(path.join(root, "dist"))) {
   steps.push({ name: "ci/sealed-check.mjs", args: ["--root", root] });
+  // Story 3.7 (AD-8 L2, header ":11" promise kept): the room audit joins the
+  // ladder AFTER the sealed check — a sealed bundle is the precondition the
+  // audit navigates. L2_AUDIT overrides the script path for the test tier's
+  // stub (same idiom the L1 tests use for injected gates); never for the
+  // real gate run.
+  const l2 = process.env.L2_AUDIT ?? "tools/l2-audit.mjs";
+  steps.push({ name: l2, args: ["--root", root] });
 }
 
 for (const step of steps) {
-  const res = spawnSync(process.execPath, [path.join(REPO_ROOT, step.name), ...step.args], { stdio: "inherit" });
+  const script = path.isAbsolute(step.name) ? step.name : path.join(REPO_ROOT, step.name);
+  const res = spawnSync(process.execPath, [script, ...step.args], { stdio: "inherit" });
   if (res.status !== 0) {
     const why = res.status === null ? `killed by ${String(res.signal)}` : `exited ${String(res.status)}`;
     console.error(`ledger-append: ${step.name} ${why} — red gate = game cannot be placed; the ledger was NOT touched (nothing was appended)`);

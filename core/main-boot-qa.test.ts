@@ -70,7 +70,12 @@
 // matrix row's named provenance, never a synthetic attract()) walks the
 // live camera back out on TICK state while the Visitor stays seated — the
 // zoom's mode-provenance witnessed at the boot tier, not just the seat
-// tier. No shipped law is edited by any leg.
+// tier. Story 3.7 adds the boot-tier twins of two audit legs: DW-65's
+// focus landing (the site page's Enter CLICK now also focuses the canvas —
+// the shim domElement grew a focus recorder and a tabindex attr pin) and
+// DW-44's renderer posture row (arcadeDebug.renderer read off the live
+// renderer — tone curve name, exposure, colour space, anisotropy cap).
+// No shipped law is edited by any leg.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -580,8 +585,9 @@ test("Story 2.4 boot tier (AC2): rows ride LIVE getters into the shipped consume
   fireWindow("mouseup", { button: 0 });
   pump(1);
   // Tolerance, not equality: the law is yaw -= (dx * m) * MOUSE_SENSITIVITY,
-  // so the 2x lands as fl(40*0.0025) while 2*d1 is 2*fl(20*0.0025) — 1 ulp
-  // apart in binary. (20*2)*0.0025 would re-derive the expression instead.
+  // so the 2x lands as fl(40*0.0035) while 2*d1 is 2*fl(20*0.0035) — 1 ulp
+  // apart in binary. (20*2)*0.0035 would re-derive the expression instead.
+  // (3.7: the DW-75 final rode in via core/tuning.ts — the number, not the law.)
   assert.ok(Math.abs(debug.player.state.yaw - yaw1 - 2 * d1) < 1e-12, "sensitivity 100 = exactly 2x the same physical delta (to float representation), landing through the LIVE getter (no rebuild — AD-7)");
   // Matrix "Look-source arrows", executed tier: panel down, source arrows —
   // a held arrow writes the SAME aim channel into yaw through the shipped
@@ -997,11 +1003,20 @@ const b1page = boot1.appended[0]!;
 const b1canvas = boot1.appended[1]!;
 const b1vign = boot1.appended.find((n) => n.attrs?.get("data-overlay") === "vignette")!;
 
-test("Story 2.5 boot tier (AC1/AC2, default-boot legs): boot-1's page is the boot's FIRST body append (page, canvas, vignette order), bootArcade ran normally behind it (boot-1's camera is in the snapshot), and the renderer canvas carries the recorded entry label — role=img + aria-label equal to CANVAS_LABEL (shim attribute recorder)", () => {
+// 3.7 (DW-65): the renderer canvas IN the body record is the three shim's
+// own domElement object (appended by identity — the 2.5 page-vs-canvas tag
+// law), so its focus recorder lives outside the FakeUiElement shape. Read
+// it through a narrow cast instead of growing the fake class.
+function canvasFocusCalls(el: FakeUiElement): number {
+  return (el as unknown as { focusCalls?: number }).focusCalls ?? 0;
+}
+
+test("Story 2.5 boot tier (AC1/AC2, default-boot legs): boot-1's page is the boot's FIRST body append (page, canvas, vignette order), bootArcade ran normally behind it (boot-1's camera is in the snapshot), and the renderer canvas carries the recorded entry label — role=img + aria-label equal to CANVAS_LABEL, plus 3.7's DW-65 tabindex=-1 (shim attribute recorder)", () => {
   assert.equal(b1page.attrs?.get("data-page"), "site", "the site-page root is boot-1's FIRST body append — mounted by bootSite() before the renderer exists, so every later surface paints above it (DW-62: read off the boot-1 snapshot, never the live record)");
   assert.equal(b1canvas.tag, "canvas", "the renderer canvas is appended AFTER the page (boot-1's own surface stack — the 2.4 body order re-pins with the page at its head)");
   assert.equal(b1canvas.attrs?.get("role"), "img", "AC2/UX-DR22: role=img SET on the renderer's own element (shim setAttribute recorder — without the recorder boot throws on the label line and arcadeDebug stays undefined)");
   assert.equal(b1canvas.attrs?.get("aria-label"), CANVAS_LABEL, "the aria-label is the single exported constant's value, recorded at construction (mutation: drop the setAttribute line and the record is empty — red here)");
+  assert.equal(b1canvas.attrs?.get("tabindex"), "-1", "DW-65 (Story 3.7): the canvas joins the recorded attribute set with tabindex=-1 — OUT of the Tab ring (a game canvas is not a tab stop), reachable only by the programmatic focus the entry click performs (the executed landing is the entry leg's); mutation: drop the setAttribute line and the attr is never recorded");
   assert.equal(boot1.cameras.length, 1, "supported boot: bootArcade ran normally behind the page — boot-1's own camera is in the snapshot (the page-open-then-dismissed half is the skip/entry leg's; the open-AT-LOAD half the deep-link leg's — no leg asserts a page state another leg may have moved)");
   const vignIdx = boot1.appended.findIndex((n) => n.attrs?.get("data-overlay") === "vignette");
   assert.ok(vignIdx > 1, "the vignette overlay mounted ABOVE page+canvas in boot-1's own stack — panels join later, above everything, pinned per-leg by the walk-out/skip window counts and the skip leg's vignette-below-panel order pin (DW-62: boot-1's BOOT mounts no panel, so no live panelIdx)");
@@ -1027,11 +1042,14 @@ test("Story 2.5 boot tier (AC1 + Rule 1 Integration): the skip link reaches the 
   assert.equal(bodyRemoved.length, removed0, "opening the panel removed nothing (same-document, no reload)");
   const entry = nodes.find((el) => el.attrs.get("data-entry") === "enter");
   assert.ok(entry, "the entry control exists at the boot tier");
+  const focus0 = canvasFocusCalls(b1canvas);
   entry.fire("click");
   assert.equal(bodyRemoved.filter((n) => n === b1page).length, 1, "dismissal is exactly one body.removeChild of the page root (the page controller's own removal)");
+  assert.equal(canvasFocusCalls(b1canvas), focus0 + 1, "DW-65 (Story 3.7, executed): the SAME click lands focus on the renderer canvas through the shipped onEnter — the page hands the visitor a focused, pointer-ready room (the canvas is tabindex=-1: programmatic focus works, Tab never stops there; mutation: delete the bootCanvas?.focus() call and the recorder stays at focus0 while the removal pin above stays green)");
   assert.equal(debug.sitePage.state(), "closed");
   entry.fire("click");
   assert.equal(bodyRemoved.filter((n) => n === b1page).length, 1, "the second click no-ops (close() is guarded; the control is gone with the root anyway)");
+  assert.equal(canvasFocusCalls(b1canvas), focus0 + 2, "the fake tier keeps the detached control clickable, so the second click re-fires onEnter — focus re-lands on the SAME canvas (harmless; the shipped close-guard keeps it idempotent, and the real DOM never lets a detached control click — the browser tier's DW-65 leg in tools/l2-audit.mjs witnesses the single landing)");
   assert.equal(debug.entry.phase(), "control", "dismissal never disturbs the entry phase — the beat was never gated (Decided-in-stage 1; entry.ts stays byte-preserved)");
   assert.ok(!bodyRemoved.includes(b1canvas), "boot-1's canvas was never removed on the supported boot (DW-62: scoped to boot-1's OWN canvas — the canvas handoff belongs to the failure boots and is asserted in their own legs)");
   // DW-62: leave boot-1's exit view CLOSED — close the skip-opened panel
@@ -1458,4 +1476,18 @@ test("Story 3.6 boot tier [DW-76 fallback] (mutation: drop main.ts's `!faceFault
     releaseGuard += 1;
   }
   assert.equal(cabB0().queue.length, 0, "cleanup: the claim releases through the out-of-reach dwell (the file's last legs leave no queue live for any later file)");
+});
+
+test("Story 3.7 boot tier (DW-44, executed): arcadeDebug.renderer reports the SHIPPED renderer posture read off the LIVE renderer — the ACES tone curve bootArcade assigns (named through toneCurveName, not a re-typed enum), the exposure it assigns, the colour space three 0.187 defaults to (main.ts never assigns outputColorSpace — the shim mirrors the real WebGLRenderer default so the row cannot read undefined), and the max-anisotropy cap the texture legs ask for", () => {
+  assert.ok(debug.renderer, "the 3.7 posture row is on the boot handle — the audit reads tone curve / exposure / colour space / anisotropy back from the live renderer instead of trusting the boot lines' text; this leg is the headless twin of that read");
+  assert.deepEqual(
+    debug.renderer,
+    {
+      toneMapping: "ACESFilmic",
+      toneMappingExposure: 1.0,
+      outputColorSpace: "srgb",
+      maxAnisotropy: 1,
+    },
+    "every row cell is the RENDERER's own value at assignment time (the shim starts at three's defaults — NoToneMapping 0, exposure 1, and the stub answers capabilities.getMaxAnisotropy() with 1): retype the ACES enum in the row and the name leg reddens; retype the curve WITHOUT touching the renderer (drop the bootArcade assignment) and the row reads \"none\" while every main-glue substring pin stays green — that gap is why this tier exists. The browser tier (l2-audit --browser chrome/edge) re-reads the same row on a real GPU, where maxAnisotropy exceeds the stub's baseline 1",
+  );
 });
