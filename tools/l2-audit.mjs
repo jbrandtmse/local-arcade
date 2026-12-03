@@ -735,7 +735,7 @@ try {
       const series = [];
       const t0 = performance.now();
       const grab = () => {
-        series.push(window.arcadeDebug.atmosphere.map((r) => ({ id: r.volumeId, lit: r.glowIntensity > 0.15 })));
+        series.push(window.arcadeDebug.atmosphere.map((r) => ({ id: r.volumeId, g: r.glowIntensity })));
         if (performance.now() - t0 < 3000) requestAnimationFrame(grab);
         else resolve({ ms: performance.now() - t0, series });
       };
@@ -745,14 +745,24 @@ try {
     const ids = sampled.series[0]?.map((r) => r.id) ?? [];
     let worst = { id: "none", rate: 0 };
     for (const id of ids) {
-      const flags = sampled.series.map((snap) => snap.find((r) => r.id === id)?.lit === true);
+      const gs = sampled.series.map((snap) => snap.find((r) => r.id === id)?.g ?? 0);
+      // The threshold is the ROW'S OWN mid-band (min..max of its sampled
+      // glow), NOT a fixed floor: a near-pose row glows 0.175-0.25 and
+      // sits permanently above a 0.15 floor, a far row permanently below
+      // it — a fixed-floor boolean never flips on either, and a 30 Hz
+      // strobe clone measured 0.00 flips past the leg GREEN (the CR
+      // witness). A row's own band flips once on and once off per swell;
+      // a static row (hi === lo) measures 0 by construction.
+      const lo = Math.min(...gs);
+      const hi = Math.max(...gs);
+      const flags = gs.map((g) => g > (lo + hi) / 2);
       const rate = flipsPerSecond(flags, spanS);
       if (rate > worst.rate) worst = { id, rate };
       if (rate > FLASH_RATE_CEILING_PER_SEC) {
         throw new AuditRed("flashes-rate", `lit surface ${id} flipped ${String(Math.round(rate * spanS))}x in ${spanS.toFixed(1)} s = ${rate.toFixed(2)} on/off flips per second — over FLASH_RATE_CEILING_PER_SEC=${String(FLASH_RATE_CEILING_PER_SEC)} (core/tuning.ts)`);
       }
     }
-    return `sampled ${String(ids.length)} lit surface(s) over ${spanS.toFixed(1)} s: worst ${worst.id} at ${worst.rate.toFixed(2)} flips/s vs ceiling ${String(FLASH_RATE_CEILING_PER_SEC)}/s (boolean-flip law: a continuous swell measures 0 by construction)`;
+    return `sampled ${String(ids.length)} glow row(s) over ${spanS.toFixed(1)} s: worst ${worst.id} at ${worst.rate.toFixed(2)} flips/s vs ceiling ${String(FLASH_RATE_CEILING_PER_SEC)}/s (boolean-flip law on each row's own sampled mid-band: one swell = one on + one off; a static row measures 0 by construction)`;
   });
 
   // ---- visual-order (DW-56: the haze gradient read live) ----
