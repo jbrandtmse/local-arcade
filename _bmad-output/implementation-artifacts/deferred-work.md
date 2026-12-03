@@ -599,3 +599,23 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Story 3.6 code review (E2, blind-hunter+verification-gap) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: core/presenter.ts figurePose->playPoseFor is now shell-keyed; unreachable at census-1 - no sit-down placement ships until 3.9 registers Game #2
 - 2026-12-02T21:18:39Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=cr note=census-2 makes it reachable; no existing DW row names a presenter/figure concern; fix or fold into 3.9 registration review
+
+### DW-99: Human L3 legs the harness cannot witness (vestibular comfort finals DW-60, felt dominance + QUEUED-confirmation read DW-97, SM-1/SM-4 named-seat walks) ship only as documented seats in docs/l3-room-walk.md
+- source: Story 3.7 deferred frontmatter | severity: med | fix-risk: low | footprint: docs
+- evidence: docs/l3-room-walk.md names each seat; automated tier settles only browser-witnessable halves
+- 2026-12-03T09:10:33Z status=routed owner=burndown by=implement note=human participants = owner-recruited; same class as U-7/U-11
+
+### DW-100: Multi-cabinet room behavior (DW-56/57 residuals, census-2 audio budget, manager.test census==2 probe family) re-runs through the placement-driven L2 audit when census reaches 2
+- source: Story 3.7 deferred frontmatter | severity: low | fix-risk: low | footprint: in-epic
+- evidence: tools/l2-audit.mjs is placement-driven from generated/game-placements.ts - zero harness change needed at census 2
+- 2026-12-03T09:10:33Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=implement note=residual recorded at 3.7 by design; DW-57 partial-addressed limb
+
+### DW-101: Framerate floor + screenshot-proxy posture judged on headless Chromium (SwiftShader) only; real-GPU confirmation unexecuted
+- source: Story 3.7 deferred frontmatter | severity: low | fix-risk: low | footprint: in-epic
+- evidence: core/tuning.ts rows name the measured environment; headless-time-to-playable 16.8s spine precedent
+- 2026-12-03T09:10:33Z status=routed owner=burndown by=implement note=L3 real-GPU seat line in docs/l3-room-walk.md
+
+### DW-102: Flash-ceiling probe bounds the animated glow-light family only (glowIntensity frame rows); emissive-face/texture strobing unprobed and no planning artifact defines aggregate flash-rate arithmetic
+- source: Story 3.7 deferred frontmatter | severity: med | fix-risk: low | footprint: planning-artifact
+- evidence: leg + tuning.ts row comment state the boundary; pre-named witness line reworded at review to what the probe enforces
+- 2026-12-03T09:10:34Z status=routed owner=burndown by=implement note=settle = reword NFR-9/matrix (planning artifact - owning skill only) OR seat an L3 by-eye flash line; UNVERIFIED per spec
