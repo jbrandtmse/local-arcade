@@ -553,6 +553,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-4 spec frontmatter deferred | severity: med | fix-risk: med | footprint: in-epic
 - evidence: spec-3-4 deferred item 4; layoutRoom replay + tools/ledger-validate.mjs op checks
 - 2026-12-01T20:59:20Z status=routed owner=3-8-lifecycle-refurbish-and-remove-never-move by=harvest note=3.8 append-flow story lands the op-history tie
+- 2026-12-03T22:33:32Z status=resolved-by:3-8-lifecycle-refurbish-and-remove-never-move by=lead note=tie in validateLedger (standing replay, error cites seq+gameId); append refuses not-standing ops BEFORE the ladder (bytes unchanged, no ladder output); layout-lint candidate tie; CR-E1 closed the fail-open half (standalone --op refurbished with no ledger went PLACES-green; bootstrap tie guard + red-first leg 16/17->17/17)
 
 ### DW-87: aisle-lint refusal never walked end-to-end through ci/layout-lint.mjs exit surface — tool lacks a slot-config override seam to feed red-aisle history; function tier pins reason/detail, room-full/pinball-full walked at tool
 - source: 3-4 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
