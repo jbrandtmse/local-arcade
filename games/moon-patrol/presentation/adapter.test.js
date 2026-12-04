@@ -276,7 +276,32 @@ test('the rewrite carries no set-identity carriers and no DOM/wall-clock spellin
 });
 
 test('the two frozen assets stay byte-identical (the Story 1.5 asset carve-out rides the refurbishment)', () => {
-  const sha = (p) => createHash('sha256').update(readFileSync(path.join(import.meta.dirname, '..', 'assets', p))).digest('hex');
-  assert.equal(sha('attract-sound.json'), 'c58603b096da4d25139815c431f2672cfd11ffe244ead402dc73004dbd216596', 'attract-sound.json frozen');
-  assert.equal(sha('impulse-mapping.json'), '00c6fa9293987a982c72f0cb45c1ea70e4c19e0caa5043fbbae083c4392643a4', 'impulse-mapping.json frozen');
+  // House content-addressing law (AD-9 precedent — ledger-validate canonical
+  // hashes, gen-registry "checkout-EOL immune"): pin the LF-normalized
+  // content, never raw worktree bytes. These .json bytes carry no
+  // .gitattributes entry, so a Windows checkout with core.autocrlf=true
+  // materialises them as CRLF and a Linux CI checkout as LF — a raw-byte
+  // pin recorded on one platform is deterministically red on the other
+  // (CI run 47258213195, "attract-sound.json frozen"). The LF form IS the
+  // git blob form on every platform.
+  const normalize = (s) => s.replace(/\r\n/g, '\n');
+  const asset = (p) => readFileSync(path.join(import.meta.dirname, '..', 'assets', p), 'utf8');
+  const sha = (s) => createHash('sha256').update(s).digest('hex');
+  const FROZEN = {
+    'attract-sound.json': '58984456f0f91e85165e51dafd4adae94d69c3a332b3dcde4a5b97421953d0da',
+    'impulse-mapping.json': '52089d4540ab622406250424bb1db5aeff338db98ee7e819caf782c5b16cd593',
+  };
+  for (const [p, want] of Object.entries(FROZEN)) {
+    assert.equal(sha(normalize(asset(p))), want, `${p} frozen`);
+  }
+  // EOL-immunity witness: push the content through a CRLF checkout (what
+  // core.autocrlf=true materialises on Windows) and back through the SAME
+  // normalization — the frozen constants still hold. Strip the normalize
+  // call or its .replace and this leg REDS on either platform: on a CRLF
+  // worktree the pins above break first, on an LF checkout these break —
+  // the leg cannot pass on raw-byte luck.
+  for (const [p, want] of Object.entries(FROZEN)) {
+    const crlfCheckout = normalize(asset(p)).replace(/\n/g, '\r\n');
+    assert.equal(sha(normalize(crlfCheckout)), want, `${p}: a CRLF-checkout copy hashes to the same frozen constant (EOL-immune)`);
+  }
 });
