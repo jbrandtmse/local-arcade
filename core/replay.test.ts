@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { createRecordingRing, type StoragePort } from "./storage.ts";
+import { createRecordingRing, createStorageService, type StoragePort } from "./storage.ts";
 import { createRunRecorder, type RunRecording } from "./recorder.ts";
 import { createSupervisor, type FaultEntry } from "./supervisor.ts";
 import { TICK_DT } from "./loop.ts";
@@ -415,4 +415,36 @@ test("AC7/CAP-8: with NO claim the break records surface ONLY through drainPendi
 test("AC7 scan: core/patrons/scheduler.ts COMMENT-STRIPPED names no replay concept — the dwell launch gate's replay-busy term is an INJECTED predicate (heldFor); the initiation path never learns what holds it", () => {
   const code = stripComments(readFileSync(path.join(REPO, "core", "patrons", "scheduler.ts"), "utf8"));
   assert.doesNotMatch(code, /replay/i, "the scheduler cannot initiate, gate, or name a replay — the only replay coupling is main's injected heldFor (the gate mutation witness bypasses it, reddening the service-level legs above)");
+});
+
+// --- Story 3.12 QA additions (witness carriers the tier-level laws need) ---
+
+test("QA anti-vacuity: the stripped core/replay.ts source names replayCounterStart(rec.fault?.errorId) — the in-room supervisor pre-seed has NO behavioural readout at this tier (the room view carries no errorId re-fire readout; only the headless tier can observe the re-fire), so this source pin is its in-room carrier (witness: drop the argument at the createSupervisor call in core/replay.ts and this pin REDS — an unseeded replayCounterStart() re-emits a DIFFERENT errorId and the AC2 byte-identical re-fire law dies silently behind the face swap)", () => {
+  const code = stripComments(readFileSync(path.join(REPO, "core", "replay.ts"), "utf8"));
+  assert.match(code, /replayCounterStart\(rec\.fault\?\.errorId\)/, "the replay-local supervisor must be pre-seeded FROM the recorded marker (Decided 5 / AC2) — a bare replayCounterStart() is exactly the silent-regression shape this pin refuses");
+});
+
+test("CAP-8 ingest kind-gate (service tier): a scoreSubmitted ingested WHILE a replay session drives the Cabinet classifies idle — no PB bytes, no PB row, no Patron row, the debug idle-run record only; the SAME record after the session ends credits a Personal Best (main's kindOf law mirrored at the seam: replay-busy FIRST; witness: neuter the kind === \"idle\" branch in core/storage.ts and the first assertion REDS)", () => {
+  const row = makeRow(counterSim(), 21, "autoplay", 100, 25, { churn: true });
+  const rig = bootRig(counterSim(), row);
+  assert.equal(rig.svc.enter("alpha"), true, "the replay window is live");
+  assert.equal(rig.svc.busyFor("alpha"), true, "the busy gate reads busy mid-window");
+  const fake = fakePort();
+  const storage = createStorageService({ storage: fake.port, uuidFn: () => "3f2a1c9d-7b4e-4a10-9d2c-5e6f7a8b9c01" });
+  // main.ts's kindOf law, term-for-term where this tier can see it: the
+  // replay-busy term FIRST, then the Cabinet's live run kind (the occupancy/
+  // chair terms collapse to a seated run once the session has ended).
+  const kindOf = (gameId: string): "idle" | "visitor" => (rig.svc.busyFor(gameId) ? "idle" : "visitor");
+  const records = [{ gameId: "alpha", tick: 200, event: { type: "scoreSubmitted", payload: { score: 4200, initials: "ABC" } } }];
+  storage.ingest(records, { kindOf, seedOf: () => 21, tick: 200 });
+  assert.equal([...fake.store.keys()].some((k) => k.startsWith("arcade.pb.")), false, "a replay-busy ingest wrote Personal-Best bytes — CAP-8/CAP-11: playback can never credit the board");
+  assert.deepEqual(storage.state().personalBests, {}, "a replay-busy ingest credited a PB row");
+  assert.equal(storage.state().patronRuns.length, 0, "a replay-busy ingest credited a Patron-run row");
+  const idle = storage.state().idleRuns;
+  assert.equal(idle.length, 1, "the replay-busy score is kept as an idle-run debug record (CAP-8's no-fabrication posture), not dropped silently");
+  assert.equal(idle[0]!.score, 4200);
+  runUntilEnd(rig.svc, 400);
+  assert.equal(rig.svc.busyFor("alpha"), false, "the session ended — the Cabinet is nobody's replay again");
+  storage.ingest(records, { kindOf, seedOf: () => 21, tick: 260 });
+  assert.equal([...fake.store.keys()].some((k) => k.startsWith("arcade.pb.")), true, "the SAME record credits a PB outside the replay window — the gate is the replay-busy term, not the scoreSubmitted channel (main.ts:945); the source pin in main-glue.test.ts ties this behaviour to main's actual first term");
 });

@@ -196,6 +196,7 @@ const FIXED_LEGS = [
   "character-lint",
   "webgl-less",
   "reduced-motion-boot",
+  "replay-live",
 ];
 const QUICK_LEGS = ["boot", "renderer-posture", "framerate", "screenshot-proxy", "ax-canvas-label"];
 const perPlacement = (prefix) => gamePlacements.map((p) => `${prefix}:${prefix === "dead-machine" ? p.volumeId : p.slotId}`);
@@ -944,6 +945,60 @@ try {
       throw new AuditRed("reduced-motion-boot", `the reduced-motion first-visit seed read preset "${String(rm.preset)}", not PRESET_SEED_REDUCED "${String(PRESET_SEED_REDUCED)}" — the seed mapping regressed under the REAL matchMedia (mutation witness: the seed law regressing away from PRESET_SEED_REDUCED reddens here)`);
     }
     return `emulated prefers-reduced-motion reaches the REAL window.matchMedia at boot (matches=true); the first-visit seed law (settings.ts PRESET_SEED_REDUCED: reduced -> full) seeded preset "${String(rm.preset)}" (its felt comfort is the L3 seat)`;
+  });
+
+  // ---- replay-live (Story 3.12 GAP-C closure: the spec I/O row "L2 whole-
+  // room audit | replay legs live | audit green; a scripted replay during
+  // audit reads live (never a Dead-Machine defect)"). Scripted LAST on the
+  // first page so the injected fault cannot touch any other leg (the
+  // static-row legs are fault-tolerant, the two second-browser legs own
+  // fresh instances). Law path, zero UI: the sanctioned
+  // arcadeDebug.containment.injectFault trigger (the Story 1.7 idiom — the
+  // REAL fault chain, hook "inject") fault-seals the LIVE autoplay row
+  // (recorder.onFault: ring seal + faultClosed), the fault law lifts the
+  // Cabinet back to attract, and arcadeDebug.replay.enter re-drives that
+  // sealed evidence on a FRESH re-seeded instance swapped into the face. The
+  // face is sampled at the SAME seam the dead-machine legs use
+  // (instances.get(gameId).stateHash()); CAP-7 INVERTS the Dead-Machine
+  // predicate across the window: pairwise-distinct hashes, never the
+  // quarantine stub's 08f44b07b5901a25 (containment stateHashOf({}) — the
+  // same pin core/replay.test.ts runs). CAP-13: the sealed-row census never
+  // moves across the window. GAP-C plant-RED witness: neuter the face swap
+  // at core/replay.ts:203 (enter() keeps the quarantined incumbent in the
+  // face) and this leg reddens on the hash comparison.
+  const rp = gamePlacements.find((p) => p.gameId != null);
+  await leg("replay-live", async () => {
+    if (rp?.gameId == null) throw new AuditRed("replay-live", "no game placement carries a gameId — nothing to script a replay window on");
+    const gid = rp.gameId;
+    const g = JSON.stringify(gid);
+    const runway = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + 60000; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === ${g} && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
+    if (runway !== true) throw new AuditRed("replay-live", `${gid}: no OPEN autoplay recording reached 240 cycles of runway within 60 s — the audit cannot script a replay window (the boot-attach open + the dwell launch law)`);
+    const sealedRows = `JSON.parse(window.localStorage.getItem("arcade.rec.${gid}") || "[]").length`;
+    const rowsBefore = await evalIn(sealedRows);
+    await evalIn(`window.arcadeDebug.containment.injectFault(${g}, "l2 replay-live scripted fault")`);
+    const rowsAfterFault = await evalIn(sealedRows);
+    if (rowsAfterFault !== rowsBefore + 1) throw new AuditRed("replay-live", `the scripted fault did not fault-seal exactly one live row for ${gid} (sealed rows ${String(rowsBefore)} -> ${String(rowsAfterFault)}) — no sealed evidence, nothing to replay`);
+    const closed = await evalIn("window.arcadeDebug.recorder.state().faultClosed");
+    if (!closed.includes(gid)) throw new AuditRed("replay-live", `the fault chain sealed the row but left no faultClosed marker for ${gid} (${JSON.stringify(closed)})`);
+    const lifted = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + 8000; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.gameId === ${g}) || {}; if (c.occupancy === "attract") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 100); }; poll(); })`, { awaitPromise: true });
+    if (lifted !== true) throw new AuditRed("replay-live", `${rp.volumeId} never lifted back to attract within 8 s of the scripted fault — main's occupiedFor gate (occupancy === "patron-autoplay") keeps replay entry refused`);
+    if ((await evalIn(`window.arcadeDebug.replay.enter(${g})`)) !== true) throw new AuditRed("replay-live", `replay.enter("${gid}") refused on the fault-sealed row — the scripted window never opened (a stale refusal? the ring read? the exclusion gate?)`);
+    const faceHash = () => evalIn(`window.arcadeDebug.instances.get(${g}).stateHash()`);
+    const h1 = await faceHash();
+    await sleep(400);
+    const h2 = await faceHash();
+    await sleep(400);
+    const h3 = await faceHash();
+    const live = await evalIn(`(() => { const s = window.arcadeDebug.replay.state().sessions.find((x) => x.gameId === ${g}); return s == null ? null : { kind: s.kind, tick: s.tick }; })()`);
+    const rowsAfter = await evalIn(sealedRows);
+    const STUB = "08f44b07b5901a25"; // the quarantine stub's hash — containment.ts stateHashOf({})
+    if (live == null) throw new AuditRed("replay-live", "the replay session vanished before the window's third sample — the in-room drive died early (the local stall watcher? a break takeover?)");
+    if (live.kind !== "replay") throw new AuditRed("replay-live", `the session view's kernel kind is "${String(live.kind)}", not "replay"`);
+    if (h1 === STUB || h2 === STUB || h3 === STUB || h1 === h2 || h2 === h3) {
+      throw new AuditRed("replay-live", `${rp.volumeId} reads as a DEAD MACHINE across its replay window: face stateHash ${String(h1)} -> ${String(h2)} -> ${String(h3)} (quarantine stub ${STUB}) — CAP-7 wants the replayed window to read LIVE through the swapped-in fresh instance`);
+    }
+    if (rowsAfter !== rowsAfterFault) throw new AuditRed("replay-live", `the replay window moved the sealed-row census ${String(rowsAfterFault)} -> ${String(rowsAfter)} — CAP-13: replays are never captured`);
+    return `${rp.volumeId} (${gid}): scripted replay window reads LIVE — arcadeDebug.containment.injectFault fault-sealed the live autoplay row (${String(rowsBefore)} -> ${String(rowsAfterFault)} sealed rows; ${rp.volumeId} lifted back to attract by the fault law), arcadeDebug.replay.enter swapped a fresh re-seeded instance into the face, and the face stateHash advanced ${String(h1)} -> ${String(h2)} -> ${String(h3)} over ~800 ms at the SAME seam the dead-machine legs read (never the ${STUB} quarantine stub — the Dead-Machine predicate inverted, CAP-7; session kind "replay", tick ${String(live.tick)}); sealed-row census unchanged across the window (${String(rowsAfterFault)} -> ${String(rowsAfter)}, CAP-13); faultClosed [${JSON.stringify(closed)}]`;
   });
 } catch (err) {
   red = err instanceof AuditRed ? err : new AuditRed("harness", String(err?.stack ?? err));

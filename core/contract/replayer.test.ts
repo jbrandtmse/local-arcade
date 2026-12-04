@@ -10,7 +10,10 @@
 // replayer must actually consume.)
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
+import { stripComments } from "../../ci/scan-support.mjs";
 import { createRunRecorder, type RunRecording } from "../recorder.ts";
 import { createSupervisor } from "../supervisor.ts";
 import {
@@ -364,4 +367,14 @@ test("AC8: malformed load posture — unparseable JSON and broken shapes refuse 
   (anchorOff.stateHashes as { tick: number }[])[0]!.tick += 1;
   assert.throws(() => loadRecording(JSON.stringify(anchorOff)), /first sample must anchor openTick/);
   assert.throws(() => loadRecording(JSON.stringify({ ...rec, mode: "replay" })), /not attract\|autoplay\|play/);
+});
+
+// --- Story 3.12 QA addition: the wrapper-scope scan -------------------------
+
+const REPO = path.resolve(import.meta.dirname, "..", "..");
+
+test("QA scan: the COMMENT-STRIPPED core/contract/wrapper.ts names no bootEpoch — the run-identity TRIPLE and its per-boot epoch stay recorder-side (recorder.ts stamps it, storage.ts upserts on it); the contract wrapper keeps the 3-member InstanceMode seam (AC6). The scan proves ITSELF: the stripped replayer.ts DOES name bootEpoch where it legitimately lives (a scanner blind everywhere is the vacuous-green shape this self-pin refuses; witness: name the identifier in core/contract/wrapper.ts and this scan REDS)", () => {
+  const wrapper = stripComments(readFileSync(path.join(REPO, "core", "contract", "wrapper.ts"), "utf8"));
+  assert.doesNotMatch(wrapper, /bootEpoch/, "a bootEpoch inside the contract wrapper forks the run-identity law into the wrapper tier — AC6/DW-106 keep it a single owner (recorder/storage)");
+  assert.match(stripComments(readFileSync(path.join(REPO, "core", "contract", "replayer.ts"), "utf8")), /bootEpoch/, "self-proof: the same scan SEES bootEpoch where it is legal — the doesNotMatch above is a real assertion, not a blind scanner");
 });
