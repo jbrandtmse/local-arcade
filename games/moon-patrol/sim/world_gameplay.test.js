@@ -11,6 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainFx } from './world.js';
+import { extent } from './course.js';
 import { CFG, scoreFor } from './config.js';
 
 const M = globalThis.Math;
@@ -176,6 +177,94 @@ test('DW-25: the respawn pad removes every live hazard that spans it, both x/w a
   // fuel returns to max at respawn; only the few post-respawn running
   // substeps of this leg may have begun draining it again
   assert.ok(w.fuel <= CFG.fuel.max && w.fuel > CFG.fuel.max - 4 * SUB * CFG.fuel.drainFast, 'the respawn refuels');
+});
+
+// DW-25 beyond the dev tier (QA, Story 3.10): the pad filter must clear
+// BOTH span shapes at BOTH pad edges. Mutations: drop 'minefield' from
+// course.js extent()'s x1/x2 branch (the minefield reads NaN, NaN never
+// filters) and both legs below RED — the minefield asserts; swap the x/w
+// fallback to [NaN, NaN] and the leg above REDs on its rock assert.
+
+test('DW-25 QA: a crater+minefield OVERLAP at the pad edge is cleared whole — no surviving hazard span touches the pad', () => {
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  // kill first: the buggy's x is FROZEN for the whole dying phase (step()'s
+  // dying branch returns before any movement), so hazards planted now sit at
+  // the exact pad the respawn filter will read (pad: px-80 .. px+240).
+  // 0.001 fuel < one substep's drain (drainSlow/SUB = 0.0052) -> dies now.
+  w.fuel = 0.001;
+  drive(w, 1, {});
+  assert.equal(w.mode, 'dying', 'the fuel kill arms the respawn');
+  assert.equal(w.deathReason, 'fuel');
+  const px = w.buggy.x;
+  // an overlapping crater+minefield pair sitting across the pad's RIGHT edge:
+  // the crater straddles it, the minefield overlaps the crater and straddles it too
+  const crater = { type: 'crater', x1: px + 200, x2: px + 260, width: 60, large: false, scored: false };
+  const field = {
+    type: 'minefield', x1: px + 230, x2: px + 300,
+    mines: [{ type: 'mine', x: px + 235, w: 15, h: 12 }, { type: 'mine', x: px + 270, w: 15, h: 12 }],
+  };
+  w.craters.push(crater);
+  w.ground.push(field);
+  // survivors: a crater TOUCHING the right edge (x1 exactly padR) and a field
+  // starting beyond it — touching is not overlapping (half-open overlap law)
+  const edgeCrater = { type: 'crater', x1: px + 240, x2: px + 280, width: 40, large: false, scored: false };
+  const farField = { type: 'minefield', x1: px + 260, x2: px + 320, mines: [{ type: 'mine', x: px + 265, w: 15, h: 12 }] };
+  w.craters.push(edgeCrater);
+  w.ground.push(farField);
+
+  drive(w, Math.ceil(B.respawnDelay / SUB) + 4, {});
+  assert.equal(w.mode, 'running', 'respawn happened');
+
+  assert.ok(!w.craters.includes(crater), 'the edge-straddling crater of the overlap pair is removed');
+  assert.ok(!w.ground.includes(field), 'the x1/x2 minefield overlapping the crater is removed too (both shapes, same moment — DW-25)');
+  assert.ok(w.craters.includes(edgeCrater), 'a crater merely TOUCHING the pad edge survives (x1 == padR is no overlap)');
+  assert.ok(w.ground.includes(farField), 'the beyond-pad minefield survives');
+
+  // the sweep law: NO hazard that survived the filter has an extent (the
+  // shared two-shape span law from course.js) overlapping the pad the buggy
+  // actually spawned into — whatever the shape, whatever the edge
+  const padL = px - 80;
+  const padR = px + 240;
+  for (const o of [...w.ground, ...w.craters]) {
+    const [s, e] = extent(o);
+    assert.ok(!(e > padL && s < padR), `no surviving ${o.type} span [${s}, ${e}] may overlap the respawn pad [${padL}, ${padR}] (DW-25)`);
+  }
+});
+
+test('DW-25 QA: a minefield straddling exactly ONE pad edge is cleared; edge-touching fields survive', () => {
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  w.fuel = 0.001; // < one substep's drain -> the fuel kill lands on the first substep
+  drive(w, 1, {});
+  assert.equal(w.mode, 'dying', 'the fuel kill fires (the mine contact law cannot pre-empt it: hazards planted while dead)');
+  assert.equal(w.deathReason, 'fuel');
+  const px = w.buggy.x; // pad: px-80 .. px+240, frozen all the way to respawn
+  // straddling the LEFT edge (x1 behind padL, x2 inside the pad) and the
+  // RIGHT edge (x1 inside, x2 beyond padR): a one-sided test or a center-in-
+  // pad test keeps either one — the DW-25 NaN class is exactly that failure
+  const leftField = {
+    type: 'minefield', x1: px - 120, x2: px - 20,
+    mines: [{ type: 'mine', x: px - 110, w: 15, h: 12 }, { type: 'mine', x: px - 60, w: 15, h: 12 }],
+  };
+  const rightField = {
+    type: 'minefield', x1: px + 200, x2: px + 300,
+    mines: [{ type: 'mine', x: px + 210, w: 15, h: 12 }, { type: 'mine', x: px + 270, w: 15, h: 12 }],
+  };
+  w.ground.push(leftField, rightField);
+  // touch survivors: x2 exactly padL (left), x1 exactly padR (right)
+  const touchLeft = { type: 'minefield', x1: px - 160, x2: px - 80, mines: [{ type: 'mine', x: px - 150, w: 15, h: 12 }] };
+  const touchRight = { type: 'minefield', x1: px + 240, x2: px + 320, mines: [{ type: 'mine', x: px + 245, w: 15, h: 12 }] };
+  w.ground.push(touchLeft, touchRight);
+
+  drive(w, Math.ceil(B.respawnDelay / SUB) + 4, {});
+  assert.equal(w.mode, 'running', 'respawn happened');
+
+  assert.ok(!w.ground.includes(leftField), 'the minefield straddling the pad LEFT edge is cleared');
+  assert.ok(!w.ground.includes(rightField), 'the minefield straddling the pad RIGHT edge is cleared');
+  assert.ok(w.ground.includes(touchLeft), 'the field ending exactly at padL survives (touching is not overlapping)');
+  assert.ok(w.ground.includes(touchRight), 'the field starting exactly at padR survives');
+  assert.equal(w.ground.length, 2, 'exactly the two touching fields remain — both straddlers filtered');
 });
 
 test('checkpoints: minor gates refill fuel, major gates judge avgTime and pay segmentBase + 100/s better', () => {

@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createGameInstance } from '../../../core/contract/index.ts';
+import { PB_KEY_PREFIX, VISITOR_KEY } from '../../../core/storage.ts';
 import { createSim } from '../sim/index.js';
 import { createPresentation } from './adapter.js';
 
@@ -184,15 +185,18 @@ test('the score-table rows ride the Core storage service and stay direction-hone
     return fake.texts;
   };
 
+  // The keys are spelled ONLY through Core's exported pin constants — the
+  // game half never retypes a device key (QA injected-port scan, gate
+  // ruling 3; the planted bytes below are the pre-reimplementation shapes).
   const live = mapPort({
-    'arcade.visitor': UUID,
-    [`arcade.pb.${UUID}.moon-patrol`]: JSON.stringify({ initials: 'ABC', score: 48100, hib: true }),
+    [VISITOR_KEY]: UUID,
+    [`${PB_KEY_PREFIX}${UUID}.moon-patrol`]: JSON.stringify({ initials: 'ABC', score: 48100, hib: true }),
   });
   assert.ok(attractTexts(live).includes('ABC 48100'), 'a direction-comparable PB renders through the service row format');
 
   const legacy = mapPort({
-    'arcade.visitor': UUID,
-    [`arcade.pb.${UUID}.moon-patrol`]: JSON.stringify({ initials: 'ABC', score: 48100, hib: false }),
+    [VISITOR_KEY]: UUID,
+    [`${PB_KEY_PREFIX}${UUID}.moon-patrol`]: JSON.stringify({ initials: 'ABC', score: 48100, hib: false }),
   });
   const legacyTexts = attractTexts(legacy);
   assert.ok(!legacyTexts.some((s) => s.includes('48100') && s.includes('ABC')), 'a LEGACY (direction-flipped) best is excluded, never rendered');
