@@ -48,6 +48,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: review G31/intent-4; tools/replay (Epic 3) provides the surface
 - 2026-11-21T12:01:43Z status=routed owner=burndown by=harvest note=
 - 2026-11-25T10:56:59Z owner=3-12-replay-headless-and-in-room-on-the-same-harness by=burndown note=cross-engine_proof_needs_replay_surface_that_lands_in_3.12;bullet_written_in_epics.md
+- 2026-12-04T20:39:25Z status=resolved-by:3-12-replay by=adjudication note=cure: shipped core/contract replayer driven by BOTH engines - tools/replay-browser-qa.test.ts arithmetic battery bit-identical Node vs headless-Chrome carriers bite both directions (:58 page-perturb, :91 Node-list-tamper) + fixture in-page hash-lists == Node re-drive; CR ruling honest-as-shipped (two live V8 instances); non-V8 scope follow-up routed as a separate row
 
 ### DW-8: ci/lint-bans ban set covers only the 9 spine-named transcendentals: ECMA implementation-approximated Math fns (atan, log2, log10, hypot, cbrt, expm1, log1p, sinh/cosh/tanh family) and the ** operator pass the sim gate
 - source: _bmad-output/implementation-artifacts/spec-1-1-project-bootstrap-and-the-deterministic-kernel-core.md | severity: med | fix-risk: med | footprint: ci/
@@ -661,8 +662,14 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Story 3.11 CR (triage observation a) | severity: med | fix-risk: high | footprint: in-epic core/storage.ts + recorder identity
 - evidence: spec-3-11 Review Triage Log 2026-12-04 observation (a); ring tail upsert matches on openTick (core/storage.ts); gate ruling 2 defines per-boot identity; 3.12 replay consumes the same identity - honest cure is a boot-epoch/nonce
 - 2026-12-04T14:16:20Z status=routed owner=3-12-replay-headless-and-in-room-on-the-same-harness by=cr note=adjudicated by lead at Story 3.11 cr_complete; fix-risk high = identity-shape change, 3.12 already touches identity (replay re-drives runs)
+- 2026-12-04T20:39:25Z status=resolved-by:3-12-replay by=adjudication note=cure: bootEpoch per-boot nonce minted once in main boot; triple (gameId,openTick,bootEpoch) at recorder shape AND ring upsert together (storage.ts ~:660); two-boot witness storage.test.ts ~:1048 GREEN with openTick-pair revert RED (W8a); fixtures re-derived at BUNDLE_REF f63bc145
 
 ### DW-107: core/main-glue.test.ts carries THREE legacy naive comment-strip sites (:448, :615, :748 post-eb93a6a) predating the DW-66 scan-support idiom
 - source: Story 3.11 CR (triage observation b, scoped up by cr-2) | severity: low | fix-risk: low | footprint: tests
 - evidence: spec-3.11 Review Triage Log 2026-12-04 observation (b) named one site; cr-2 verification found three; house cure = stripComments from ci/scan-support.mjs (DW-66 law, ScannerDesyncError DW-73)
 - 2026-12-04T14:16:20Z status=routed owner=burndown by=cr note=adjudicated by lead at Story 3.11 cr_complete; fold into the scan-support burndown list, all three sites
+
+### DW-108: cross-engine replay parity measured only between two V8 instances (Node + headless Chrome via CDP); non-V8 families (SpiderMonkey/JSC) unmeasured - add a non-V8 engine carrier if browser-family expansion enters deployment scope
+- source: 3.12 CR triage item 4 | severity: low | fix-risk: low | footprint: tools/tests
+- evidence: spec-3-12 Review Triage Log item 4; tools/replay-browser-qa.test.ts :58/:91 carriers; AD-4 hand-written-math law makes it claim-scope not determinism
+- 2026-12-04T20:39:25Z status=routed owner=burndown by=cr note=reopen_if: non-V8 browser family enters deployment scope; 3.13 claim card unaffected
