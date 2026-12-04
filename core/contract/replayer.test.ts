@@ -215,6 +215,57 @@ test("AC3 positive: a SHIPPED moon-patrol Patron recording (seed = a derived-see
   assert.deepEqual(res.samples, rec.stateHashes, "the drive's hash LIST equals the recording's own — the list the DW-7 cross-engine leg compares (epics:756)");
 });
 
+// --- Story 3.12 CR addition: the ATTRACT tier (W3's live-seed law) ----------
+// For an ATTRACT-sealed run the construction seed at createGameInstance is
+// the instance's ONLY rng path — wrapper.ts's attract() re-seeds nothing,
+// while autoplay()/play() re-seed at their hooks. The whole pre-CR suite
+// re-drove autoplay/play rows only, so planting a CONSTANT at the
+// construction site survived every leg (gap witness: "tests 12 / pass 12"
+// under createGameInstance(createSim, 0)); these legs are the carriers that
+// make it a RED-producing plant.
+
+/** A contract-only fixture sim that consumes ctx.rng every tick (state
+ * forks on any rng divergence; baseline state is seed-independent). */
+function rngDriftSim(): SimFactory {
+  return (ctx) => {
+    const state = ctx.gated({ t: 0, roll: 0 });
+    return {
+      tick() {
+        state.t += 1;
+        state.roll = Math.round(ctx.rng.range(-1000, 1000));
+      },
+      events() {
+        return [];
+      },
+      snapshot() {
+        return { t: state.t, roll: state.roll };
+      },
+      attract() {},
+    };
+  };
+}
+
+test("AC3 attract tier: a clean ATTRACT recording of an rng-consuming fixture sim re-drives bit-identically — the construction seed (rec.seed verbatim) drives the whole rng stream because attract() never re-seeds (witness: pin createGameInstance's seed arg to a constant at replayer.ts and this leg REDS at the first periodic sample)", () => {
+  const rec = recordRun(rngDriftSim(), 991, "attract", { ticks: 120, cadence: 15 });
+  assert.equal(rec.mode, "attract");
+  assert.equal(rec.seed, 991, "the row carries the run's construction seed verbatim (production attract rows carry their seedOf/registry value the same way)");
+  const res = replayRecording(rngDriftSim(), rec as ReplayRecording);
+  assert.equal(res.ok, true, JSON.stringify(res.firstDivergence ?? {}));
+  assert.equal(res.endReason, "final");
+  assert.equal(res.endTick, 120);
+  assert.equal(res.samplesCompared, 1 + Math.floor(120 / 15));
+});
+
+test("AC3 attract witness: a seed tamper on an ATTRACT run is caught at the FIRST PERIODIC sample, NOT the baseline — the entry snapshot is seed-independent, so only the construction rng forks (this localization pins the construction SITE itself; the autoplay tamper leg above catches at the baseline via the hook re-seed)", () => {
+  const rec = recordRun(rngDriftSim(), 991, "attract", { ticks: 120, cadence: 15 });
+  const tampered = structuredClone(rec) as ReplayRecording;
+  tampered.seed = tampered.seed + 1;
+  const res = replayRecording(rngDriftSim(), tampered);
+  assert.equal(res.ok, false);
+  assert.ok(res.firstDivergence);
+  assert.equal(res.firstDivergence!.tick, 15, "the baseline (tick 0) matches — the fork surfaces at the first rng-consuming sample, proving the CONSTRUCTION seed is live, not the hook");
+});
+
 test("AC4(iii): the replayer re-drives a contract-only fixture sim (ctx.rng + ctx.gated through the wrapper, a canonical roundBreak it never consumes) — the contract surface alone suffices, zero game cooperation", () => {
   const fixtureSim: SimFactory = (ctx) => {
     const state = ctx.gated({ t: 0, roll: 0 });
@@ -253,7 +304,7 @@ test("AC4(iii): the replayer re-drives a contract-only fixture sim (ctx.rng + ct
 
 // --- AC2: the fault marker re-fires at the SAME {tick, errorId} -------------
 
-test("AC2 witness: recorded marker moon-patrol.tick#3 at tick 40 re-fires BYTE-IDENTICALLY at 40 — the harness supervisor counter pre-seeded to 3−1 (supervisor.ts:78 stays the format's single source)", () => {
+test("AC2 witness: recorded marker moon-patrol.tick#3 at tick 40 re-fires BYTE-IDENTICALLY at 40 — the harness supervisor counter pre-seeded to 3−1 (supervisor.ts:88 stays the format's single source)", () => {
   const throwingSim: SimFactory = () => {
     let n = 0;
     let s = 0;
@@ -367,6 +418,18 @@ test("AC8: malformed load posture — unparseable JSON and broken shapes refuse 
   (anchorOff.stateHashes as { tick: number }[])[0]!.tick += 1;
   assert.throws(() => loadRecording(JSON.stringify(anchorOff)), /first sample must anchor openTick/);
   assert.throws(() => loadRecording(JSON.stringify({ ...rec, mode: "replay" })), /not attract\|autoplay\|play/);
+});
+
+test("CR load law: a fault marker with a NON-INTEGER, non-finite, or negative tick REFUSES at load — the marker tick IS a fault row's drive end-bound (replayRecording and core/replay.ts bound at it), and a JSON 1e400 parses to Infinity (CR hang witness: the shipped CLI ran >15 s with no output on such a row; mutation: drop the Number.isInteger clause in loadRecording and the tampered literals load and the drive spins)", () => {
+  const fixtures = path.resolve(import.meta.dirname, "..", "..", "tools", "fixtures");
+  const raw = readFileSync(path.join(fixtures, "replay-moon-patrol-faulted.rec.json"), "utf8");
+  const infinite = raw.replace('"tick": 130', '"tick": 1e400');
+  const fractional = raw.replace('"tick": 130', '"tick": 130.5');
+  const negative = raw.replace('"tick": 130', '"tick": -1');
+  assert.notEqual(infinite, raw, "the tampers applied — the committed fixture's fault tick literal is 130");
+  assert.throws(() => loadRecording(infinite), /non-negative integer/);
+  assert.throws(() => loadRecording(fractional), /non-negative integer/);
+  assert.throws(() => loadRecording(negative), /non-negative integer/);
 });
 
 // --- Story 3.12 QA addition: the wrapper-scope scan -------------------------

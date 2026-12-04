@@ -21,7 +21,7 @@
 // Fault law (AD-26, 3.12 Decided 5): a fault-sealed recording re-fires its
 // marker through a replayer-OWNED supervisor whose counter is pre-seeded to
 // (recorded marker counter − 1), so the firing's errorId re-emits
-// BYTE-IDENTICALLY — the format stays single-sourced at supervisor.ts:78,
+// BYTE-IDENTICALLY — the format stays single-sourced at supervisor.ts:88,
 // this file never re-derives ids. No fault here ever reaches a room's fault
 // consumer (this supervisor is local; its onFault is internal).
 //
@@ -115,6 +115,16 @@ export function loadRecording(raw: string, opts: LoadOptions = {}): ReplayRecord
     if (f === null || typeof f !== "object" || typeof f.tick !== "number" || typeof f.errorId !== "string" || typeof f.lastGoodHash !== "string") {
       refuse("malformed recording — the fault marker is not {tick, errorId, lastGoodHash}");
     }
+    // Every other tick field in a row obeys the non-negative-integer law
+    // (openTick and both change/sample streams above); the fault marker must
+    // too because its tick IS the drive's end-bound (replayRecording and
+    // core/replay.ts bound a fault row at the marker). A JSON 1e400 parses
+    // to Infinity and would send the end search spinning forever — CR hang
+    // witness: the shipped CLI ran >15 s without output on such a row.
+    const ft = f.tick as number;
+    if (!Number.isInteger(ft) || ft < 0) {
+      refuse("malformed recording — the fault marker's tick must be a non-negative integer (the end-bound would not terminate)");
+    }
   }
   if (rec.overBudget !== undefined && typeof rec.overBudget !== "boolean") refuse("malformed recording — overBudget must be a boolean");
   // Freshness posture (3.12 AC8/Decided 6): bundleRef is the bundle's
@@ -182,7 +192,7 @@ export interface ReplayOptions {
 }
 
 /** Parse the deterministic counter out of a recorded errorId
- * (`${gameId}.${hook}#${counter}`, supervisor.ts:78) — to PRE-SEED the
+ * (`${gameId}.${hook}#${counter}`, supervisor.ts:88) — to PRE-SEED the
  * re-drive supervisor, never to re-format an id (3.11 ruling 8: the format
  * stays single-sourced at the supervisor). */
 function markerCounter(errorId: string): number | undefined {
@@ -208,6 +218,13 @@ export function replayRecording(
   rec: ReplayRecording,
   opts: ReplayOptions = {},
 ): ReplayResult {
+  // The construction seed is VERBATIM law (AD-4) AND live law: the
+  // autoplay/play hooks below re-seed the instance with the same recorded
+  // value (wrapper.ts's autoplay()/play() call rng.reseed(seed)), but
+  // attract() re-seeds NOTHING — for an attract-sealed run this argument is
+  // the instance's only rng path, so it is pinned, never a dead argument
+  // (the attract-tier legs here reddened when a CR plant pinned it to a
+  // constant).
   const inst = createGameInstance(createSim, rec.seed);
   if (rec.mode === "attract") inst.attract();
   else if (rec.mode === "autoplay") inst.autoplay(rec.seed);

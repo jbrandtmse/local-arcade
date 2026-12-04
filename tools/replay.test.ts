@@ -155,6 +155,15 @@ test("AC8: malformed recording JSON → CLI exit 1 with the parse law (ring tole
   assert.match(res.out, /malformed recording JSON/);
 });
 
+test("CR hang law at the CLI tier: a fault marker tampered to a non-integer tick (JSON 1e400 parses to Infinity) REFUSES exit 1 with the integer law and NEVER loads into the unbounded end-search (CR hang witness: before the load law landed this exact row spun the shipped CLI >15 s with no output — status null/ETIMEDOUT; the spawn below carries a hard timeout so a regression fails LOUD, never hangs the suite)", () => {
+  const file = path.join(TMP, "fault-tick-infinite.rec.json");
+  writeFileSync(file, readFileSync(FIX_FAULTED, "utf8").replace('"tick": 130', '"tick": 1e400'), "utf8");
+  const res = spawnSync(process.execPath, [CLI, file], { cwd: REPO, encoding: "utf8", timeout: 15_000 });
+  assert.equal(res.signal ?? null, null, "the CLI must terminate on its own — a killed spawn (signal set) IS the unbounded end-search this load law refuses");
+  assert.equal(res.status, 1);
+  assert.match(`${res.stdout ?? ""}${res.stderr ?? ""}`, /must be a non-negative integer/);
+});
+
 test("AC8/usage: no recording file and a doubled positional are both exit 1 (the CLI is exit 0/1 per the Code Map — no third code)", () => {
   const none = runCli([]);
   assert.equal(none.status, 1);

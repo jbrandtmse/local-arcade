@@ -157,7 +157,10 @@ export function createReplayService(opts: ReplayServiceOptions): ReplayService {
 
     // A FRESH instance on the RECORDED seed (AD-4 verbatim — never
     // derivedSeed/kernelSeed re-derivation; a faulted Cabinet stays dark
-    // behind quarantine while this fresh face replays its evidence).
+    // behind quarantine while this fresh face replays its evidence). The
+    // seed argument is LIVE for attract rows — the hook trio below re-seeds
+    // autoplay/play but attract() re-seeds nothing, so the construction
+    // seed IS an attract run's rng (the harness attract-tier legs pin it).
     const instance = createGameInstance(createSim, rec.seed);
     if (rec.mode === "attract") instance.attract();
     else if (rec.mode === "autoplay") instance.autoplay(rec.seed);

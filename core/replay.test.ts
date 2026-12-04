@@ -360,7 +360,7 @@ test("AC8 in-room: a stale row REFUSES the whole enter (ruling 6) — attract un
 test("AC2 in-room: a fault-sealed recording re-fires on the replay's LOCAL guard and ends the session AT the marker tick — the room's fault ledger stays empty and the Cabinet returns to attract (the replayed fault never quarantines the room)", () => {
   const row = makeRow(throwingSim(), 5, "autoplay", 200, 10, { faultAt: 40, faultCounterStart: 2 });
   assert.ok(row.fault);
-  assert.equal(row.fault!.errorId, "alpha.tick#3", "the marker shape's single source (supervisor.ts:78) — replayCounterStart re-seeds the replay-local counter to 2, so the re-fire is byte-identical at the 40th sim-tick");
+  assert.equal(row.fault!.errorId, "alpha.tick#3", "the marker shape's single source (supervisor.ts:88) — replayCounterStart re-seeds the replay-local counter to 2, so the re-fire is byte-identical at the 40th sim-tick");
   const rig = bootRig(throwingSim(), row, { warm: 130 });
   assert.equal(rig.svc.enter("alpha"), true, "a faulted Cabinet's evidence replays on its own fresh instance (Decided 5)");
   let lastLive = -1;
@@ -422,6 +422,14 @@ test("AC7 scan: core/patrons/scheduler.ts COMMENT-STRIPPED names no replay conce
 test("QA anti-vacuity: the stripped core/replay.ts source names replayCounterStart(rec.fault?.errorId) — the in-room supervisor pre-seed has NO behavioural readout at this tier (the room view carries no errorId re-fire readout; only the headless tier can observe the re-fire), so this source pin is its in-room carrier (witness: drop the argument at the createSupervisor call in core/replay.ts and this pin REDS — an unseeded replayCounterStart() re-emits a DIFFERENT errorId and the AC2 byte-identical re-fire law dies silently behind the face swap)", () => {
   const code = stripComments(readFileSync(path.join(REPO, "core", "replay.ts"), "utf8"));
   assert.match(code, /replayCounterStart\(rec\.fault\?\.errorId\)/, "the replay-local supervisor must be pre-seeded FROM the recorded marker (Decided 5 / AC2) — a bare replayCounterStart() is exactly the silent-regression shape this pin refuses");
+});
+
+test("QA W3 pin: the stripped core/replay.ts constructs the fresh instance on rec.seed VERBATIM and enters the RECORDED mode through the wrapper trio (attract() / autoplay(rec.seed) / play(rec.seed)) — for an attract-sealed row the construction seed is the instance's only rng path (the hook trio re-seeds autoplay/play but not attract), so the in-room drive can never demote it to a dead argument (witness: pin createGameInstance's second arg to a constant at replay.ts and the harness attract-tier legs in core/contract/replayer.test.ts RED — a constant plant survived the whole pre-CR suite because every in-room and headless leg rode autoplay rows)", () => {
+  const code = stripComments(readFileSync(path.join(REPO, "core", "replay.ts"), "utf8"));
+  assert.match(code, /createGameInstance\(createSim, rec\.seed\)/, "the in-room fresh instance rides the RECORDED seed verbatim (AD-4)");
+  assert.match(code, /if \(rec\.mode === "attract"\) instance\.attract\(\);/, "the attract branch is present and first — the mode hook must match the recorded mode, and the replayed face enters the same mode the run ran in");
+  assert.match(code, /instance\.autoplay\(rec\.seed\);/, "the autoplay hook re-seeds from the recorded seed");
+  assert.match(code, /instance\.play\(rec\.seed\);/, "the play hook re-seeds from the recorded seed");
 });
 
 test("CAP-8 ingest kind-gate (service tier): a scoreSubmitted ingested WHILE a replay session drives the Cabinet classifies idle — no PB bytes, no PB row, no Patron row, the debug idle-run record only; the SAME record after the session ends credits a Personal Best (main's kindOf law mirrored at the seam: replay-busy FIRST; witness: neuter the kind === \"idle\" branch in core/storage.ts and the first assertion REDS)", () => {
