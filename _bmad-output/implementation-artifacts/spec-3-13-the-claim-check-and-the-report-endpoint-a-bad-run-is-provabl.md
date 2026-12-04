@@ -3,8 +3,8 @@ title: 'The claim-check and the report endpoint — a bad run is provable'
 type: 'feature'
 created: '2026-12-04'
 status: 'draft'
-baseline_revision: ''
-baseline_commit: ''
+baseline_revision: '36971a089b4bd7f8058f4e6b861b3f20c54eaf2a'
+baseline_commit: '36971a089b4bd7f8058f4e6b861b3f20c54eaf2a'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
