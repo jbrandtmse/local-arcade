@@ -2,7 +2,7 @@
   "id": "moon-patrol",
   "title": "Moon Patrol",
   "originalYear": 1982,
-  "attribution": "vendored from the owner's moonpatrol repo @49c351910af742a86cf97987bc474bb4d7d8da40 (single-author original work, Story 1.5); seam-adapted to the contract (injected math module, plain state, fx-only particles); not model-authored",
+  "attribution": "code authored with Claude Code for Story 3.10 to docs/game-authoring.md (the Story 1.5 vendored provisional wrap was retired; no vendored code remains); design after the 1982 Irem arcade classic",
   "cabinetType": "stand-up",
   "seed": 1982,
   "busy": 0.5,

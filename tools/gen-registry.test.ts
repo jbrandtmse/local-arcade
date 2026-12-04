@@ -439,11 +439,16 @@ test("the highest revision wins: a planted refurbished rev2 supplies the entry's
 // ledger winner -> the embed's parsed content.
 test("the shipped registry embeds the authored attract recipe end to end (asset -> ledger winner -> committed module)", () => {
   const ledger = JSON.parse(readFileSync(path.join(REPO, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
-  const row = ledger.find((r) => r.gameId === "moon-patrol");
-  assert.ok(row, "the ledger carries the moon-patrol winner (registered through tools/ledger-append.mjs — never hand-written)");
-  assert.equal(row!.op, "registered", "the bootstrap row is a registered op");
+  // Story 3.10 re-anchor: moon-patrol's history is TWO rows (the 1.5
+  // registered bootstrap + the refurbish row — 3.8's op's first production
+  // ride). The WINNER is the id's last row (append-only, highest wins,
+  // AD-9); the single-row find() predated any refurbish.
+  const rows = ledger.filter((r) => r.gameId === "moon-patrol");
+  assert.ok(rows.length >= 1, "the ledger carries the moon-patrol winner (appended through tools/ledger-append.mjs — never hand-written)");
+  assert.equal(rows[0].op, "registered", "the bootstrap row is a registered op");
+  const row = rows[rows.length - 1];
   const manifest = JSON.parse(readFileSync(path.join(REPO, "games", "moon-patrol", "manifest.json"), "utf8")) as Record<string, unknown>;
-  assert.equal(row!.manifestRef, refOf(manifest), "the row's manifestRef matches the Manifest's canonical-JSON hash (content-addressed, checkout-EOL immune — AD-9)");
+  assert.equal(row!.manifestRef, refOf(manifest), "the winner row's manifestRef matches the Manifest's canonical-JSON hash (content-addressed, checkout-EOL immune — AD-9)");
   const assetPath = path.resolve(REPO, "games/moon-patrol/assets/attract-sound.json");
   assert.ok(existsSync(assetPath), "the conventional asset path exists");
   const authored = JSON.parse(readFileSync(assetPath, "utf8")) as { sampleRate: number; loopSeconds: number; wave: string; gain: number; notes: Array<Record<string, number>> };

@@ -15,6 +15,7 @@ export const PLACEMENT_SLOT_REVISION = `${WALL_SLOT_REVISION} + ${PINBALL_SLOT_R
 
 // Ledger replay provenance (rows in seq order — regenerate to refresh):
 //   row 1: moon-patrol rev 1 registered ref 96479d33f39bae33bf8be83ac26b0b2629bd905fe5548e42700cb39e0a464806 -> B0
+//   row 2: moon-patrol rev 2 refurbished ref bf66b547a49c87450ad3058cbd835f2e0bef2b26206a96333d971ef20585136e -> (no claim: id already standing)
 export const gamePlacements: readonly CabinetPlacement[] = [
   { volumeId: "cabinet-B0", slotId: "B0", title: "MOON PATROL", screenZones: { attract: "MOON PATROL", next: "NEXT", score: [] }, hue: GLOW_CYAN, marqueeHue: GLOW_MARQUEE, gameId: "moon-patrol", busy: true, cabinetType: "stand-up" },
 ];

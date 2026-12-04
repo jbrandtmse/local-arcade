@@ -5,5 +5,12 @@
     "revision": 1,
     "manifestRef": "96479d33f39bae33bf8be83ac26b0b2629bd905fe5548e42700cb39e0a464806",
     "op": "registered"
+  },
+  {
+    "gameId": "moon-patrol",
+    "seq": 2,
+    "revision": 2,
+    "manifestRef": "bf66b547a49c87450ad3058cbd835f2e0bef2b26206a96333d971ef20585136e",
+    "op": "refurbished"
   }
 ]

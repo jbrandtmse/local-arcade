@@ -1,81 +1,101 @@
-// Story 1.6 (AC1/AC5): the autoplay AI's contract, driven through the REAL
-// wrapper — the same surface the kernel scheduler uses on a busy cabinet.
-// Three pins: the end-state bound (every fixed stub seed reaches the
-// canonical break inside the measured ceiling, with >=2x headroom over the
-// measurement), twin determinism (the same seed replays bit-identically),
-// and the banned-API line the AI may never cross (belt for ci/lint-bans,
-// which scans this file's subject with zero exemptions).
-//
-// The bound is a MEASURED identity: measured at implement time over the
-// fixed seed list below (worst end tick 13648, seed 8, gameEnded), pinned
-// here at 30000 — 2.2x headroom. If the AI or the physics change, this pin
-// moves deliberately, not silently.
+// Story 3.10 (AC3 autoplay law): the authored AI drives a busy cabinet —
+// the kernel supplies no controls in autoplay mode; the AI synthesizes the
+// world inputs from the live world. Pins: every stub seed ends inside the
+// hard bound (end tick x2 <= 30000 per the budget honesty law), twin runs
+// with one seed are stateHash-identical per tick, the end drain carries the
+// canonical pair in order, and the source stays inside the sandbox law:
+// imports only its own sim tree, no rng read, no wall clock, no engine
+// random/trig (the file is scanned directly here because ci/lint-bans.mjs
+// gates the whole tree — this pin cites it per-file).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { createGameInstance } from '../../../core/contract/index.ts';
-import { gameRegistry } from '../../../generated/game-registry.ts';
+import { createSim } from './index.js';
 
-const BOUND_TICKS = 30000; // measured 13648 max + >=2x headroom (header)
+const NOIN = { controls: { axes: {}, buttons: {} } };
+const DT = 1 / 60;
 const STUB_SEEDS = [1, 5, 8, 42, 777];
+const BOUND_TICKS = 30000; // honesty law (ci/l1-gate.test.ts): the recorded cap is 2x the measured end, hard bound here
 
 function runToBreak(seed) {
-  const entry = gameRegistry.find((e) => e.id === 'moon-patrol');
-  assert.ok(entry, 'the registry carries the moon-patrol entry (these pins bind to it by id, never by list position)');
-  const g = createGameInstance(entry.createSim, seed);
+  const g = createGameInstance(createSim, seed);
   g.autoplay(seed);
-  let end = null; // { tick, type, drained }
-  for (let t = 0; t < BOUND_TICKS + 1000 && end === null; t++) {
-    assert.equal(g.mode(), 'autoplay', 'a busy run stays autoplay until the break');
-    g.tick(1 / 60, { controls: {} }); // the AI ignores the kernel input object
-    const drained = g.events();
-    for (const e of drained) {
-      if (e.type === 'gameEnded' || e.type === 'roundBreak') end = { tick: t, type: e.type, drained };
-    }
+  const hashes = [];
+  for (let t = 0; t < BOUND_TICKS; t++) {
+    g.tick(DT, NOIN);
+    hashes.push(g.stateHash());
+    const evs = g.events();
+    const gi = evs.findIndex((e) => e.type === 'gameEnded' || e.type === 'roundBreak');
+    if (gi >= 0) return { endTick: t, evs, gi, hashes };
   }
-  return { g, end };
+  return null;
 }
 
-test(`autoplay end state: every fixed stub seed reaches the canonical break within ${BOUND_TICKS} ticks, with the end pair in drain order`, () => {
+test('every stub seed reaches a canonical end event inside the hard bound', () => {
   for (const seed of STUB_SEEDS) {
-    const { g, end } = runToBreak(seed);
-    assert.ok(end !== null, `seed ${seed} reaches gameEnded or roundBreak inside the ceiling`);
-    assert.ok(end.tick <= BOUND_TICKS, `seed ${seed} broke at ${end.tick} <= ${BOUND_TICKS}`);
-    assert.ok(end.tick * 2 <= BOUND_TICKS, `seed ${seed}: every stub run stays under half the ceiling (the >=2x-headroom law is asserted, not just header prose)`);
-    if (end.type === 'gameEnded') {
-      const gi = end.drained.findIndex((e) => e.type === 'gameEnded');
-      assert.equal(end.drained[gi - 1].type, 'scoreSubmitted', 'the 1.5 pair order survives (scoreSubmitted first)');
-      assert.equal(end.drained[gi - 2].type, 'gameover', 'the raw gameover cue rides the same drain for the slam reaction (mapping key)');
-    }
-    const w = g.snapshot().world;
-    assert.ok(w.score > 0 || end.type === 'roundBreak', `seed ${seed} actually played (score ${w.score})`);
+    const run = runToBreak(seed);
+    assert.ok(run, `seed ${seed}: the autoplay run must end inside ${BOUND_TICKS} ticks`);
+    assert.ok(run.endTick * 2 <= BOUND_TICKS,
+      `seed ${seed}: end at tick ${run.endTick} must satisfy end x2 <= ${BOUND_TICKS} (cap honesty)`);
   }
 });
 
-test('autoplay is twin-deterministic: same seed replays the same break tick and the identical final hash', () => {
-  for (const seed of [5, 42, 777]) {
-    const a = runToBreak(seed);
-    const b = runToBreak(seed);
-    assert.equal(b.end.tick, a.end.tick, `twin seed ${seed}: same break tick`);
-    assert.equal(b.end.type, a.end.type, 'twin seed: same break kind');
-    assert.equal(b.g.stateHash(), a.g.stateHash(), 'twin seed: final stateHash is the replay witness');
+test('twin runs on one seed are stateHash-identical per tick (AD-4 determinism)', () => {
+  const a = runToBreak(1982);
+  const b = runToBreak(1982);
+  assert.ok(a && b, 'both twins end');
+  assert.equal(a.endTick, b.endTick);
+  assert.deepEqual(a.hashes, b.hashes, 'every per-tick stateHash matches');
+  assert.deepEqual(a.evs, b.evs, 'and the end drain matches whole (tick, type, payload)');
+});
+
+test('the end drain carries gameover -> scoreSubmitted -> gameEnded in order', () => {
+  const run = runToBreak(1982);
+  assert.ok(run, 'seed 1982 autoplay ends');
+  const { evs, gi } = run;
+  const end = evs[gi];
+  if (end.type === 'gameEnded') {
+    assert.equal(evs[gi - 1].type, 'scoreSubmitted', 'scoreSubmitted rides the same drain, right before gameEnded');
+    assert.equal(evs[gi - 2].type, 'gameover', 'the raw gameover cue leads the pair');
+    assert.deepEqual(end.payload, evs[gi - 1].payload, 'both pair rows carry the same score');
+  } else {
+    assert.equal(end.type, 'roundBreak');
   }
 });
 
-test('the autoplay AI never crosses the banned-API line (belt for the zero-exemption lint gate)', () => {
-  const src = readFileSync(new URL('./autoplay.js', import.meta.url), 'utf8');
+test('autoplay ignores kernel input entirely: a poisoned controls object changes nothing', () => {
+  const g1 = createGameInstance(createSim, 8);
+  const g2 = createGameInstance(createSim, 8);
+  g1.autoplay(8);
+  g2.autoplay(8);
+  const POISON = {
+    controls: {
+      axes: { move: 1 },
+      buttons: { jump: { down: true }, fire: { down: true } },
+    },
+  };
+  for (let t = 0; t < 600; t++) {
+    g1.tick(DT, NOIN);
+    g2.tick(DT, POISON);
+    assert.equal(g2.stateHash(), g1.stateHash(), `tick ${t}: busy-cabinet input must not steer the sim`);
+    g1.events();
+    g2.events();
+  }
+});
+
+test('autoplay.js is sandbox-clean: own-tree imports only, no rng/clock/engine-random read', () => {
+  const src = readFileSync(path.join(import.meta.dirname, 'autoplay.js'), 'utf8');
+  for (const m of src.matchAll(/from\s+'([^']+)'/g)) {
+    assert.ok(m[1].startsWith('./'), `autoplay.js may import only its own sim tree, saw: ${m[1]}`);
+  }
   const banned = [
-    /Math\s*\.\s*random/,
-    /Date\s*\.\s*now|new\s+Date/,
-    /performance\s*\.\s*now/,
-    /Math\s*\.\s*(sin|cos|tan|asin|acos|atan2|pow|exp|log)\b/,
+    /\bMath\.random\b/, /\bMath\.(sin|cos|tan|asin|acos|atan2|atan|pow|exp|log|log2|log10|hypot|cbrt|expm1|log1p|sinh|cosh|tanh|asinh|acosh|atanh)\b/,
+    /\*\*/, /\b(Date|performance)\b/, /\brequestAnimationFrame\b/, /\bfetch\b/, /\bmakeRng\b/,
   ];
   for (const re of banned) {
-    assert.ok(!re.test(src), `autoplay.js must never mention ${re} (sim purity; ci/lint-bans enforces the same set)`);
-  }
-  const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  for (const spec of imports) {
-    assert.ok(spec.startsWith('./'), `autoplay.js imports only its own sim tree (AD-2): ${spec}`);
+    assert.ok(!re.test(src), `autoplay.js must not contain ${re}`);
   }
 });

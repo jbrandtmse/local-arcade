@@ -119,10 +119,13 @@ test("green fixture: one registered row, exit 0, the report names the winner", (
 test("REAL repo: moon-patrol is the single live winner with a matching manifestRef", () => {
   const res = runAt(REPO);
   assert.equal(res.status, 0, `the real repo's ledger must validate green (mutation: edit games/moon-patrol/manifest.json content without a new row and the hash-match law reddens the build chain — the fixture tamper leg below is the executed witness):\n${res.stderr}`);
-  // The bootstrap law is per-id, not repo-wide: moon-patrol is a live rev-1
-  // winner with a matching hash. 3.9's proof-game registrations grow this
-  // file with more winners and this leg must NOT false-red on that.
-  assert.match(res.stdout, /live: [^\n]*moon-patrol rev 1/, `moon-patrol is a live rev-1 winner:\n${res.stdout}`);
+  // The bootstrap law is per-id, not repo-wide: moon-patrol is a live winner
+  // with a matching hash. 3.9's proof-game registrations grow this file with
+  // more winners and this leg must NOT false-red on that.
+  // Story 3.10 re-anchor: moon-patrol is live at REV 2 — the first
+  // production ride of 3.8's refurbish op put the second row on this id
+  // (append-only, highest wins, AD-9); the rev-N constant rides the history.
+  assert.match(res.stdout, /live: [^\n]*moon-patrol rev 2/, `moon-patrol is the live rev-2 winner:\n${res.stdout}`);
 });
 
 // Matrix row "manifest tamper": registered game, manifest content changed

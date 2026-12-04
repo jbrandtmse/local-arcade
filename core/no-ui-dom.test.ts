@@ -223,11 +223,25 @@ test("1.8 single storage owner: only core/storage.ts touches the device store, a
   assert.deepEqual(owners, ["core/storage.ts"], "core/storage.ts is the ONLY core module that touches the device store — the glue, room, input, seat, scheduler, and contract stay store-blind");
 
   const gamesSources = walk(path.join(REPO, "games"), ".js");
-  assert.equal(gamesSources.length, 9, "the games tree has exactly 9 non-test sources to scan (the provenance test counts all 15 .js files) — a new game file automatically enters this ban list");
+  // 3.10 re-anchor (9 -> 8): the vendored wrap's helpers.js retired with the
+  // wrap; the rewrite's non-test set is config/course/rng/world/index/
+  // autoplay + adapter/sprites (the provenance scan still counts all 15 .js).
+  assert.equal(gamesSources.length, 8, "the games tree has exactly 8 non-test sources to scan (the provenance scan counts all 15 .js files) — a new game file automatically enters this ban list");
+  // Story 3.10 split (spec line 69: the score table is read "via the Core
+  // storage service from the adapter, never the sim"): the presentation half
+  // LEGITIMATELY names the service seam — adapter.js imports core/storage.ts
+  // and calls rowsFor() through the injected StoragePort (a deviation —
+  // third widening of this leg, recorded in the report; AD-2/AD-16: only
+  // Core ever touches the device store, the adapter only ever its service).
+  // The sim half keeps the FULL set — the table still never reaches it.
+  const presDir = path.join(REPO, "games", "moon-patrol", "presentation");
   for (const file of gamesSources) {
     const src = strip(readFileSync(file, "utf8"));
-    for (const banned of ["localStorage", "arcade.visitor", "arcade.pb", "visitorId", "rowsFor", "storage."]) {
-      assert.ok(!src.includes(banned), `games/${path.relative(path.join(REPO, "games"), file)} must not name ${banned} — the table never reaches the game halves (AD-16)`);
+    const banned = path.dirname(file) === presDir
+      ? ["localStorage", "arcade.visitor", "arcade.pb", "visitorId"]
+      : ["localStorage", "arcade.visitor", "arcade.pb", "visitorId", "rowsFor", "storage."];
+    for (const b of banned) {
+      assert.ok(!src.includes(b), `games/${path.relative(path.join(REPO, "games"), file)} must not name ${b} — the table never reaches the game halves (AD-16; the presentation seam is the storage SERVICE, owned by Core)`);
     }
   }
 });
@@ -324,54 +338,41 @@ test("the camera never hosts content: main.ts camera refs ride the allowlist, ca
   }
 });
 
-// Story 1.5 honesty scans (AC1/AC5 Verification pins): every file under the
-// games tree that came from the vendored source carries the provenance sha
-// in its header; the authored seams carry the PROVISIONAL marker so the
-// provisional wrap (AD-14) is visible at every entry point, not only in the
-// spec. sim/index.js is the authored sim adapter (not vendored), so the sha
-// leg exempts it and counts the rest exactly.
-test("vendored files carry the provenance sha; the provisional seams carry PROVISIONAL (AC1/AC5 scans)", () => {
+// Story 3.10 re-anchor (AC1/AC5 Verification pins, re-anchored to their
+// retired subject): the vendored Story 1.5 wrap's provenance scan retires
+// WITH the wrap (spec AC7 allow-list names this file exactly for this).
+// Zero tolerance (witness 6: "copy a vendored wrap file back under
+// games/moon-patrol/sim/ -> the re-anchored scan RED, zero sha-bearing
+// files"): NO file under games/** — source, test, manifest, rules, asset —
+// may contain the old vendoring provenance sha or a PROVISIONAL marker.
+// core/contract/wrapper.ts keeps its PROVISIONAL leg (it stays provisional
+// — the spec's stay-green list names it).
+test("the reimplemented games tree carries NO vendored provenance sha and NO PROVISIONAL marker (re-anchored AC1/AC5 zero-tolerance scan)", () => {
   const VENDORED_SHA = "49c351910af742a86cf97987bc474bb4d7d8da40";
   const gamesDir = path.join(REPO, "games");
-  const walk = (dir: string): string[] => {
+  const walkAll = (dir: string): string[] => {
     const files: string[] = [];
     for (const ent of readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) files.push(...walk(full));
-      else if (ent.name.endsWith(".js")) files.push(full);
+      if (ent.isDirectory()) files.push(...walkAll(full));
+      else files.push(full);
     }
     return files;
   };
-  const all = walk(gamesDir);
-  // Story 1.6: sim/autoplay.js (the autoplay AI) and its test join the
-  // authored set — the impulse-mapping asset is .json and never enters the
-  // .js walk at all (its provenance is the authored act itself).
-  assert.equal(all.length, 15, "the games tree is exactly the 10 vendored files + the 5 authored files");
-  // The authored files (no vendored code inside) are exempt from the sha leg;
-  // everything else in the tree is vendored and MUST carry provenance.
-  const authored = new Set([
-    path.join("moon-patrol", "sim", "index.js"), // authored sim adapter, cites provenance via the wrapped files
-    path.join("moon-patrol", "sim", "index.test.js"), // authored test of that adapter
-    path.join("moon-patrol", "sim", "autoplay.js"), // 1.6: authored autoplay AI (lint-bans scans it, zero exemptions)
-    path.join("moon-patrol", "sim", "autoplay.test.js"), // authored test of the autoplay path
-    path.join("moon-patrol", "presentation", "adapter.test.js"), // authored test of the presentation half
-  ]);
-  let provenanced = 0;
+  const all = walkAll(gamesDir);
+  // The shape pin survives the rewrite: the .js census stays 15 (8 sources
+  // + 7 test files — helpers.js retired, manifest-semantics.test.js joined).
+  assert.equal(all.filter((f) => f.endsWith(".js")).length, 15, "the games tree still holds exactly 15 .js files (8 sources + 7 tests) — a new games file automatically enters this scan");
   for (const file of all) {
-    const rel = path.relative(gamesDir, file);
-    if (authored.has(rel)) continue;
     const src = readFileSync(file, "utf8");
-    assert.ok(src.includes(VENDORED_SHA), `${path.relative(REPO, file)} must carry the vendoring provenance sha (AC1)`);
-    provenanced += 1;
+    const rel = path.relative(REPO, file);
+    assert.ok(!src.includes(VENDORED_SHA), `${rel} must NOT carry the vendored provenance sha — the wrap is gone (witness 6: copy a wrap file back and this scan REDS)`);
+    assert.ok(!src.includes("PROVISIONAL"), `${rel} must NOT carry a PROVISIONAL marker — the game's provisional seams retired with the wrap (AD-14 closed at the game tier)`);
   }
-  assert.equal(provenanced, 10, "exactly the ten vendored files carry the sha — a new games file without provenance is loud");
-  for (const seam of [
-    path.join("games", "moon-patrol", "sim", "index.js"),
-    path.join("games", "moon-patrol", "presentation", "adapter.js"),
-    path.join("core", "contract", "wrapper.ts"),
-  ]) {
-    assert.ok(readFileSync(path.join(REPO, seam), "utf8").includes("PROVISIONAL"), `${seam} carries the PROVISIONAL marker (AD-14 provisional wrap is visible at the code, not just the spec)`);
-  }
+  assert.ok(
+    readFileSync(path.join(REPO, "core", "contract", "wrapper.ts"), "utf8").includes("PROVISIONAL"),
+    "core/contract/wrapper.ts STILL carries the PROVISIONAL marker (the stay-green list: the wrapper stays provisional; only the GAME's seams retired) — mutation: strip it there and this leg REDS",
+  );
 });
 
 test("dev serve (real HTTP): the served body is unchanged, the 1.2 shell modules resolve", async () => {

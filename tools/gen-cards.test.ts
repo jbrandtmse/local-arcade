@@ -105,7 +105,10 @@ test("real repo: the shipped card carries heading/rules/CONTROLS/attribution VER
   for (const control of ["move: LEFT ARROW or A / RIGHT ARROW or D", "start: ENTER", "jump: X or K", "fire: Z or J"]) {
     assert.ok(a.includes(JSON.stringify(control)), `CONTROLS line ${JSON.stringify(control)} names the seat-key table's codes at the matrix's spelled labels (mutation: hand-author the CONTROLS block in the generator and a live-table edit would stop showing up — the deep-equal in core/room/cards.test.ts and this pin reddens)`);
   }
-  assert.match(a, /winner moon-patrol rev 1 registered ref [0-9a-f]{64}/, "winner provenance: id + revision + canonical manifestRef (AD-9)");
+  // Story 3.10 re-anchor: the live winner is now REV 2 / op `refurbished` —
+  // the first production ride of 3.8's refurbish op (append-only, highest
+  // wins, AD-9); the rev-1/op constant rides the history.
+  assert.match(a, /winner moon-patrol rev 2 refurbished ref [0-9a-f]{64}/, "winner provenance: id + revision + canonical manifestRef (AD-9)");
 });
 
 // --- fixture deaths: every violation is a pre-emission death ----------------

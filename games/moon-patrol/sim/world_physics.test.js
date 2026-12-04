@@ -1,96 +1,165 @@
-// Vendored from C:/git/moonpatrol HEAD 49c351910af742a86cf97987bc474bb4d7d8da40
-// (Story 1.5 port; provenance line in the world.js header). SEAM EDIT ONLY:
-// import paths point at this sim folder (+ helpers.js wraps createWorld to
-// inject the math harness). These pins bind the VENDORED physics — the
-// jump/crash/fuel/lives law the vendored suite tuned — unchanged.
+// Story 3.10 (AC3 physics law): the world's motion is authored, classic-
+// magnitude, and deterministic at the 1/120 substep. Pins: the jump arc
+// (airtime/apex/reach from the authored constants), the speed law (slow
+// floor, fast cap, accel), the fuel drain family, dry-fuel death, the
+// invulnerability grace, the crater fall-overlap law, and the bullet law
+// (cadence, ttl, up-clears the screen top).
+// helpers.js is gone; this file inlines its own sandbox.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sandboxWorld, drive, CFG, createWorld, step } from './helpers.js';
-import { jumpReach } from './world.js';
+import { createWorld, step, jumpReach } from './world.js';
+import { CFG } from './config.js';
 
-// min horizontal travel to cross a gap: take off and land with at most
-// (fallOverlap - 2) of overlap on each lip.
-export const clearNeed = (width) => width + CFG.buggy.w - 2 * (CFG.buggy.fallOverlap - 2);
+const M = globalThis.Math;
+const B = CFG.buggy;
+const SUB = 1 / 120;
 
-test('max crater is clearable at the minimum (cruise) speed', () => {
-  const reach = jumpReach(CFG.buggy.slow);
-  const need = clearNeed(CFG.crater.largeMax) + 4;
-  assert.ok(reach >= need, `jump reach ${reach} must clear ${need}`);
+// the sandbox empties the authored course lists: physics legs drive long
+// distances and must not trip over planted hazards or spawn events — the
+// legs that need a hazard plant it themselves
+const sandbox = (seed = 1) => {
+  const w = createWorld({ seed, math: M });
+  w.ground.length = 0;
+  w.craters.length = 0;
+  w.course.gates.length = 0;
+  w.course.events.length = 0;
+  return w;
+};
+const drive = (w, n, inp = {}) => { for (let i = 0; i < n; i++) step(w, SUB, inp); };
+
+test('the jump arc: airtime and apex come from the authored constants', () => {
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  const y0 = w.buggy.y;
+  drive(w, 1, { jump: true });
+  assert.ok(!w.buggy.onGround, 'one substep of jump input launches the buggy');
+  // the launch sets vy to -jumpV and the same substep integrates one
+  // gravity increment (semi-implicit order — pinned exactly)
+  assert.ok(Math.abs(w.buggy.vy - (-B.jumpV + B.grav * SUB)) < 1e-9, `vy after the launch substep: ${w.buggy.vy}`);
+  let apex = y0;
+  let ticks = 1;
+  while (!w.buggy.onGround && ticks < 300) {
+    step(w, SUB, {});
+    ticks += 1;
+    if (w.buggy.y < apex) apex = w.buggy.y;
+  }
+  const airtime = ticks * SUB;
+  const expectedAir = (2 * B.jumpV) / B.grav; // 355*2/985 = 0.7208 s
+  assert.ok(Math.abs(airtime - expectedAir) < 2 * SUB, `airtime ${airtime.toFixed(3)}s ~ ${expectedAir.toFixed(3)}s`);
+  const expectedRise = (B.jumpV * B.jumpV) / (2 * B.grav); // ~63.9 px (continuous reference)
+  // the 1/120 semi-implicit integration undershoots the continuous arc by
+  // a pixel and change; 2 px is the honest pin band
+  assert.ok(Math.abs(y0 - apex - expectedRise) < 2, `apex rise ${y0 - apex} ~ ${expectedRise.toFixed(1)}`);
+  assert.equal(w.buggy.y, CFG.view.GROUND_Y, 'lands back on the ground plane');
 });
 
-test('running into a crater kills the buggy', () => {
-  const w = sandboxWorld();
-  w.craters.push({ type: 'crater', x1: w.buggy.x + 60, x2: w.buggy.x + 90, width: 30, large: false, scored: false });
-  drive(w, 1.5, {}); // no input: keeps cruising at slow speed
+test('jump reach is speed-scaled: 72 px at slow, 137 px at fast', () => {
+  assert.ok(Math.abs(jumpReach(100) - 72.08) < 0.01);
+  assert.ok(Math.abs(jumpReach(190) - 136.96) < 0.01);
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  const x0 = w.buggy.x;
+  drive(w, 1, { jump: true });
+  let ticks = 1;
+  while (!w.buggy.onGround && ticks < 300) { step(w, SUB, {}); ticks += 1; }
+  const travelled = w.buggy.x - x0;
+  assert.ok(Math.abs(travelled - jumpReach(B.slow)) < 2, `ground-reach ${travelled.toFixed(1)} ~ jumpReach(slow)`);
+});
+
+test('speed law: slow is the floor, fast the cap, accel 260 px/s^2 between', () => {
+  const w = sandbox();
+  drive(w, 36, { right: true }); // 0.3 s of accel (still under the fast cap)
+  const gained = w.buggy.speed - B.slow;
+  assert.ok(Math.abs(gained - B.accel * 0.3) < 1, `accel over 0.3 s ~ ${B.accel * 0.3}`);
+  drive(w, 1200, { right: true });
+  assert.equal(w.buggy.speed, B.fast, 'speed caps at fast 190');
+  drive(w, 1200, { left: true });
+  assert.equal(w.buggy.speed, B.slow, 'speed floors at slow 100 (the buggy never stops)');
+});
+
+test('fuel drains per the authored family: 0.62/s at slow, 1.15/s at fast', () => {
+  const slow = sandbox();
+  drive(slow, 120, {});
+  assert.ok(Math.abs(CFG.fuel.max - slow.fuel - CFG.fuel.drainSlow) < 1e-9, 'slow drain 0.62/s');
+  const fast = sandbox();
+  drive(fast, 1200, { right: true }); // reach the cap first
+  const before = fast.fuel;
+  drive(fast, 120, { right: true });
+  assert.ok(Math.abs(before - fast.fuel - CFG.fuel.drainFast) < 1e-9, 'fast drain 1.15/s');
+});
+
+test('running dry is death: fuel hits zero, the buggy dies on the fuel law', () => {
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  w.fuel = 0.01;
+  drive(w, 2, {});
+  assert.equal(w.mode, 'dying', 'dry fuel kills');
+  assert.equal(w.deathReason, 'fuel');
+  assert.equal(w.lives, CFG.startLives - 1, 'a life is spent');
+});
+
+test('invulnerability grace: a hazard contact inside the window does not kill', () => {
+  const w = sandbox();
+  w.ground.push({ type: 'rock', size: 0, x: w.buggy.x + 10, w: 20, h: 18, hp: 1 });
+  drive(w, 24, {}); // still inside the 1.0 s spawn invuln
+  assert.equal(w.mode, 'running', 'no death while invulnerable');
+  w.buggy.invuln = 0;
+  drive(w, 2, {});
+  assert.equal(w.mode, 'dying', 'the same hazard kills once the grace ends');
+  assert.equal(w.deathReason, 'rock');
+});
+
+test('crater fall law: grounded overlap over 14 px kills, rim overlap survives', () => {
+  const rim = sandbox();
+  rim.buggy.invuln = 0;
+  const holeEnd = rim.buggy.x + 10; // the hole's far lip 10 px into the buggy's footprint
+  rim.craters.push({ type: 'crater', x1: holeEnd - 30, x2: holeEnd, width: 30, large: false, scored: false });
+  drive(rim, 2, {});
+  assert.equal(rim.mode, 'running', 'a 10 px rim clip is survivable (fallOverlap 14)');
+
+  const deep = sandbox();
+  deep.buggy.invuln = 0;
+  deep.craters.push({ type: 'crater', x1: deep.buggy.x, x2: deep.buggy.x + 30, width: 30, large: false, scored: false });
+  drive(deep, 2, {});
+  assert.equal(deep.mode, 'dying', 'falling in (30 px overlap) kills');
+  assert.equal(deep.deathReason, 'crater');
+});
+
+test('dying then respawns: the countdown is respawnDelay, then the running mode returns', () => {
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  w.fuel = 0.01;
+  drive(w, 2, {});
   assert.equal(w.mode, 'dying');
-  assert.equal(w.deathReason, 'crater');
+  const tBefore = w.t;
+  drive(w, Math.ceil((B.respawnDelay / SUB)) - 2, {});
+  assert.equal(w.mode, 'dying', `still dying just before the ${B.respawnDelay} s countdown ends`);
+  assert.equal(w.t, tBefore, 'a dying world freezes its clock');
+  drive(w, 4, {});
+  assert.equal(w.mode, 'running', 'respawn after the countdown');
+  // the window was granted full at respawn; at most the handful of post-
+  // respawn substeps in this leg have ticked it down (float-exact equality
+  // across 190+ dt accumulations is not honest here)
+  assert.ok(w.buggy.invuln <= B.invuln && w.buggy.invuln > B.invuln - 4 * SUB, 'respawn grants the full invulnerability window');
+  // fuel returns to max at respawn; only the handful of post-respawn
+  // running substeps in this leg may have begun draining it again
+  assert.ok(w.fuel <= CFG.fuel.max && w.fuel > CFG.fuel.max - 4 * SUB * CFG.fuel.drainFast, 'respawn refuels');
 });
 
-test('jumping clears a crater at cruise speed', () => {
-  const w = sandboxWorld();
-  const x1 = w.buggy.x + 20;
-  w.craters.push({ type: 'crater', x1, x2: x1 + 48, width: 48, large: true, scored: false });
-  drive(w, 2.5, { jump: true }); // bunny-hop from the start
-  assert.equal(w.mode, 'running');
-  assert.ok(w.buggy.x > x1 + 48);
-});
-
-test('max-size craters across the course are jumpable (generated)', () => {
-  const w = createWorld({ seed: 77 });
-  for (const c of w.craters) {
-    assert.ok(jumpReach(CFG.buggy.slow) >= clearNeed(c.width) + 4, `crater at ${c.x1} width ${c.width} unclearable`);
-  }
-});
-
-test('jump physics: apex is under the UFO flight ceiling', () => {
-  // Story 3.2 widened the sim-half ban to the `**` exponent operator (the
-  // Math.pow equivalent); sim-path TEST files ride the same walk, so the
-  // apex math spells the square as a plain product (identical arithmetic).
-  const apex = (CFG.buggy.jumpV * CFG.buggy.jumpV) / (2 * CFG.buggy.grav);
-  assert.ok(CFG.view.GROUND_Y - apex > CFG.ufo.hoverYMax, 'buggy can never touch a UFO by jumping');
-});
-
-test('fuel drains with time and driving fast, kills when empty', () => {
-  const w = sandboxWorld();
-  drive(w, 10, {});
-  const drainedSlow = CFG.fuel.max - w.fuel;
-  const w2 = sandboxWorld();
-  drive(w2, 10, { right: true });
-  assert.ok(w2.fuel < w.fuel, 'fast driving burns more fuel');
-  assert.ok(drainedSlow > 5);
-  const w3 = sandboxWorld();
-  w3.fuel = 1;
-  drive(w3, 3, {});
-  assert.equal(w3.mode, 'dying');
-  assert.equal(w3.deathReason, 'fuel');
-  assert.equal(w3.lives, CFG.startLives - 1);
-});
-
-test('lives: three deaths end the game', () => {
-  const w = sandboxWorld({});
-  const DT = 1 / 120;
-  for (let i = 0; i < 3; i++) {
-    w.buggy.invuln = 0;
-    w.craters = [{ type: 'crater', x1: w.buggy.x + 5, x2: w.buggy.x + 60, width: 55, large: true, scored: false }];
-    for (let k = 0; k < 600 && w.mode === 'running'; k++) step(w, DT, {});
-    assert.equal(w.mode, 'dying', `death ${i + 1} should occur`);
-    for (let k = 0; k < 400 && w.mode === 'dying'; k++) step(w, DT, {});
-    if (i < 2) {
-      assert.equal(w.mode, 'running', 'should respawn');
-      assert.ok(w.buggy.invuln > 0, 'invulnerable after respawn');
-    }
-  }
-  assert.equal(w.mode, 'gameover');
-});
-
-test('deterministic simulation for identical inputs', () => {
-  const mk = () => { const w = createWorld({ seed: 5150 }); w.buggy.invuln = 0; return w; };
-  const a = mk(), b = mk();
-  drive(a, 20, { right: true });
-  drive(b, 20, { right: true });
-  assert.equal(a.buggy.x, b.buggy.x);
-  assert.equal(a.score, b.score);
-  assert.equal(a.lives, b.lives);
-  assert.equal(a.letter, b.letter);
+test('bullet law: cadence 0.55 s, forward ttl 0.6 s, up clears the screen top', () => {
+  const w = sandbox();
+  w.buggy.invuln = 0;
+  drive(w, 1, { fire: true });
+  assert.ok(w.buggy.fwd && w.buggy.up, 'one volley: forward + up missiles');
+  drive(w, 1, { fire: true });
+  assert.ok(w.buggy.fireCd > 0, 'the volley rides the 0.55 s cadence');
+  const fwd0 = w.buggy.fwd;
+  drive(w, Math.ceil(0.7 / SUB), {});
+  assert.notEqual(w.buggy.fwd, fwd0, 'the forward shot expires on its 0.6 s ttl');
+  drive(w, 1, { fire: true });
+  const up0 = w.buggy.up;
+  assert.ok(up0.y > CFG.view.HUD_TOP, 'the up shot starts below the HUD band');
+  drive(w, Math.ceil((up0.y - CFG.view.HUD_TOP) / 640 / SUB) + 2, {});
+  assert.equal(w.buggy.up, null, 'the up shot leaves at the top of the screen');
 });
