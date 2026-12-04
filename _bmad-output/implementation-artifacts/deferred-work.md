@@ -656,3 +656,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3-7-cr | severity: low | fix-risk: low | footprint: clone staging for l2-audit legs
 - evidence: spec:173 pre-named list vs Auto Run Result witness list
 - 2026-12-03T12:31:44Z status=routed owner=burndown by=cr note=first scheduled-run pass or next story touching those legs
+
+### DW-106: Run identity (gameId, openTick) is per-BOOT: a crash between a flip-seal and the next cadence flush lets boot-2's tick-0 attract row upsert OVER boot-1's sealed tick-0 row - evidence silently replaced, not merged
+- source: Story 3.11 CR (triage observation a) | severity: med | fix-risk: high | footprint: in-epic core/storage.ts + recorder identity
+- evidence: spec-3-11 Review Triage Log 2026-12-04 observation (a); ring tail upsert matches on openTick (core/storage.ts); gate ruling 2 defines per-boot identity; 3.12 replay consumes the same identity - honest cure is a boot-epoch/nonce
+- 2026-12-04T14:16:20Z status=routed owner=3-12-replay-headless-and-in-room-on-the-same-harness by=cr note=adjudicated by lead at Story 3.11 cr_complete; fix-risk high = identity-shape change, 3.12 already touches identity (replay re-drives runs)
+
+### DW-107: core/main-glue.test.ts carries THREE legacy naive comment-strip sites (:448, :615, :748 post-eb93a6a) predating the DW-66 scan-support idiom
+- source: Story 3.11 CR (triage observation b, scoped up by cr-2) | severity: low | fix-risk: low | footprint: tests
+- evidence: spec-3.11 Review Triage Log 2026-12-04 observation (b) named one site; cr-2 verification found three; house cure = stripComments from ci/scan-support.mjs (DW-66 law, ScannerDesyncError DW-73)
+- 2026-12-04T14:16:20Z status=routed owner=burndown by=cr note=adjudicated by lead at Story 3.11 cr_complete; fold into the scan-support burndown list, all three sites
