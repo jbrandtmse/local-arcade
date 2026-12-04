@@ -509,8 +509,9 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
 // law keeps device writes at S + ceil(N/cadence), never per tick), and the
 // sealed run lands in that same slot. Nothing about the visitor enters the
 // key or the value (AC6/AD-16/NFR-5: recordings are keyed on the run
-// identity pair (gameId, openTick) — gate ruling 2 — never on the visitor
-// id, and the recorder-side PII law keeps the values clean; this service
+// identity TRIPLE (gameId, openTick, bootEpoch) — gate ruling 2 grown by
+// the DW-106 cure (3.12 Decided 3) — never on the visitor id, and the
+// recorder-side PII law keeps the values clean; this service
 // never enumerates device keys, so PB/visitor bytes can never be touched by
 // a ring write — the no-enumeration law IS the protected-key law, witnessed
 // by the planted-bytes legs in core/storage.test.ts).
@@ -536,6 +537,12 @@ export interface RecordingRingOptions {
   /** Byte-budget override for the test tiers' boundary legs; production
    * rides the tuning row (AD-27). */
   byteBudget?: number;
+  /** The per-boot nonce (DW-106 triple, 3.12 Decided 3) — the SAME value
+   * main.ts injects into the recorder at construction. The upsert identity
+   * matches on (gameId, openTick, bootEpoch); this option is the ring's
+   * side of the pair, and it fills the epoch for rows whose recorder was
+   * built without one (the pre-3.12 test rigs). */
+  bootEpoch?: string;
 }
 
 /** Plain-data debug view of the ring (never the bytes — the audit reads the
@@ -549,10 +556,15 @@ export interface RecordingRingState {
 }
 
 /** The recorder's sink (core/recorder.ts RecordingSink) — implemented
- * structurally by this service; the recorder names no storage module. */
+ * structurally by this service; the recorder names no storage module.
+ * Story 3.12 adds the READ leg: `currentRecording(gameId)` returns the
+ * newest SEALED row (the in-progress tail is not evidence) or null — the
+ * device-store key name stays inside this file (AD-16: replay core and
+ * tooling read recordings only through this leg). */
 export interface RecordingRingService {
   flush(gameId: string, recording: RunRecording): void;
   seal(gameId: string, recording: RunRecording): void;
+  currentRecording(gameId: string): RunRecording | null;
   state(): RecordingRingState;
 }
 
@@ -613,20 +625,42 @@ export function createRecordingRing(port: StoragePort, opts: RecordingRingOption
           r != null &&
           typeof r === "object" &&
           typeof (r as RunRecording).gameId === "string" &&
-          typeof (r as RunRecording).openTick === "number",
+          typeof (r as RunRecording).openTick === "number" &&
+          // bootEpoch rides the triple (DW-106) but the reader stays
+          // TOLERANT: a row without the field (a pre-3.12 device value) is
+          // kept and matched on the empty epoch — corrupt-shape epochs
+          // (non-string) drop the row like any other wrong shape.
+          ((r as RunRecording).bootEpoch === undefined ||
+            typeof (r as RunRecording).bootEpoch === "string"),
       );
     } catch {
       return [];
     }
   }
 
+  /** The row's boot epoch, filled from this service's boot for rows whose
+   * recorder carried none (the pair the DW-106 cure injects together). */
+  function epochOf(rec: RunRecording): string {
+    return rec.bootEpoch ?? opts.bootEpoch ?? "";
+  }
+
   function upsert(tail: RunRecording[], rec: RunRecording): void {
-    // Run identity (gate ruling 2): (gameId, openTick). The tail element IS
-    // this run when its openTick matches — flush replaces it in place (the
-    // run stays ONE array row from open to seal); a fresh openTick appends.
+    // Run identity (gate ruling 2, grown to the triple by the DW-106 cure
+    // — 3.12 Decided 3): (gameId, openTick, bootEpoch), the key already
+    // carrying gameId. The tail element IS this run when openTick AND
+    // bootEpoch match — flush replaces it in place (the run stays ONE array
+    // row from open to seal); anything else appends. The bootEpoch leg is
+    // what saves boot-1's sealed tick-0 row from boot-2's tick-0 open: the
+    // per-boot nonce differs, so boot-2 appends — a sealed row can never be
+    // silently replaced (the DW-106 mutation witness reddens without it).
     const last = tail[tail.length - 1];
-    if (last !== undefined && last.openTick === rec.openTick) tail[tail.length - 1] = rec;
-    else tail.push(rec);
+    if (
+      last !== undefined &&
+      last.openTick === rec.openTick &&
+      epochOf(last) === epochOf(rec)
+    ) {
+      tail[tail.length - 1] = rec;
+    } else tail.push(rec);
   }
 
   function flush(gameId: string, recording: RunRecording): void {
@@ -655,11 +689,24 @@ export function createRecordingRing(port: StoragePort, opts: RecordingRingOption
     write(key, JSON.stringify(tail));
   }
 
+  function currentRecording(gameId: string): RunRecording | null {
+    // The newest SEALED row: the in-progress tail (finalStateHash still "",
+    // no end marker) is a live run, not evidence — replay and Story 3.13's
+    // fixture submit read sealed rows through this leg (the AD-16 name
+    // stays inside this file). Scans newest-first like every ring read.
+    const tail = readTail(keyFor(gameId));
+    for (let i = tail.length - 1; i >= 0; i -= 1) {
+      const row = tail[i]!;
+      if (row.fault !== undefined || row.overBudget === true || row.finalStateHash !== "") return row;
+    }
+    return null;
+  }
+
   function state(): RecordingRingState {
     const bytesByGame: Record<string, number> = {};
     for (const g of touched) bytesByGame[g] = (read(keyFor(g)) ?? "[]").length;
     return { games: [...touched].sort(), bytesByGame, degraded };
   }
 
-  return { flush, seal, state };
+  return { flush, seal, currentRecording, state };
 }

@@ -307,6 +307,13 @@ const LAW_OVERLAYS = [
   // single config module — the git-HEAD clone predates core/tuning.ts.
   "core/tuning.ts",
   "core/main.ts",
+  // Story 3.12: main.ts boots the replay service — the clone follows the
+  // boot chain (replay.ts pulls the contract seam's replayer re-export), so
+  // the three boot-chain deltas overlay alongside main.ts (HEAD bytes would
+  // miss the ./replay.ts import and the replayer exports it needs).
+  "core/replay.ts",
+  "core/contract/index.ts",
+  "core/contract/replayer.ts",
   "core/seat.ts",
   "core/patrons/scheduler.ts",
   "core/room/cabinets.ts",

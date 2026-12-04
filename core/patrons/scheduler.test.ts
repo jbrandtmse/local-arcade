@@ -59,7 +59,7 @@ interface Visit {
 // One full rig exactly as core/main.ts wires it (patrons system draining
 // once per tick BETWEEN cabinets and seat; the seat receives the forwarded
 // records; the scheduler tracks busy B0 off the REAL placements).
-function rig(seedFn: () => number, faultedFor?: (gameId: string) => boolean): Visit {
+function rig(seedFn: () => number, faultedFor?: (gameId: string) => boolean, heldFor?: (gameId: string) => boolean): Visit {
   const cabinets = createCabinetRuntime();
   const player = createPlayerController(collisionVolumes, ENTRY_SPAWN);
   const clock = { ms: 0 };
@@ -87,7 +87,7 @@ function rig(seedFn: () => number, faultedFor?: (gameId: string) => boolean): Vi
   player.registerInteractable("cabinet-B0", (id) => seat.handleInteract(id));
   // 1.7 tier: the containment predicate is injected scheduler-side only —
   // the seat's faulted law is pinned in seat/visit-arc suites.
-  const scheduler = createPatronScheduler({ seat, player, presenter, faultedFor });
+  const scheduler = createPatronScheduler({ seat, player, presenter, faultedFor, heldFor });
   scheduler.track({
     volumeId: "cabinet-B0",
     gameId: ENTRY.id,
@@ -231,6 +231,22 @@ test("busy start (Rule 1 integration): past the authored dwell the real instance
   for (let i = 0; i < ATTRACT_DWELL_TICKS + 720; i++) twin.tick();
   assert.equal(twin.instance.mode(), "autoplay", "the twin launched on the same schedule");
   assert.equal(twin.instance.stateHash(), v.instance.stateHash(), "same derived seed -> bit-identical state (the scheduler's seeding is reproducible)");
+});
+
+// --- Story 3.12 AC6: the replay-busy term on the dwell launch gate ---------
+
+test("Story 3.12 AC6 gate (main's injected heldFor): while a replay session holds the Cabinet the dwell launch NEVER fires — past the dwell the Cabinet stays attract and no second driver takes it (mutation witness 6b: delete the heldFor term from the scheduler's launch gate and this leg launches autoplay OVER a running replay — two drivers, red); releasing the hold lets the dwell close on the next tick", () => {
+  const held = { on: true };
+  const v = rig(() => 4242, undefined, (gameId) => held.on && gameId === "moon-patrol");
+  for (let i = 0; i < ATTRACT_DWELL_TICKS + 100; i++) v.tick();
+  assert.equal(v.instance.mode(), "attract", "held: the autoplay hook never fired — the Cabinet has exactly one (replay) driver");
+  assert.equal(v.sched.figureActive("cabinet-B0"), false, "no Patron figure stands over a replay");
+  assert.equal(v.b0().occupancy, "attract", "the debug view stays attract-idle (the recorder-pinned autoplay launch site never runs mid-replay)");
+  assert.equal(v.b0().runCount, 0, "no run launched during the held window");
+  held.on = false;
+  v.tick();
+  assert.equal(v.instance.mode(), "autoplay", "the release closes the dwell immediately (the re-arm stamp is untouched by the hold)");
+  assert.equal(v.b0().runCount, 1, "and exactly one run launches — afterwards");
 });
 
 // --- AC2: reactions 1:1 with the embedded mapping -----------------------------

@@ -184,6 +184,14 @@ export function createPatronScheduler(opts: {
    * opens without `input` resolve the handle stashed at the boot-attach
    * open (recorder.ts). Absent = every pre-3.11 law byte-unchanged. */
   recorder?: RunBoundary;
+  /** Story 3.12 (AC6/AC7): the dwell-launch HOLD predicate — while a
+   * gameId is HELD by another kernel driver (the replay session in
+   * core/replay.ts drives that Cabinet), the dwell launch stays gated:
+   * no autoplay row launches over it — one driver per Cabinet. Injected
+   * (the BusyGate idiom); absent = every pre-3.12 law byte-unchanged.
+   * The term rides the SAME gate shape as the seatedAt check below; this
+   * file holds no other reference to what holds. */
+  heldFor?: (gameId: string) => boolean;
 }): PatronScheduler {
   const placements = opts.placements ?? cabinetPlacements;
   const states = new Map<string, CabinetRunState>();
@@ -348,7 +356,11 @@ export function createPatronScheduler(opts: {
           st.queue.length = 0;
         }
         if (st.occupancy === "attract") {
-          if (tick >= st.rearmTick && !opts.seat.seatedAt(st.volumeId)) launch(st);
+          // Story 3.12 (AC6/AC7): the held term — while another kernel
+          // driver (the replay session) drives this gameId, the dwell
+          // launch stays gated. Same gate shape as seatedAt; no other
+          // reference to what holds exists in this file.
+          if (tick >= st.rearmTick && !opts.seat.seatedAt(st.volumeId) && opts.heldFor?.(st.gameId) !== true) launch(st);
         } else if (st.occupancy === "visitor-seated" && !opts.seat.seatedAt(st.volumeId)) {
           // The stand law itself is seat-side; the scheduler observes the
           // empty chair and re-arms after the authored dwell (the Patron

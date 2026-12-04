@@ -31,3 +31,19 @@ export {
   type SimHooks,
   type TickInput,
 } from "./wrapper.ts";
+// Story 3.12: the record/replay core at the seam (AD-2 names this surface
+// the shared harness — the CLI, the in-room service, and the test tiers all
+// ride these functions, so no driver forks the re-drive law).
+export {
+  loadRecording,
+  replayCounterStart,
+  replayRecording,
+  DEFAULT_END_SCAN_TICKS,
+  type LoadOptions,
+  type ReplayDivergence,
+  type ReplayEndReason,
+  type ReplayFaultReport,
+  type ReplayOptions,
+  type ReplayRecording,
+  type ReplayResult,
+} from "./replayer.ts";

@@ -66,6 +66,13 @@ export interface RunRecording {
   seed: number;
   mode: InstanceMode;
   openTick: number;
+  /** Run identity grows to the TRIPLE (gameId, openTick, bootEpoch) — the
+   * DW-106 cure (3.12 Decided 3): a per-boot nonce minted once at kernel
+   * boot and injected through RecorderOptions, stamped verbatim. It never
+   * crosses the sim/seed seam (the wrapper never sees it) and re-drive
+   * ignores it — it only tells the ring which BOOT stamped the row, so a
+   * boot-2 tick-0 row can no longer overwrite boot-1's sealed tick-0 row. */
+  bootEpoch: string;
   inputChanges: InputChange[];
   stateHashes: HashSample[];
   finalStateHash: string;
@@ -133,6 +140,11 @@ export interface RecorderOptions {
   ring: RecordingSink;
   /** Registry seed fallback for opens with no resolved seed (attract runs). */
   seedOf?: (gameId: string) => number | undefined;
+  /** The per-boot nonce stamped on every recording (DW-106 triple, 3.12
+   * Decided 3). Production mints it once in main.ts boot; absent means the
+   * empty epoch (the test tiers' pre-3.12 rigs — the ring matches on it
+   * like any other boot). */
+  bootEpoch?: string;
   /** Override rows exist for the test tiers' boundary legs; production
    * always rides the tuning constants (AD-27). */
   cadenceTicks?: number;
@@ -247,6 +259,7 @@ export function createRunRecorder(opts: RecorderOptions): RunRecorder {
         seed,
         mode: run.mode,
         openTick: lastTick,
+        bootEpoch: opts.bootEpoch ?? "",
         inputChanges: [],
         stateHashes: [],
         finalStateHash: "",

@@ -62,9 +62,19 @@ export interface Supervisor {
   readonly droppedFaults: number;
 }
 
-export function createSupervisor(onFault?: (entry: FaultEntry) => void): Supervisor {
+/** Story 3.12 (AC2, gate ruling 4): the optional `faultCounterStart` is the
+ * replay harness's counter pre-seed — a re-drive starts its counter at
+ * (recorded marker counter − 1) so a re-fired fault re-emits the recorded
+ * errorId BYTE-IDENTICALLY. The format template below (:78) stays the
+ * single source of the id shape (3.11 ruling 8); the :30–31 "deterministic
+ * … across replays" promise is exercised by this parameter. Existing call
+ * sites pass nothing: the default 0 keeps every shipped id unchanged. */
+export function createSupervisor(
+  onFault?: (entry: FaultEntry) => void,
+  faultCounterStart = 0,
+): Supervisor {
   const faults: FaultEntry[] = [];
-  let counter = 0;
+  let counter = faultCounterStart;
   let dropped = 0;
 
   return {

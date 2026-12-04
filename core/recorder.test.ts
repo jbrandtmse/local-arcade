@@ -557,11 +557,23 @@ function coreRuntimeSources(dir: string, rel: string, found: string[]): string[]
 // kept the count at 7 while the shipped product stopped opening a run.
 const strip = (src: string): string => stripComments(src);
 
-test("AC1 census: recorder.open fires at EXACTLY 7 LIVE sites (main 1 / seat 4 / scheduler 2) and recorder.seal at exactly 6 (seat 4 / scheduler 2) — COMMENT-STRIPPED counting (GAP-A closure): a planted live open/seal site anywhere in core REDS, and NEUTRALIZING a real site by commenting it out REDS too; a replay must enter a NEW site (AC1, gate ruling 2)", () => {
-  const OPEN: Record<string, number> = { "core/main.ts": 1, "core/seat.ts": 4, "core/patrons/scheduler.ts": 2 };
-  const SEAL: Record<string, number> = { "core/seat.ts": 4, "core/patrons/scheduler.ts": 2 };
+// Story 3.12 census AMENDMENT — the spec DECLARES the new per-file row
+// BEFORE implementation (Decided 1, choice (b) ratified at the gate): the
+// in-room replay service adds exactly ONE open and ONE seal of its own,
+// both in core/replay.ts (entry: the incumbent seal — AD-26 verbatim, no
+// existing seam can carry it; end: the replay→attract reopen, mode
+// "attract" only). Totals move 7→8 open / 6→7 seal. The amendment RE-PINS
+// counts, it does not abolish the census: a site planted ANYWHERE ELSE
+// still REDS this leg (mutation witness 9), and neutralizing any real
+// site by commenting it out still REDS. main.ts stays 1/0 — the
+// main-glue :796/:797 stay-pins are deliberate (AC6's planted-call RED is
+// the stay-witness), and a recorder call for replay purposes in main.ts
+// REDS those pins.
+test("AC1 census: recorder.open fires at EXACTLY 8 LIVE sites (main 1 / seat 4 / scheduler 2 / replay 1) and recorder.seal at exactly 7 (seat 4 / scheduler 2 / replay 1) — COMMENT-STRIPPED counting (GAP-A closure): a planted live open/seal site anywhere in core REDS, and NEUTRALIZING a real site by commenting it out REDS too; the Story 3.12 replay pair sits in core/replay.ts and NOWHERE else (3.12 Decided 1b, census amendment)", () => {
+  const OPEN: Record<string, number> = { "core/main.ts": 1, "core/seat.ts": 4, "core/patrons/scheduler.ts": 2, "core/replay.ts": 1 };
+  const SEAL: Record<string, number> = { "core/seat.ts": 4, "core/patrons/scheduler.ts": 2, "core/replay.ts": 1 };
   const sources = coreRuntimeSources("core", "core", []);
-  assert.ok(sources.includes("core/recorder.ts") && sources.includes("core/seat.ts") && sources.includes("core/patrons/scheduler.ts"), "the census walk sees the three wiring files");
+  assert.ok(sources.includes("core/recorder.ts") && sources.includes("core/seat.ts") && sources.includes("core/patrons/scheduler.ts") && sources.includes("core/replay.ts"), "the census walk sees the four wiring files (3.12 grows the census with core/replay.ts)");
   let totalOpen = 0;
   let totalSeal = 0;
   for (const rel of sources) {
@@ -573,8 +585,8 @@ test("AC1 census: recorder.open fires at EXACTLY 7 LIVE sites (main 1 / seat 4 /
     assert.equal(opens, OPEN[rel] ?? 0, `${rel}: recorder.open sites (comment-stripped code only — mutation: comment out this site and the stripped count drops, red; mutation: plant ` + "`recorder?.open({...})`" + ` as LIVE code in any core file and it rises, red)`);
     assert.equal(seals, SEAL[rel] ?? 0, `${rel}: recorder.seal sites (same stripped counting)`);
   }
-  assert.equal(totalOpen, 7, "the three kernel run-start seams and nothing else (mutation: plant `recorder?.open({...})` in any core file — e.g. an autoplay call site — and this reds; the replay of Story 3.12 must NOT reuse a kernel site)");
-  assert.equal(totalSeal, 6, "every mode-transition open site carries its seal partner; boot carries none");
+  assert.equal(totalOpen, 8, "the four kernel run-start seams and nothing else (mutation: plant `recorder?.open({...})` in any core file OTHER than the declared replay site — e.g. an autoplay call site or a replay-adjacent helper — and this reds; witness 9: the amendment re-pins, it does not abolish)");
+  assert.equal(totalSeal, 7, "every mode-transition open site carries its seal partner (3.12: the replay entry seal is the incumbent's boundary, paired with the replay→attract reopen); boot carries none");
 });
 
 test("AD-3 source law at the recorder file (GAP-B closure): core/recorder.ts names NO wall clock — no Date., no performance., no setTimeout/setInterval anywhere in stripped code (the injected capture(tick) from loop.tickCount is the recorder's only time source; the lead probe found planting Date.now() here reddened nothing at the behavioral tier)", () => {
@@ -955,10 +967,24 @@ test("AC6 (NFR-5/AD-16): the recording JSON carries NO identifier material — c
   for (const canary of ["visitor", "VISITOR", "initials", "uuid", "deviceId"]) {
     assert.ok(!json.includes(canary), `the recording names "${canary}" nowhere — the shape has no identifier field (mutation: leak the visitorId into RunRecording and this reds)`);
   }
-  // Shape census: the top-level keys are exactly the promised set.
+  // Shape census: the top-level keys are exactly the promised set — the §6
+  // shape plus the ruling-2/3 additions plus the DW-106 triple's per-boot
+  // nonce (bootEpoch, 3.12 Decided 3: a random mint, never an identifier —
+  // the canary census above still sees no identifier material).
   assert.deepEqual(
     Object.keys(p.sealedByGame.get("a")![0]!).sort(),
-    ["bundleRef", "finalStateHash", "gameId", "inputChanges", "mode", "openTick", "seed", "stateHashes"],
-    "(gameId, bundleRef, seed, mode, openTick, inputChanges, stateHashes, finalStateHash) — the §6 shape plus the ruling-2/3 additions, nothing else on a clean run",
+    ["bootEpoch", "bundleRef", "finalStateHash", "gameId", "inputChanges", "mode", "openTick", "seed", "stateHashes"],
+    "(gameId, bundleRef, seed, mode, openTick, bootEpoch, inputChanges, stateHashes, finalStateHash) — the §6 shape plus the ruling-2/3 additions plus the 3.12 triple, nothing else on a clean run",
   );
+  // The bootEpoch stamp itself (3.12 AC8, recorder side of the DW-106 pair):
+  // the per-boot nonce rides in via options and lands verbatim on every row.
+  const q = sinkProbe();
+  const stamped = createRunRecorder({ ring: q.sink, cadenceTicks: 50, bootEpoch: "11111111-2222-4333-8444-555555555555" });
+  const input2: TickInput = { controls: {} };
+  stamped.open({ gameId: "b", mode: "attract", instance: fakeInstance(), input: input2 });
+  stamped.capture(1);
+  stamped.seal("b");
+  const recB = q.sealedByGame.get("b")![0]!;
+  assert.equal(recB.bootEpoch, "11111111-2222-4333-8444-555555555555", "the injected nonce stamps verbatim on every recording (mutation: drop the stamp and the ring upsert cannot match the triple — the two-boot DW-106 leg in core/storage.test.ts reddens)");
+  assert.ok(!JSON.stringify(recB).includes("visitor"), "the nonce carries no identifier material either (NFR-5)");
 });

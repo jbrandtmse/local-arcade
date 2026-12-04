@@ -1,0 +1,430 @@
+{
+ "gameId": "moon-patrol",
+ "bundleRef": "e98031f4b0fc88e6020130353af5da4d5148bae1e883f01dc314f7ed40733c02",
+ "seed": 3105473585,
+ "mode": "play",
+ "openTick": 0,
+ "bootEpoch": "a1b2c3d4-0000-4000-8000-000000000000",
+ "inputChanges": [
+  {
+   "tick": 0,
+   "controls": {
+    "axes": {
+     "move": 0
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 6,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 12,
+   "controls": {
+    "axes": {
+     "move": -1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 18,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 30,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": true,
+      "pressed": true
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 36,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 42,
+   "controls": {
+    "axes": {
+     "move": -1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 48,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 60,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": true,
+      "pressed": true
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 66,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 72,
+   "controls": {
+    "axes": {
+     "move": -1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 78,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 90,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": true,
+      "pressed": true
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 96,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 102,
+   "controls": {
+    "axes": {
+     "move": -1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 108,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 120,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": true,
+      "pressed": true
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  },
+  {
+   "tick": 126,
+   "controls": {
+    "axes": {
+     "move": 1
+    },
+    "buttons": {
+     "start": {
+      "down": false,
+      "pressed": false
+     },
+     "jump": {
+      "down": false,
+      "pressed": false
+     },
+     "fire": {
+      "down": false,
+      "pressed": false
+     }
+    }
+   }
+  }
+ ],
+ "stateHashes": [
+  {
+   "tick": 0,
+   "hash": "95eb6957920f622d"
+  },
+  {
+   "tick": 40,
+   "hash": "ce6e2d9bb829ea2e"
+  },
+  {
+   "tick": 80,
+   "hash": "6b5eb7aa4cee1107"
+  },
+  {
+   "tick": 120,
+   "hash": "155b23756a8b40ed"
+  }
+ ],
+ "finalStateHash": "155b23756a8b40ed",
+ "fault": {
+  "tick": 130,
+  "errorId": "moon-patrol.tick#3",
+  "lastGoodHash": "155b23756a8b40ed"
+ }
+}

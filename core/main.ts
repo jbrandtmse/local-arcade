@@ -89,6 +89,7 @@ import { browserStoragePort, createStorageService, type StorageService } from ".
 // main-glue tier pins byte-identical.
 import { createRecordingRing } from "./storage.ts";
 import { createRunRecorder, type RunRecorder } from "./recorder.ts";
+import { createReplayService, type ReplayService } from "./replay.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
 import { buildRoomScene, type CabinetLightHandle, type Three } from "./room/scene.ts";
 import { frontDoorHandleYaw, frontDoorOpenPose, frontDoorRamp } from "./room/door.ts";
@@ -170,6 +171,10 @@ declare global {
        * the device store, and the L2 audit reaches them through localStorage
        * like any other store consumer). */
       recorder: RunRecorder;
+      /** Story 3.12 (AD-26/CAP-13): the in-room replay service — enter
+       * (visitor-driven), busyFor, step, drainPending, state() (the debug
+       * view of active replay sessions). */
+      replay: ReplayService;
       entry: EntrySequence;
       audio: AudioManager;
       atmosphere: AtmosphereDebug[];
@@ -441,9 +446,18 @@ function bootArcade(): void {
   // swallow it — the console line still lands, but the fan-out law reads
   // straight). Construction touches no device bytes (I/O matrix: zero writes
   // at boot attach; the first write is a cadence flush or a seal).
-  const recordingRing = createRecordingRing(browserStoragePort());
+  // Story 3.12 (AC8/DW-106): the per-boot epoch nonce — minted ONCE at
+  // kernel boot (UUIDv4, the AD-16 visitor-id idiom), injected into the
+  // recorder AND the ring TOGETHER: the run identity is now the TRIPLE
+  // (gameId, openTick, bootEpoch), so a boot-2 tick-0 attract row can no
+  // longer overwrite boot-1's sealed tick-0 row. Stamped verbatim on every
+  // recording; it never crosses the sim/seed seam (the wrapper never sees
+  // it — determinism untouched) and re-drive ignores it.
+  const bootEpoch = crypto.randomUUID();
+  const recordingRing = createRecordingRing(browserStoragePort(), { bootEpoch });
   const recorder = createRunRecorder({
     ring: recordingRing,
+    bootEpoch,
     // AD-4 fallback: an attract mode-call carries no seed argument, so the
     // recorded seed for those runs is the registry entry's authored seed.
     seedOf: (gameId) => gameRegistry.find((e) => e.id === gameId)?.seed,
@@ -532,11 +546,23 @@ function bootArcade(): void {
   // below, SeatHandover inside the scheduler) — the mutual reference is
   // resolved by call-time deferral, never by mutating a finished object.
   const presenter = createFigurePresenter();
+  // volumeId -> gameId (Story 3.12): the replay-busy gate speaks gameId
+  // (the replay session is per-Cabinet-per-game); the seat/busyGate speak
+  // volumeId. One placement-derived map bridges the two (never hand-typed).
+  const volumeToGame = new Map<string, string>();
+  for (const p of cabinetPlacements) {
+    if (p.gameId != null) volumeToGame.set(p.volumeId, p.gameId);
+  }
   const busyGate: BusyGate = {
     busyFor: (volumeId) => scheduler.busyFor(volumeId),
     // Story 2.6 (DW-67): the sit-vs-wait branch and the sticky claim both
     // defer to the scheduler's live occupancy (busy is a texture).
-    playingFor: (volumeId) => scheduler.playingFor(volumeId),
+    // Story 3.12 (AC7): an ACTIVE replay session on the Cabinet's game
+    // counts as "playing" — mid-replay E claims the wait (sit blocked; the
+    // scheduler/seat claim machinery honours it at a break).
+    playingFor: (volumeId) =>
+      scheduler.playingFor(volumeId)
+      || (volumeToGame.has(volumeId) && replay.busyFor(volumeToGame.get(volumeId)!)),
     claimWait: (volumeId) => scheduler.claimWait(volumeId),
   };
   // 1.7: the containment predicate is injected deferred (BusyGate idiom) —
@@ -592,6 +618,11 @@ function bootArcade(): void {
     presenter,
     faultedFor: (gameId) => containment.faultedFor(gameId),
     recorder,
+    // Story 3.12 (AC7/AC6): the dwell-launch hold term — while a replay
+    // session drives the Cabinet's game the scheduler launches NOTHING
+    // (one driver per Cabinet; the scheduler has no replay reference of
+    // its own, AC7's scan leg).
+    heldFor: (gameId) => replay.busyFor(gameId),
   });
   for (const p of cabinetPlacements) {
     if (p.busy !== true || p.gameId == null) continue;
@@ -606,6 +637,36 @@ function bootArcade(): void {
       impulses: entry.impulses ?? {},
     });
   }
+
+  // Story 3.12 (AD-26/CAP-13): the in-room replay service — the kernel
+  // instance kind `replay`, entered ONLY by the Visitor seam below
+  // (arcadeDebug.replay — the diegetic claim-check card is 3.13's AD-25
+  // fixture). Entry: ring read leg (AD-16) -> stale refusal (ruling 6,
+  // attract untouched) -> incumbent recorder seal at the replay site
+  // (census Decided 1b) -> fresh instance on the RECORDED seed (AD-4) ->
+  // swap in the instances Map the frame loop reads (core/loop.ts and
+  // core/containment.ts stay byte-unchanged — the loop has no replace seam).
+  // Exit: end->attract reopen (the faultClosed guard keeps a faulted
+  // Cabinet dark); takeover at a canonical break releases the SESSION and
+  // the play row opens at the seat's EXISTING sites (Decided 2). The
+  // injected predicates carry mutual exclusion (entry refuses while a
+  // Visitor sits or a Patron autoplay run lives) and the AC7 claims read —
+  // all plain-data views, zero interface widening (the 1.8 idiom).
+  const replay = createReplayService({
+    ring: recordingRing,
+    recorder,
+    instances,
+    createSimOf: (gameId) => gameRegistry.find((e) => e.id === gameId)?.createSim,
+    volumeOf: (gameId) => cabinetPlacements.find((p) => p.gameId === gameId)?.volumeId,
+    occupiedFor: (gameId) => {
+      const chair = seat.state();
+      if (chair.seated && chair.gameId === gameId) return true;
+      return scheduler.state().cabinets.find((c) => c.gameId === gameId)?.occupancy === "patron-autoplay";
+    },
+    claimFor: (volumeId) =>
+      (scheduler.state().cabinets.find((c) => c.volumeId === volumeId)?.queue.length ?? 0) > 0,
+    takeOver: (volumeId) => seat.takeOver(volumeId),
+  });
 
   // Story 1.8 (AD-16): the storage/identity service — the spine's SVC box,
   // created beside seat/scheduler with the same options-injection posture
@@ -689,6 +750,20 @@ function bootArcade(): void {
   // it (the Story 3.12 replay reads the same law). Stamps ride loop.tickCount
   // only — the recorder keeps no clock of its own (AD-3).
   loop.addSystem("recorder", () => recorder.capture(loop.tickCount));
+  // Story 3.12 (AD-26): the replay system — registered immediately AFTER
+  // "recorder" (the FIRST-among-systems pin at main-glue stays: the
+  // recorder keeps systemNames[0]; replay is systemNames[1]). It advances
+  // every active replay session by exactly one loop tick (AD-3 — the
+  // session's own position is its clock) and takes its takeover/break
+  // decisions BEFORE the patrons system arbitrates, so a Visitor's held
+  // claim is honoured at the replay's break on the same tick. The replayed
+  // instances are NOT loop-registered (core/loop.ts is append-only and
+  // stays byte-unchanged) — the swap law lives in core/replay.ts.
+  let replayRecords: EventRecord[] = [];
+  loop.addSystem("replay", () => {
+    replay.step();
+    replayRecords = replayRecords.concat(replay.drainPending());
+  });
   loop.addSystem("entry", () => entry.step());
   loop.addSystem("player", () => {
     // Seated -> zeroed axes/aim, E kept (the seat's view IS the DeviceView
@@ -829,6 +904,16 @@ function bootArcade(): void {
   let patronsRecords: EventRecord[] = [];
   loop.addSystem("patrons", () => {
     patronsRecords = loop.drainEvents();
+    // Story 3.12 (AC7): the replay session's break records (gameEnded /
+    // roundBreak ONLY — a replayed scoreSubmitted never rides here, CAP-8)
+    // join this tick's records for arbitration, the presentation sink, and
+    // the seat's forwarded drain — additive lines BEHIND the pinned single
+    // drain (the one-drainer law's pin at main-glue watches the FIRST
+    // statement byte-for-byte; there is still exactly one drainEvents).
+    if (replayRecords.length > 0) {
+      patronsRecords = patronsRecords.concat(replayRecords);
+      replayRecords = [];
+    }
     // 1.7 (AC6/DW-3 drain half + draw records): the drain is the FIRST
     // statement of the body, before anything that can throw — every tick's
     // queue reaches the consumers (pinned as a regression). The draw-stamp
@@ -850,6 +935,14 @@ function bootArcade(): void {
     // first, then the seat's chair, else idle.
     storage.ingest(patronsRecords, {
       kindOf: (gameId) => {
+        // Story 3.12 (AC7/CAP-8): the run-kind gate on replay — while a
+        // replay session drives this Cabinet the run kind is "idle": a
+        // replayed event can NEVER credit the PB/Patron rows (the Cabinet's
+        // latest score stays the REAL run's). The replayed records mostly
+        // never reach ingest at all (break records only — see the merge
+        // above); this term is the kind gate the Code Map names, and the
+        // mutation witness (ungated ingest -> a PB row appears -> RED).
+        if (replay.busyFor(gameId)) return "idle";
         const occ = scheduler.state().cabinets.find((c) => c.gameId === gameId)?.occupancy;
         if (occ === "patron-autoplay") return "patron";
         const chair = seat.state();
@@ -1298,6 +1391,7 @@ function bootArcade(): void {
     containment,
     storage,
     recorder,
+    replay,
     entry,
     audio,
     atmosphere: atmosphereLegs,

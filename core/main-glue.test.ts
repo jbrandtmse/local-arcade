@@ -215,7 +215,7 @@ test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors togg
   // order, nothing re-typed.
   assert.ok(
     MAIN.includes(
-      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    recorder,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
+      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    recorder,\n    replay,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
     ),
     "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), the site-page controller (2.5 — state() open/closed/failed), the renderer posture row (3.7/DW-44 — tone curve name, exposure, colour space, anisotropy cap, read live), and the run recorder (3.11/AD-26 — the open-run census and fault-closed list, state() read-back only; the sealed bytes live in the device store) — console-only, zero UI (AD-24)",
   );
@@ -273,7 +273,17 @@ test("1.6 patrons wiring: one drain per tick in a patrons system registered BETW
   // mutating a finished object.
   assert.ok(MAIN.includes("const presenter = createFigurePresenter();"), "the kernel owns the reaction library + figure state");
   assert.ok(MAIN.includes("busyFor: (volumeId) => scheduler.busyFor(volumeId),"), "the seat's busy leg defers to the scheduler");
-  assert.ok(MAIN.includes("playingFor: (volumeId) => scheduler.playingFor(volumeId),"), "2.6 (DW-67): the sit-vs-wait branch defers to the scheduler's live occupancy — busy is a texture, never a lock");
+  // 2.6 (DW-67) deferral RE-ANCHORED by Story 3.12: the scheduler term
+  // stays, plus the replay-busy term (AC7 — an active replay session reads
+  // as "playing", mid-replay E claims the wait). The deferral shape is what
+  // the pin owns; the mutation that breaks it (a non-deferred lock) still
+  // reds the scheduler-term assert.
+  assert.ok(
+    MAIN.includes("playingFor: (volumeId) =>")
+      && MAIN.includes("scheduler.playingFor(volumeId)")
+      && MAIN.includes("replay.busyFor(volumeToGame.get(volumeId)!)"),
+    "2.6 (DW-67): the sit-vs-wait branch defers to the scheduler's live occupancy — busy is a texture, never a lock; 3.12: an ACTIVE replay session on the Cabinet's game counts as playing (sit blocked mid-replay, the claim is honoured at the break)",
+  );
   assert.ok(MAIN.includes("claimWait: (volumeId) => scheduler.claimWait(volumeId),"), "and the sticky wait claim defers too (2.6 moved pin: the toggleWait deferral retired with the toggle)");
   const schedBlock = creationBlock(MAIN, "scheduler");
   assert.ok(schedBlock.includes("createPatronScheduler({"), "the scheduler gets the seat through the SeatHandover interface (one direction, scheduler -> seat)");
@@ -348,6 +358,18 @@ test("1.6 patrons wiring: one drain per tick in a patrons system registered BETW
   assert.ok(
     kindBody.indexOf('occ === "patron-autoplay"') >= 0 && kindBody.indexOf("seat.state()") > kindBody.indexOf("scheduler.state()"),
     "occupancy is consulted before the chair (occupancy-before-seat classification)",
+  );
+  // Story 3.12 (AC7/CAP-8): the run-kind gate for a replay-driven Cabinet.
+  // Mutation witness (7a): DELETE the line from core/main.ts and this pin
+  // REDS — with the term gone the ingest classifier would read the
+  // Cabinet's occupancy through a replay window (a replayed scoreSubmitted
+  // reaching ingest classifies patron/visitor-side and credits the PB
+  // bytes; the service tier never surfaces those events at all — the
+  // core/replay.test.ts CAP-8 leg is the structural half).
+  assert.ok(
+    kindBody.includes('if (replay.busyFor(gameId)) return "idle";')
+      && kindBody.indexOf('if (replay.busyFor(gameId)) return "idle";') < kindBody.indexOf("const occ"),
+    "the replay-busy term is the FIRST kindOf branch (3.12 Code Map: the ingest leg gates on run kind before occupancy)",
   );
   assert.ok(frameBody(MAIN).includes("tick: drawTick,"), "the draw legs' fault records stamp the tick-stamped variable");
   // AD-23's fixed phase order realized as registration order: cabinets,

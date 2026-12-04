@@ -983,8 +983,11 @@ test("QA self-heal (AC4 honesty half): a corrupt PB value on the port renders NO
 // Story 3.11 (AD-26/AD-16): the recording ring — the SECOND service in the
 // one device-store module. Legs pin: the namespace law (arcade.rec.* only,
 // planted PB/visitor bytes byte-unchanged — the no-enumeration law IS the
-// protected-key law, witnessed), the run-identity upsert (gate ruling 2: one
-// array row from open to seal, keyed on openTick), the eviction law (budget
+// protected-key law, witnessed), the run-identity upsert (gate ruling 2's
+// openTick pair, grown to the (gameId, openTick, bootEpoch) triple by the
+// 3.12 DW-106 cure: one array row per run per boot), the currentRecording
+// read leg (3.12: the newest SEALED row — replay's and 3.13's read path),
+// the eviction law (budget
 // on the VALUE, cut OLDEST first, the placement census protects a PLACED
 // game's newest run even alone over budget; an UNplaced game's over-budget
 // solo recording drops entirely), flush-never-evicts (the recorder's own
@@ -993,13 +996,14 @@ test("QA self-heal (AC4 honesty half): a corrupt PB value on the port renders NO
 // wrong-shape rows drop).
 // ===========================================================================
 
-function recRow(gameId: string, openTick: number, padBytes = 0): RunRecording {
+function recRow(gameId: string, openTick: number, padBytes = 0, bootEpoch = ""): RunRecording {
   return {
     gameId,
     bundleRef: "0".repeat(64),
     seed: 7,
     mode: "autoplay",
     openTick,
+    bootEpoch,
     inputChanges: [{ tick: openTick, controls: {} }],
     stateHashes: [{ tick: openTick, hash: "ab".repeat(8) }],
     finalStateHash: padBytes > 0 ? "x".repeat(padBytes) : "cd".repeat(8),
@@ -1026,7 +1030,7 @@ test("3.11 ring namespace law (AC6/AD-16): recordings live ONLY under arcade.rec
   }
 });
 
-test("3.11 ring run-identity upsert (gate ruling 2): flush replaces the tail row in place across the run's whole life; the seal lands in the SAME row; a new openTick appends a new row", () => {
+test("3.11 ring run-identity upsert, 3.12-triple-anchored (gate ruling 2 + DW-106): flush replaces the tail row in place across the run's whole life; the seal lands in the SAME row; a new openTick appends a new row", () => {
   const fake = fakePort();
   const ring = createRecordingRing(fake.port);
   const key = `${RECORDING_KEY_PREFIX}g`;
@@ -1034,11 +1038,48 @@ test("3.11 ring run-identity upsert (gate ruling 2): flush replaces the tail row
   ring.flush("g", recRow("g", 0, 40)); // the run grew — same identity
   ring.seal("g", recRow("g", 0, 80)); // sealed into the same row
   let rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
-  assert.equal(rows.length, 1, "one array row from open to seal (the openTick identity pair)");
+  assert.equal(rows.length, 1, "one array row from open to seal (the (gameId, openTick, bootEpoch) triple — one boot, same openTick: replaced)");
   assert.equal(rows[0]!.finalStateHash.length, 80, "the seal REPLACED the flush tail in place (finalStateHash grew to the sealed value)");
   ring.flush("g", recRow("g", 100)); // a fresh run on the same game
   rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
   assert.deepEqual(rows.map((r) => r.openTick), [0, 100], "OLDEST FIRST: the new run appends; the sealed run survives as history");
+});
+
+test("3.12 DW-106 witness (AC8): the upsert matches the TRIPLE — boot-2's tick-0 open on the SAME device APPENDS beside boot-1's sealed tick-0 row, boot-1's bytes hash-unchanged (mutation: revert the upsert to the (gameId, openTick) pair and boot-1's row silently vanishes — this leg reddens)", () => {
+  const epoch1 = "11111111-2222-4333-8444-555555555555";
+  const epoch2 = "66666666-7777-4888-8999-000000000000";
+  const fake = fakePort();
+  const key = `${RECORDING_KEY_PREFIX}g`;
+  const boot1 = createRecordingRing(fake.port, { bootEpoch: epoch1 });
+  boot1.seal("g", recRow("g", 0, 30, epoch1)); // boot-1: a sealed tick-0 attract run
+  const boot1Row = structuredClone(recRow("g", 0, 30, epoch1));
+  const boot2 = createRecordingRing(fake.port, { bootEpoch: epoch2 }); // a fresh boot, same device
+  boot2.flush("g", recRow("g", 0, 40, epoch2)); // boot-2 opens at tick 0 (the loop clock restarts) and flushes
+  let rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
+  assert.deepEqual(rows.map((r) => r.bootEpoch), [epoch1, epoch2], "boot-2 APPENDS — the sealed tick-0 row of boot-1 is NOT silently replaced (the DW-106 cure)");
+  assert.deepEqual(rows[0], boot1Row, "boot-1's row survives byte-for-byte (hash-unchanged evidence)");
+  boot2.flush("g", recRow("g", 0, 80, epoch2)); // boot-2's own run grows — SAME triple, replaced in place
+  rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
+  assert.equal(rows.length, 2, "same boot, same openTick: still ONE row per run (the 3.11 pair law holds inside a boot)");
+  assert.equal(rows[1]!.finalStateHash.length, 80, "the growth replaced boot-2's tail in place");
+});
+
+test("3.12 ring read leg currentRecording(gameId) (AD-16: the store name stays inside this file): the newest SEALED row comes back; the in-progress tail is not evidence; no rows → null", () => {
+  const fake = fakePort();
+  const ring = createRecordingRing(fake.port);
+  assert.equal(ring.currentRecording("g"), null, "no rows, no current recording");
+  ring.flush("g", { ...recRow("g", 0), finalStateHash: "" }); // the recorder's in-progress tail law
+  assert.equal(ring.currentRecording("g"), null, "the in-progress run (finalStateHash still empty, no end marker) is a live run, not evidence");
+  ring.seal("g", recRow("g", 0, 30)); // sealed
+  assert.equal(ring.currentRecording("g")?.finalStateHash.length, 30, "the sealed row reads back");
+  ring.flush("g", { ...recRow("g", 100), finalStateHash: "" }); // a newer run open at the tail
+  const cur = ring.currentRecording("g");
+  assert.equal(cur?.openTick, 0, "the newest SEALED row survives under the newer in-progress tail (replay/3.13 read evidence, never the live run)");
+  ring.seal("g", recRow("g", 100, 50));
+  assert.equal(ring.currentRecording("g")?.openTick, 100, "once the newer run seals, it is the current recording");
+  // fault-marked rows are evidence too (the fault end marker):
+  ring.flush("h", { ...recRow("h", 7), finalStateHash: "", fault: { tick: 9, errorId: "h.tick#1", lastGoodHash: "ab".repeat(8) } });
+  assert.equal(ring.currentRecording("h")?.openTick, 7, "a fault-marked row reads back as sealed evidence");
 });
 
 test("3.11 ring eviction law (AD-27 budget row): overflow cuts the VALUE from the OLDEST end; the placement census (generated room data) protects a placed game's newest run even alone over budget; an unplaced game's over-budget solo recording drops entirely", () => {
@@ -1093,11 +1134,11 @@ test("3.11 ring tolerant reader: a corrupt value self-heals on the next upsert, 
   assert.deepEqual((JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}h`)!) as RunRecording[]).map((r) => r.openTick), [2, 60], "the shape-wrong row (no gameId) dropped on read; the well-shaped history survived");
 });
 
-test("3.11 ring reload law: a fresh ring instance over the same device replays the persisted rows and upserts the matching openTick in place (the AD-16 continuity path)", () => {
+test("3.11 ring reload law, 3.12-triple-anchored: a fresh ring instance over the same device replays the persisted rows and upserts the matching TRIPLE in place (the AD-16 continuity path; a DIFFERENT bootEpoch appends — see the DW-106 leg)", () => {
   const fake = fakePort();
-  createRecordingRing(fake.port).seal("g", recRow("g", 0, 30));
-  const reloaded = createRecordingRing(fake.port); // a page reload: new service, same port
-  reloaded.seal("g", recRow("g", 0, 90)); // the SAME run identity (a replay of the same openTick)
+  createRecordingRing(fake.port, { bootEpoch: "11111111-2222-4333-8444-555555555555" }).seal("g", recRow("g", 0, 30, "11111111-2222-4333-8444-555555555555"));
+  const reloaded = createRecordingRing(fake.port, { bootEpoch: "11111111-2222-4333-8444-555555555555" }); // the SAME bootEpoch: the triple still matches
+  reloaded.seal("g", recRow("g", 0, 90, "11111111-2222-4333-8444-555555555555")); // the SAME run identity (a replay of the same triple)
   const rows = JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}g`)!) as RunRecording[];
   assert.equal(rows.length, 1, "the reloaded ring read the stored row and REPLACED it — no duplicate run across a reload");
   assert.equal(rows[0]!.finalStateHash.length, 90, "the replayed seal won the slot (newest write for the identity)");
