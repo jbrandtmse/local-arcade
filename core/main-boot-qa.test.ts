@@ -1536,3 +1536,57 @@ test("Story 3.11 boot tier (AC1 census + AC4 device witness): a fresh boot opens
   assert.equal(marked.finalStateHash, marked.fault.lastGoodHash, "the run finalized at the LAST SAMPLED hash — no live post-fault sample (the quarantine stub's hash would differ; the recorder.test fault leg pins that anti-live law unit-side)");
   assert.ok(marked.seed === REC311.seed && marked.mode === "attract", "the sealed row carries the run identity pair (gameId, openTick) + the recorded seed");
 });
+
+import { PB_KEY_PREFIX, RECORDING_KEY_PREFIX, VISITOR_KEY } from "./storage.ts";
+
+// Story 3.11 QA (lead probe 2026-12-04, AC6/NFR-5 at the DEVICE tier): the
+// unit-tier AC6 leg scans the in-memory sink; this leg scans the SHIPPED
+// device bytes with the canaries LIVE on the device store during a recorded
+// run. A returning-visitor id is planted at arcade.visitor (valid UUIDv4
+// shape — the identity service reads it back without rewrite), a
+// scoreSubmitted with planted initials commits the PB row, and the boot
+// attract run is fault-sealed into arcade.rec.*. Then EVERY arcade.rec.*
+// key AND value is scanned for the canaries. The PB row is asserted to
+// carry them (anti-vacuity: the store provably contains canary material
+// OUTSIDE the recording namespace, so the scan bites). mutation (W6-device):
+// leak the visitorId into the ring's seal row in core/storage.ts and this
+// leg reddens while every unit leg stays green.
+// Honesty note: the leg calls debug.storage.recordScoreSubmitted — the exact
+// method the loop's scoreSubmitted ingest delegates to (storage.ts:478) —
+// directly, because reaching a real scoreSubmitted needs a full play
+// stretch; the ingest loop itself is pinned by storage.test.ts.
+
+test("Story 3.11 QA boot tier (AC6 at the device): a planted visitor id + planted initials live in the DEVICE store across a recorded run commit a canary-carrying PB row, and the fault-sealed recording bytes under arcade.rec.* name neither — every stored recording key AND value scanned", async () => {
+  const CANARY_ID = "d3ad0000-1111-4222-8333-444455556666"; // valid UUIDv4 shape (storage.ts UUID_V4_SHAPE): read-back, no rewrite
+  const CANARY_INITIALS = "QZK";
+  // Clean device slate — arcade.* bytes from earlier boots leave, so the
+  // scan below is COMPLETE over this boot's writes only.
+  for (const k of [...storeMap.keys()]) if (k.startsWith("arcade.")) storeMap.delete(k);
+  storeMap.set(VISITOR_KEY, CANARY_ID); // the returning-visitor device state
+  const b = await bootWith("pii-311");
+  assert.ok(b.debug, "the boot reached arcadeDebug with the planted identity on the device");
+  assert.equal(b.debug.storage.state().visitorId, CANARY_ID, "the planted id is LIVE through the boot (identity read-back — the canary rides the service, not a fake)");
+  // The scoreSubmitted service call with planted initials (see honesty note
+  // above) — commits the PB row under the id-bearing key.
+  b.debug.storage.recordScoreSubmitted({ gameId: REC311.id, score: 4242, initials: CANARY_INITIALS }, "visitor", null, 5);
+  // The recorded run ends into the store: the boot-attach attract run is
+  // fault-sealed by the console smoke trigger (the 3.11 law path above).
+  b.debug.containment.injectFault(REC311.id, "pii-311 boot witness");
+  // Anti-vacuity: the device store DOES hold the canaries — outside the
+  // recording namespace (PB key embeds the visitorId, PB value the initials).
+  const pbHits = [...storeMap.entries()].filter(([k]) => k.startsWith(PB_KEY_PREFIX));
+  assert.equal(pbHits.length, 1, "the PB row committed at the planted identity (anti-vacuity: canaries provably live in the scanned store)");
+  assert.ok(pbHits[0]![0].includes(CANARY_ID), "the canary id rides the PB KEY (arcade.pb.<visitorId>.<gameId> — the device namespace DOES name the id)");
+  assert.ok(pbHits[0]![1].includes(CANARY_INITIALS), "the canary initials ride the PB VALUE");
+  // The scan: every arcade.rec.* KEY and VALUE, whole-store.
+  const recKeys = [...storeMap.entries()].filter(([k]) => k.startsWith(RECORDING_KEY_PREFIX));
+  assert.ok(recKeys.length >= 1, "the fault seal wrote recording bytes (a scan over an empty store would vacuously pass)");
+  assert.ok(recKeys.some(([k, v]) => k.includes(REC311.id) || v.includes(REC311.id)), "the scan crosses the sealed row of the recorded run (the recording under test is IN the scanned set)");
+  for (const canary of [CANARY_ID, CANARY_ID.slice(0, 8), CANARY_INITIALS, "visitorId", "initials"]) {
+    for (const [k, v] of recKeys) {
+      assert.ok(!k.includes(canary) && !v.includes(canary), `arcade.rec ${k}: the recording bytes name "${canary}" — identifier material reached the recording store (mutation: leak the visitorId into the ring's seal row and this reds)`);
+    }
+  }
+  // Cleanup: the planted device state leaves with the leg.
+  for (const k of [...storeMap.keys()]) if (k.startsWith("arcade.")) storeMap.delete(k);
+});

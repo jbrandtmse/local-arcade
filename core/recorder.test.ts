@@ -18,19 +18,32 @@
 // any future non-recorder .open() can never join the census — a planted
 // open site anywhere in core turns this leg RED, and Story 3.12's replay
 // must therefore enter a NEW site (widening the count is a deliberate law
-// change, pinned in main-glue for the main.ts half). The AC3 census: no
-// core runtime source imports a `node:` builtin — bundle identity is
-// computed BUILD-side (gen-registry's identity leg) and baked as a const;
-// the shipped recorder reading git/fs is exactly what this reds on.
+// change, pinned in main-glue for the main.ts half). The AC1 census counts
+// COMMENT-STRIPPED source (GAP-A closure, lead probe 2026-12-04): the
+// original raw-text scan counted commented-out dead sites, so neutralizing
+// a real open site by commenting it out kept the census GREEN while the
+// product lost the call (boot-qa caught only the boot site). With the
+// strip, a commented-out real site drops the count and REDS. The census is
+// count-only law — the liveness legs below (scheduler dispatch and seat
+// sit through the REAL injected handle) prove the pinned sites actually
+// produce recordings. The AC3 census: no core runtime source imports a
+// `node:` builtin — bundle identity is computed BUILD-side (gen-registry's
+// identity leg) and baked as a const; the shipped recorder reading git/fs
+// is exactly what this reds on. GAP-B (lead probe 2026-12-04): the AD-3
+// "recorder names no wall clock" law was behavioral-only — planting
+// Date.now() in core/recorder.ts reddened NOTHING; the AD-3 source leg
+// below scans exactly that one file.
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { stripComments } from "../ci/scan-support.mjs";
 import {
   RECORDING_BYTE_BUDGET_BYTES,
   RECORDING_HASH_CADENCE_TICKS,
   createRunRecorder,
+  type RunBoundary,
   type RecordingSink,
   type RunRecording,
 } from "./recorder.ts";
@@ -43,6 +56,16 @@ import { guardInstance } from "./containment.ts";
 import { createGameInstance, type GameInstance, type InstanceMode, type SimFactory, type TickInput } from "./contract/index.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
 import { BUNDLE_REF } from "../generated/build-identity.ts";
+// QA liveness legs (GAP-A closure): the RunBoundary handles the scheduler
+// and seat take as opts are exercised here through the REAL services.
+import { ATTRACT_DWELL_TICKS, createPatronScheduler, derivedSeed } from "./patrons/scheduler.ts";
+import { createSeatService, type SeatKeyMap } from "./seat.ts";
+import { createCabinetRuntime, cabinetPlacements } from "./room/cabinets.ts";
+import type { PlayerController } from "./player.ts";
+import type { FigurePresenter } from "./patrons/presenter.ts";
+// QA degrade leg (I/O matrix device-quota row): the recorder wired over
+// the REAL ring service with a throwing port.
+import { createRecordingRing, type StoragePort } from "./storage.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const ENTRY = gameRegistry.find((e) => e.id === "moon-patrol")!;
@@ -524,7 +547,15 @@ function coreRuntimeSources(dir: string, rel: string, found: string[]): string[]
   return found;
 }
 
-test("AC1 census: recorder.open fires at EXACTLY 7 sites (main 1 / seat 4 / scheduler 2) and recorder.seal at exactly 6 (seat 4 / scheduler 2) — a planted open/seal site anywhere in core REDS, and a replay must enter a NEW site (AC1, gate ruling 2)", () => {
+// ONE comment-strip site for this file (DW-33; DW-66 house idiom — the
+// string-aware walk from ci/scan-support.mjs, same as core/no-ui-dom.test.ts):
+// the AC1 census, the AC3 node: scan, and the AD-3 wall-clock scan all
+// count CODE, never commented text. The old raw-text census counted
+// commented-out dead open sites — GAP-A's hole: commenting out a REAL site
+// kept the count at 7 while the shipped product stopped opening a run.
+const strip = (src: string): string => stripComments(src);
+
+test("AC1 census: recorder.open fires at EXACTLY 7 LIVE sites (main 1 / seat 4 / scheduler 2) and recorder.seal at exactly 6 (seat 4 / scheduler 2) — COMMENT-STRIPPED counting (GAP-A closure): a planted live open/seal site anywhere in core REDS, and NEUTRALIZING a real site by commenting it out REDS too; a replay must enter a NEW site (AC1, gate ruling 2)", () => {
   const OPEN: Record<string, number> = { "core/main.ts": 1, "core/seat.ts": 4, "core/patrons/scheduler.ts": 2 };
   const SEAL: Record<string, number> = { "core/seat.ts": 4, "core/patrons/scheduler.ts": 2 };
   const sources = coreRuntimeSources("core", "core", []);
@@ -532,25 +563,227 @@ test("AC1 census: recorder.open fires at EXACTLY 7 sites (main 1 / seat 4 / sche
   let totalOpen = 0;
   let totalSeal = 0;
   for (const rel of sources) {
-    const src = readFileSync(path.join(REPO, rel), "utf8");
-    const opens = (src.match(/recorder\??\.open\(/g) ?? []).length;
-    const seals = (src.match(/recorder\??\.seal\(/g) ?? []).length;
+    const code = strip(readFileSync(path.join(REPO, rel), "utf8"));
+    const opens = (code.match(/recorder\??\.open\(/g) ?? []).length;
+    const seals = (code.match(/recorder\??\.seal\(/g) ?? []).length;
     totalOpen += opens;
     totalSeal += seals;
-    assert.equal(opens, OPEN[rel] ?? 0, `${rel}: recorder.open sites`);
-    assert.equal(seals, SEAL[rel] ?? 0, `${rel}: recorder.seal sites`);
+    assert.equal(opens, OPEN[rel] ?? 0, `${rel}: recorder.open sites (comment-stripped code only — mutation: comment out this site and the stripped count drops, red; mutation: plant ` + "`recorder?.open({...})`" + ` as LIVE code in any core file and it rises, red)`);
+    assert.equal(seals, SEAL[rel] ?? 0, `${rel}: recorder.seal sites (same stripped counting)`);
   }
   assert.equal(totalOpen, 7, "the three kernel run-start seams and nothing else (mutation: plant `recorder?.open({...})` in any core file — e.g. an autoplay call site — and this reds; the replay of Story 3.12 must NOT reuse a kernel site)");
   assert.equal(totalSeal, 6, "every mode-transition open site carries its seal partner; boot carries none");
 });
 
+test("AD-3 source law at the recorder file (GAP-B closure): core/recorder.ts names NO wall clock — no Date., no performance., no setTimeout/setInterval anywhere in stripped code (the injected capture(tick) from loop.tickCount is the recorder's only time source; the lead probe found planting Date.now() here reddened nothing at the behavioral tier)", () => {
+  const code = strip(readFileSync(path.join(REPO, "core", "recorder.ts"), "utf8"));
+  for (const banned of ["Date.", "performance.", "setTimeout", "setInterval"]) {
+    assert.ok(!code.includes(banned), `core/recorder.ts names "${banned}" in code — stamps must flow ONLY through the injected tickCount (AD-3); a clock read inside the recorder desynchronizes the recorded tick stamps from sim time (mutation: add ` + "`void Date.now();`" + ` and this reds while every behavioral leg stays green — that is exactly the gap this leg closes)`);
+  }
+  // Anti-vacuity of this leg's own target: the recorder MUST still name its
+  // injected time source — the scan bans clocks without banning the cure.
+  assert.ok(code.includes("lastTick"), "the recorder keeps the tickCount-derived clock state the ban protects (a scan of an empty file would also pass the four bans)");
+});
+
 test("AC3 census: no core runtime source imports a node: builtin — the recorder reads NO git/fs; bundle identity is BUILD-side only (AC3, AD-18/AD-21)", () => {
   for (const rel of coreRuntimeSources("core", "core", [])) {
-    const code = readFileSync(path.join(REPO, rel), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\/\/[^\n]*/g, "");
+    const code = strip(readFileSync(path.join(REPO, rel), "utf8"));
     assert.ok(!code.includes('from "node:'), `${rel} imports a node: builtin in code (comment-stripped) — a shipped recorder reaching git rev-parse / fs breaks the sealed-bundle identity law`);
   }
+});
+
+// --- GAP-A liveness: the census counts sites; these legs prove the
+// injected RunBoundary handles the seat and scheduler take actually run
+// through the recorder (census alone is not liveness; boot-qa proves only
+// the boot-attach site). The shipped wiring passes the SAME createRunRecorder
+// object into both services (main-glue pins the injection lines) — here the
+// REAL services drive the REAL state machine end to end.
+
+test("GAP-A liveness (scheduler): a scripted dwell dispatch through the injected handle seals the attract run and OPENS the autoplay recording on the derived seed — the scheduler's census-pinned site is live (AD-4 resolved seed, AD-26)", () => {
+  const p = sinkProbe();
+  const recorder = createRunRecorder({ ring: p.sink, seedOf: (g) => (g === ENTRY.id ? ENTRY.seed : undefined) });
+  const instance = createGameInstance(counterSim(), ENTRY.seed ?? 0);
+  const input: TickInput = { controls: {} };
+  // The boot-attach equivalent: open the attract run with the input handle
+  // the scheduler's own opens will resolve from the stash (recorder.ts).
+  recorder.open({ gameId: ENTRY.id, mode: "attract", instance, input });
+  const busyPlacement = cabinetPlacements.find((pl) => pl.busy === true && pl.gameId === ENTRY.id)!;
+  const boundary: RunBoundary = recorder; // the structural open/seal handle the scheduler opts declare — what main.ts injects
+  const scheduler = createPatronScheduler({
+    placements: cabinetPlacements,
+    seat: { takeOver: () => false, seatedAt: () => false },
+    player: { state: { x: 1e6, z: 1e6 } } as unknown as PlayerController, // far from every reach box: arbitration never takes over
+    presenter: { react() {}, step() {} } as unknown as FigurePresenter,
+    recorder: boundary,
+  });
+  scheduler.track({ volumeId: busyPlacement.volumeId, gameId: ENTRY.id, instance, seed: ENTRY.seed!, impulses: {} });
+  for (let t = 1; t <= 40; t += 1) recorder.capture(t);
+  assert.deepEqual(openRuns(recorder).map((o) => o.mode), ["attract"], "the dwell launch has not fired yet (40 < ATTRACT_DWELL_TICKS)");
+  scheduler.dispatch([], ATTRACT_DWELL_TICKS); // the dwell launch (scheduler.ts:351 -> launch())
+  const sealed = p.sealedByGame.get(ENTRY.id) ?? [];
+  assert.equal(sealed.length, 1, "the dispatch sealed the open attract run (the census-pinned scheduler seal site runs through the real handle)");
+  assert.equal(sealed[0]!.mode, "attract");
+  assert.notEqual(sealed[0]!.finalStateHash, "", "the seal sampled the outgoing attract state live");
+  const opened = openRuns(recorder);
+  assert.equal(opened.length, 1, "the autoplay run opened through the injected handle — the census-pinned open site is LIVE, not just counted");
+  assert.equal(opened[0]!.mode, "autoplay");
+  assert.equal(opened[0]!.seed, derivedSeed(ENTRY.seed!, 0), "the recorded seed is the RESOLVED derived seed the scheduler executed (AD-4: never the authored base)");
+  assert.equal(instance.mode(), "autoplay", "the recorder's open tracked the same mode the scheduler put the instance into");
+});
+
+test("GAP-A liveness (seat): sit / play / stand through the injected handle produces the play recording on the kernel seed and reopens attract on the registry seed (AD-4 fallback at the seat tier, AC1 run shape)", () => {
+  const p = sinkProbe();
+  const recorder = createRunRecorder({ ring: p.sink, seedOf: (g) => (g === ENTRY.id ? ENTRY.seed : undefined) });
+  const KERNEL_SEED = 3216548211; // planted seedFn — the kernel-fresh roll as executed (AD-4)
+  const instance = createGameInstance(counterSim(), ENTRY.seed ?? 0);
+  const input: TickInput = { controls: {} };
+  recorder.open({ gameId: ENTRY.id, mode: "attract", instance, input }); // boot-attach equivalent
+  const player = {
+    state: { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0 },
+    teleport(p: { x: number; y: number; z: number; yaw: number; pitch: number }) {
+      player.state = { ...p };
+    },
+  } as unknown as PlayerController;
+  const keys: SeatKeyMap = {
+    axes: { move: { minus: ["ArrowLeft"], plus: ["ArrowRight"] } },
+    buttons: { start: ["Enter"], jump: ["KeyX"], fire: ["KeyZ"] },
+  };
+  const boundary: RunBoundary = recorder; // same structural handle type as the scheduler leg
+  const seat = createSeatService({ player, cabinets: createCabinetRuntime(), seedFn: () => KERNEL_SEED, recorder: boundary });
+  seat.track({ volumeId: "cabinet-B0", gameId: ENTRY.id, instance, input, controls: ENTRY.controls!, keys });
+  recorder.capture(10);
+  seat.handleInteract("cabinet-B0"); // press 1: coin door opens (no run change)
+  assert.equal(p.sealedByGame.size, 0, "the coin-door press changes no run");
+  seat.handleInteract("cabinet-B0"); // press 2: sitDown — seal attract, open play on the resolved seed
+  const sealed1 = p.sealedByGame.get(ENTRY.id) ?? [];
+  assert.equal(sealed1.length, 1, "the sit sealed the boot attract run through the seat handle");
+  assert.equal(sealed1[0]!.mode, "attract");
+  let opened = openRuns(recorder);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0]!.mode, "play", "the visitor run opened through the seat handle (AC1: visitor play records at the seat enter site)");
+  assert.equal(opened[0]!.seed, KERNEL_SEED, "the recorded seed is the kernel-fresh seedFn value as executed (AD-4)");
+  input.controls = moonControls(1); // the visitor moves — capture records it
+  recorder.capture(30);
+  recorder.capture(40);
+  seat.handleInteract("cabinet-B0"); // press 3: stand — seal play, reopen attract through the same handle
+  const sealed = p.sealedByGame.get(ENTRY.id)!;
+  assert.equal(sealed.length, 2, "the stand sealed the play run (seal-then-flip order: final hash while still in play)");
+  assert.equal(sealed[1]!.mode, "play");
+  assert.equal(sealed[1]!.seed, KERNEL_SEED, "the sealed play row carries the resolved seed end to end");
+  assert.ok(sealed[1]!.inputChanges.length >= 1, "the scripted move landed in the recorded inputChanges (tick-indexed, from the live handle)");
+  assert.notEqual(sealed[1]!.finalStateHash, "", "the play run's final hash sampled the live play state at the stand");
+  opened = openRuns(recorder);
+  assert.equal(opened.length, 1, "the empty chair re-opened an attract run through the seat handle (AC1 run shape: play -> attract)");
+  assert.equal(opened[0]!.mode, "attract");
+  assert.equal(opened[0]!.seed, ENTRY.seed, "the re-opened attract resolves the registry seed through seedOf (AD-4 fallback proven at the seat tier, not just in the unit shape leg)");
+});
+
+test("AC4 fault-hook family at the REAL guard tier: throw, injectFault, and the stall predicate each seal EXACTLY ONE recording under their own hook name; no double-seal, no entries past the seal (spec AC4 'one fault record, quarantine is permanent' — the stall half was never exercised through the recorder)", () => {
+  let tick = 0;
+  const p = sinkProbe();
+  const recorder = createRunRecorder({ ring: p.sink, cadenceTicks: 100 });
+  const sup = createSupervisor((entry) => recorder.onFault(entry));
+  const tickCount = () => tick;
+  const input: TickInput = { controls: {} };
+
+  // (1) real throw under hook "tick":
+  const boom: SimFactory = () => {
+    let n = 0;
+    return {
+      tick() {
+        n += 1;
+        if (n >= 3) throw new Error("sim state exploded");
+      },
+      events() {
+        return [];
+      },
+      snapshot() {
+        return { n };
+      },
+    };
+  };
+  const gA = guardInstance(createGameInstance(boom, 1), sup, "alpha", { tickCount });
+  recorder.open({ gameId: "alpha", mode: "attract", instance: gA.instance, input });
+  for (tick = 1; tick <= 5; tick += 1) {
+    recorder.capture(tick);
+    gA.instance.tick(1 / 60, input);
+  }
+
+  // (2) injectFault under hook "inject" (the arcadeDebug smoke path):
+  const gB = guardInstance(createGameInstance(counterSim(), 2), sup, "beta", { tickCount });
+  recorder.open({ gameId: "beta", mode: "autoplay", seed: 2, instance: gB.instance, input });
+  tick = 5;
+  gB.injectFault("console smoke");
+
+  // (3) the stall predicate under hook "stall": constant stateHash, N equal
+  // samples (containment.ts watcher; overrides keep the leg cheap).
+  const flat: SimFactory = () => ({
+    tick() {},
+    events() {
+      return [];
+    },
+    snapshot() {
+      return { constant: true };
+    },
+  });
+  const gC = guardInstance(createGameInstance(flat, 3), sup, "gamma", { tickCount, cycleTicks: 4, stallCycles: 2 });
+  recorder.open({ gameId: "gamma", mode: "attract", instance: gC.instance, input });
+  for (tick = 1; tick <= 8; tick += 1) {
+    recorder.capture(tick);
+    gC.instance.tick(1 / 60, input); // watcher samples at guarded ticks 4 and 8 -> stall at 8
+  }
+
+  // Each fault sealed exactly once, under its own hook, verbatim errorId:
+  assert.deepEqual(["alpha", "beta", "gamma"].map((g) => p.sealCountOf(g)), [1, 1, 1], "one seal per fault — no double-seal (the quarantine is permanent)");
+  const expectHook: Record<string, RegExp> = { alpha: /^alpha\.tick#\d+$/, beta: /^beta\.inject#\d+$/, gamma: /^gamma\.stall#\d+$/ };
+  for (const g of ["alpha", "beta", "gamma"]) {
+    const rec = p.sealedByGame.get(g)![0]!;
+    assert.ok(rec.fault, `${g}: the ${g === "gamma" ? "stall" : g === "beta" ? "injected" : "thrown"} fault carries the marker`);
+    assert.match(rec.fault!.errorId, expectHook[g], `${g}: the errorId names the fault's own hook (the supervisor's deterministic id rides verbatim)`);
+    assert.equal(rec.finalStateHash, rec.fault!.lastGoodHash, `${g}: finalized at the last SAMPLED hash`);
+    assert.ok(rec.stateHashes.every((h) => h.tick <= rec.fault!.tick), `${g}: no hash sample past the seal tick`);
+    assert.ok(rec.inputChanges.every((c) => c.tick <= rec.fault!.tick), `${g}: no input change past the seal tick`);
+  }
+  assert.equal(p.sealedByGame.get("gamma")![0]!.fault!.tick, 8, "the stall marker stamps the watcher's tick (guarded tick 8 = the second equal sample)");
+
+  // Post-fault churn cannot seal anything twice: more guarded ticks, more
+  // captures, a second injectFault (guard no-op), and a direct late fault
+  // record for an already-closed game.
+  for (tick = 9; tick <= 16; tick += 1) {
+    recorder.capture(tick);
+    gA.instance.tick(1 / 60, input);
+    gC.instance.tick(1 / 60, input);
+  }
+  gB.injectFault("second inject — quarantine already holds");
+  recorder.onFault({ tick: 20, errorId: "alpha.tick#99", hook: "tick", message: "late record for a closed game" });
+  assert.deepEqual(["alpha", "beta", "gamma"].map((g) => p.sealCountOf(g)), [1, 1, 1], "no second seal from post-fault churn, a repeated inject, or a late record");
+  assert.deepEqual(recorder.state().faultClosed, ["alpha", "beta", "gamma"], "all three games fault-closed: opens stay refused until reload");
+  assert.deepEqual(openRuns(recorder), [], "nothing re-opened — the census stays empty through the churn");
+});
+
+test("device-quota/private-mode honesty at the recorder tier (I/O matrix row 'device-quota/private-mode'): a ring whose port setItem throws degrades IN-MEMORY with zero faults and the recorder keeps sealing run after run (the 1.8 degrade law end to end, not just service-side)", () => {
+  const device = new Map<string, string>();
+  const port: StoragePort = {
+    getItem: (k) => device.get(k) ?? null, // reads answer; writes all throw (quota / private mode)
+    setItem: () => {
+      throw new Error("QuotaExceededError (simulated private mode)");
+    },
+  };
+  const ring = createRecordingRing(port, { placements: [] });
+  const recorder = createRunRecorder({ ring, cadenceTicks: 10 });
+  const input: TickInput = { controls: {} };
+  const inst = fakeInstance();
+  recorder.open({ gameId: "a", mode: "attract", instance: inst, input });
+  for (let t = 1; t <= 45; t += 1) recorder.capture(t); // periodic flushes at 10/20/30/40 all hit the throwing port
+  recorder.seal("a");
+  recorder.open({ gameId: "a", mode: "autoplay", seed: 3, instance: inst, input });
+  for (let t = 46; t <= 60; t += 1) recorder.capture(t);
+  recorder.seal("a"); // the recorder kept its full open/capture/seal cycle across the degrade
+  assert.equal(ring.state().degraded, true, "the degrade flag lands — device-layer condition, never a room fault (AD-16, the verbatim PB-service posture)");
+  assert.equal(device.size, 0, "not one byte reached the throwing device");
+  const bytes = ring.state().bytesByGame["a"] ?? 0;
+  assert.ok(bytes > 2, "the overlay carries the ring's writes (state() reads overlay-first — the degraded session serves its own writes)");
+  assert.deepEqual(recorder.state().open.map((o) => o.gameId), [], "both runs completed cleanly: every recorder call returned without throwing — zero faults at the kernel tier (the matrix row's 'zero faults' cell)");
 });
 
 test("AC3 identity legs: the emitted identity file exists, carries a 64-hex const, and the recorder stamps that value (BUNDLE_REF === the const in generated/build-identity.ts)", () => {
