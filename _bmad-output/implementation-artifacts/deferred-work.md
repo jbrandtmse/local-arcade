@@ -172,6 +172,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-25T10:57:00Z status=escalated owner=burndown by=burndown note=bundle_half_resolved_in_1.6;remainder_is_the_upstream_C:/git/moonpatrol_commit_owner-only_to_epic-1_decision_sheet
 - 2026-11-26T02:35:47Z status=decision-pending owner=burndown by=unattended note=inbox=U-5
 - 2026-11-30T05:35:42Z status=routed owner=3-10-moon-patrol-reimplemented-to-the-standard by=merge_gate note=owner chose fix-by-3.10-rewrite; no upstream write; U-5 resolved
+- 2026-12-04T04:51:10Z status=resolved-by:3-10-moon-patrol-reimplemented-to-the-standard by=lead note=rewrite carries extent() handling both x/w and x1/x2 hazard shapes; vendored NaN predicate gone with the wrap; 4 independent RED witnesses (dev leg, QA pad-straddle+crater-overlap gap legs, CR either-shape neuter) - minefield never survives under the respawn pad; owner law fix-by-rewrite honored, no upstream write
 
 ### DW-26: the PROVISIONAL play(seed) seam flips the wrapper to mode play even for a sim that ships no play hook (kernel-side restart owns the start verb)
 - source: spec-1-5-moon-patrol-plays-in-place-vendored-wrapped-alive.md | severity: low | fix-risk: low | footprint: in-story
@@ -189,6 +190,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-23T23:40:42Z status=wontfix-accepted owner=1-5-moon-patrol-plays-in-place-vendored-wrapped-alive by=cr note=reopen_if=Epic 3 registration lands a manifest legend carrier, or a key change lands in one carrier and the set-identity pin or the smoke legend check goes red
 - 2026-12-01T16:09:39Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=reopen_if sighted: manifest now the seed/vocab source pin; registry-list deleted at 3.3
 - 2026-12-01T16:15:56Z status=routed owner=3-10-moon-patrol-reimplemented-to-the-standard by=adjudication note="reopen_if SIGHTED at 3.3: Manifest is now the seed/vocab carrier and registry-list is deleted; the remaining carriers (core/main.ts SEAT_KEYS, adapter.js drawn legend, adapter.test.js pins) collapse when Moon Patrol is re-implemented manifest-driven to the standard — unify then, else back to burndown"
+- 2026-12-04T04:51:10Z status=resolved-by:3-10-moon-patrol-reimplemented-to-the-standard by=lead note=single-carrier law machine-held: vocab only in Manifest (manifest-semantics pin), bindings only in core/input/seat-keys.ts (untouched), drawn legend equality held by untouched UX-DR24 cross-pin; registry-list carrier died at 3.3, adapter.test set-identity fifth carrier collapsed into re-authored presentation tests (CR-verified absent rather than pinned around)
 
 ### DW-29: Cabinet shell reads as a vending machine, not an upright arcade cabinet: wants a real marquee box on top plus cabinet contours (shaped side panels, screen bezel/hood, control-deck silhouette)
 - source: owner walkthrough of :5173 build, 2026-11-24 | severity: med | fix-risk: med | footprint: core
