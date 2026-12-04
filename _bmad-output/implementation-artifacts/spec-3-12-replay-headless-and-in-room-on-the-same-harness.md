@@ -3,8 +3,8 @@ title: 'Replay — headless and in-room on the same harness'
 type: 'feature'
 created: '2026-12-04'
 status: 'draft'
-baseline_revision: ''
-baseline_commit: ''
+baseline_revision: '5bfc8670aa339af2d41922398338c8ef70fa76b5'
+baseline_commit: '5bfc8670aa339af2d41922398338c8ef70fa76b5'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
