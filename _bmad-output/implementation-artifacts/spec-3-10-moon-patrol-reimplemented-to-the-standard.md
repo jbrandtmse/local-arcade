@@ -95,6 +95,14 @@ deferred: []
   4. The registration append rides the implement stage's story commit (`arcade-ledger.json` + `generated/` regen land together, precedented since 3.3), with the L1 budget re-record strictly BEFORE the append (else the stale-cap leg goes red per the I/O row).
   5. `warnings: ['oversized']` kept; keep-one-unit accepted (3.8 precedent). If the implement stage stalls, the sanctioned split point is AFTER the sim lands green through l1-gate, never before.
 
+- 2026-12-04 — **implement-stage gate rulings** (dev_complete @ d95d9d9, lead-verified):
+  1. **buildRef ruling — deviation ACCEPTED, overriding the "Decided" note above:** re-stamping is mechanically self-contradictory for a single-commit refurbish (a commit cannot stamp its own unborn hash; the metadata skill bars a pre-commit HEAD stamp). AD-11's "the commit that introduced the game" = `15749fb` (the game's introduction — unchanged); the refurbish's new-build identity rides the row's `manifestRef` (`bf66b547…`), which the validator live-winner re-hash pins to the on-disk Manifest.
+  2. **AC7 allow-list widened by three history-state test re-anchors** — `tools/ledger-validate.test.ts`, `tools/gen-registry.test.ts`, `tools/gen-cards.test.ts` — forced by the exact 2-row history the spec demands (winner constants were pinned to rev-1/registered). Diffs reviewed: constants/shape only, and strengthened (`find` → winner-filter semantics).
+  3. **Storage-seam leg split in `core/no-ui-dom.test.ts`** (presentation may name the Core storage-service seam; the sim keeps the full ban) — forced by the spec's own Tasks law ("score table read via the Core storage service from the adapter, never the sim"). **CR scrutiny item:** the adapter must only use the injected port — no `StorageService` construction, no raw key strings inside the game.
+  4. **Disclosed ledger incident accepted:** the first append hashed superseded manifest bytes (the buildRef conflict was discovered after); it was discarded by `git checkout HEAD -- arcade-ledger.json` — a tool-state restore with the committed 1-row history byte-intact, not a hand-edit — and the append re-ran exactly once (seq 2 / rev 2; manifestRef re-verified by lead as the canonical hash of the on-disk Manifest).
+  5. **Identical L1 numbers proven honest:** the live l1-gate run reproduces `5843` inside cap `11686` (the rewrite preserved the pacing law), and lowering the cap to 3000 reddens with the cap-overrun citation — the number is load-bearing (lead witness V4).
+  6. **Lead AD verifications 5/5:** V1 neuter minefield extent → DW-25 leg RED; V2 flip manifest `scoreHigherIsBetter` → semantics byte-equality test RED + `ledger-validate` violation; V3 plant provenance marker in `world.js` → honesty scan RED naming the file; V4 budget cap → RED; V5 rename `sim/index.js` → gen-registry "sim source not found" RED. All restored byte-exact (hash==HEAD blob).
+
 ## Review Triage Log
 
 ## Design Notes
