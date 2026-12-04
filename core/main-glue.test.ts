@@ -208,9 +208,9 @@ test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors togg
   // order, nothing re-typed.
   assert.ok(
     MAIN.includes(
-      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
+      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    recorder,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
     ),
-    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), the site-page controller (2.5 — state() open/closed/failed), and the renderer posture row (3.7/DW-44 — tone curve name, exposure, colour space, anisotropy cap, read live) — console-only, zero UI (AD-24)",
+    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), the site-page controller (2.5 — state() open/closed/failed), the renderer posture row (3.7/DW-44 — tone curve name, exposure, colour space, anisotropy cap, read live), and the run recorder (3.11/AD-26 — the open-run census and fault-closed list, state() read-back only; the sealed bytes live in the device store) — console-only, zero UI (AD-24)",
   );
   for (const banned of ["performance.now", "Date.now", "Math.random", "tickCount"]) {
     assert.ok(!body.includes(banned), `the 1.4 frame legs must not read ${banned} either (liveness derives from tick state)`);
@@ -757,4 +757,47 @@ test("3.6 glue: the camera branches on a seat.playViewPose() READ (null = the pr
   // void is containment-only), so the FALLBACK site's flag must be
   // fault-gated — a faulted face's painting stays byte-unchanged, no slate.
   assert.ok(body.includes("!faceFaulted && queuedByVolume.get(placement.volumeId) === true,"), "the queued flag never reaches a faulted face's fallback paint (mutation: drop the !faceFaulted arm and the new boot-qa fallback leg letters QUEUED on the faulted face — red there; the composite site needs no gate: its face is fault-free by gate construction)");
+});
+
+// Story 3.11 (AD-26): the run recorder in the shipped entry. The executed
+// state-machine laws live in core/recorder.test.ts (shape, tick law, fault
+// seal, budget cut, PII census) and the ring laws in the storage suite;
+// these pins prove the SHIPPED entry Wires the recorder with the census
+// law: the recorder system registered FIRST among the kernel systems (the
+// capture-before-sim tick law Story 3.12's replay reads), exactly ONE
+// boot-attach open site in main.ts (AC1 census — the other seven open/seal
+// sites live in seat.ts / scheduler.ts, pinned per-file in the recorder
+// suite), the fault fan-out keeping the ONE "[supervisor fault]" boot-smoke
+// console line byte-unchanged with the recorder consumer appended, and
+// both run-boundary services taking the injected handle.
+test("3.11 recorder wiring (AD-26): the recorder system registers FIRST, main.ts carries exactly ONE boot-attach open site (the AC1 census), the fault fan-out appends the recorder consumer BEHIND the one console line, and seat + scheduler take the injected handle", () => {
+  assert.ok(
+    MAIN.includes('loop.addSystem("recorder", () => recorder.capture(loop.tickCount));'),
+    "the recorder is a registered kernel system stamping from loop.tickCount alone (AD-3 — it keeps no clock of its own)",
+  );
+  const recorderAt = MAIN.indexOf('loop.addSystem("recorder"');
+  const entryAt = MAIN.indexOf('loop.addSystem("entry"');
+  const cabinetsAt = MAIN.indexOf('loop.addSystem("cabinets"');
+  assert.ok(
+    recorderAt >= 0 && entryAt > recorderAt && cabinetsAt > recorderAt,
+    "the recorder system is registered FIRST among the kernel systems — capture(t) runs before every game's sim-tick t on tick t, so a stamp means 'consumed by this tick' (mutation: move the registration below \"entry\" and every open/replay stamp shifts a tick — the recorder suite's stamp legs and this pin red together)",
+  );
+  assert.equal((MAIN.match(/recorder\??\.open\(/g) ?? []).length, 1, "AC1 census: exactly ONE open site in main.ts (the boot-attach loop) — Story 3.12's replay must enter a NEW site, and widening THIS pin is a deliberate law change, never a silent one");
+  assert.equal((MAIN.match(/recorder\??\.seal\(/g) ?? []).length, 0, "main.ts opens at boot and never seals — run ends belong to the seat/scheduler boundaries (mutation: a boot-time seal would end the tick-0 attract run before its first sim-tick)");
+  assert.ok(MAIN.includes("for (const [gameId, instance] of instances) {"), "the boot-attach open iterates the ATTACHED instances — a boot-faulted entry never reached the map, so it gets no recording (matrix row 1, AC3)");
+  assert.ok(
+    MAIN.includes("console.error(`[supervisor fault] tick=${entry.tick} id=${entry.errorId}: ${entry.message}`);"),
+    "the boot smoke's ONE console line survives the widened onFault arrow byte-unchanged (the boot/l2 smoke watches exactly this line — an additive consumer may not re-flow it)",
+  );
+  assert.ok(MAIN.includes("recorder.onFault(entry);"), "the recorder's fault consumer rides the SAME fan-out behind the console line (AD-15: the supervisor wraps the whole consumer — the added leg cannot take the room down; the marker law itself executes in the recorder suite)");
+  const recBlock = creationBlock(MAIN, "recorder");
+  assert.ok(recBlock.includes("createRunRecorder({"), "the recorder is created in one multi-line creation block (the 1.7 block-tier idiom)");
+  assert.ok(recBlock.includes("ring: recordingRing,"), "the recorder rides the injected ring sink — it is store-blind (AD-16: core/storage.ts stays the sole device-store owner)");
+  assert.ok(
+    recBlock.includes("seedOf: (gameId) => gameRegistry.find((e) => e.id === gameId)?.seed,"),
+    "AD-4 fallback: an open without a resolved seed records the registry entry's AUTHORED seed (the attract runs), from the sealed registry bytes — never a fetch",
+  );
+  assert.ok(MAIN.includes('import { createRecordingRing } from "./storage.ts";'), "the ring is the SECOND service in the one storage module, reached through a second import line (the 1.8 import string above stays byte-unchanged — moved-pin posture; the single-owner scan still sees one module naming the store)");
+  assert.ok(creationBlock(MAIN, "seat").includes("recorder,"), "the seat takes the recorder handle — its four visitor-side run boundaries (sit, Enter-restart, stand, not-busy gameEnded flip) seal-then-open through it");
+  assert.ok(creationBlock(MAIN, "scheduler").includes("recorder,"), "the scheduler takes the recorder handle — launch and the busy gameEnded flip seal-then-open through it");
 });

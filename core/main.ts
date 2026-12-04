@@ -83,6 +83,12 @@ import { createSeatService, type BusyGate, type SeatService } from "./seat.ts";
 import { createPatronScheduler, type PatronScheduler } from "./patrons/scheduler.ts";
 import { createFigurePresenter, type FigurePresenter } from "./patrons/presenter.ts";
 import { browserStoragePort, createStorageService, type StorageService } from "./storage.ts";
+// Story 3.11 (AD-26): the run recorder + its ring service. The ring lives in
+// storage.ts (AD-16's sole device-store owner — the second service in that
+// one module); a SEPARATE import line keeps the 1.8 import string the
+// main-glue tier pins byte-identical.
+import { createRecordingRing } from "./storage.ts";
+import { createRunRecorder, type RunRecorder } from "./recorder.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
 import { buildRoomScene, type CabinetLightHandle, type Three } from "./room/scene.ts";
 import { frontDoorHandleYaw, frontDoorOpenPose, frontDoorRamp } from "./room/door.ts";
@@ -159,6 +165,11 @@ declare global {
       presenter: FigurePresenter;
       containment: Containment;
       storage: StorageService;
+      /** Story 3.11 (AD-26): the run recorder's debug view — open runs +
+       * fault-closed ids (state() only; the sealed recording bytes live in
+       * the device store, and the L2 audit reaches them through localStorage
+       * like any other store consumer). */
+      recorder: RunRecorder;
       entry: EntrySequence;
       audio: AudioManager;
       atmosphere: AtmosphereDebug[];
@@ -421,12 +432,39 @@ function bootArcade(): void {
   }
   const atmosphereLegs = glowRigs.map((r) => r.leg);
 
+  // Story 3.11 (AD-26/AD-16): the run recorder and its ring service. The
+  // ring is the second device-store service in core/storage.ts (the single-
+  // owner scan keeps its grip on the whole device); the recorder itself is
+  // store-blind and rides the injected sink. Built BEFORE the loop so the
+  // supervisor's onFault fan-out below closes over an initialized const
+  // (boot-hook faults would otherwise hit the TDZ and the supervisor would
+  // swallow it — the console line still lands, but the fan-out law reads
+  // straight). Construction touches no device bytes (I/O matrix: zero writes
+  // at boot attach; the first write is a cadence flush or a seal).
+  const recordingRing = createRecordingRing(browserStoragePort());
+  const recorder = createRunRecorder({
+    ring: recordingRing,
+    // AD-4 fallback: an attract mode-call carries no seed argument, so the
+    // recorded seed for those runs is the registry entry's authored seed.
+    seedOf: (gameId) => gameRegistry.find((e) => e.id === gameId)?.seed,
+  });
+
   // The kernel loop drives instances from the build-generated registry plus
   // the player system; wall-clock only feeds the accumulator (AD-3).
   const loop = createKernelLoop({
     now: () => performance.now(),
     schedule: (cb) => requestAnimationFrame(cb),
-    onFault: (entry) => console.error(`[supervisor fault] tick=${entry.tick} id=${entry.errorId}: ${entry.message}`),
+    onFault: (entry) => {
+      console.error(`[supervisor fault] tick=${entry.tick} id=${entry.errorId}: ${entry.message}`);
+      // Story 3.11 (AD-15/AD-26): the fault fan-out — the boot smoke's ONE
+      // console line above stays byte-unchanged; the recorder's consumer
+      // seals the faulted game's open run with the fault marker (sim-state
+      // hooks only; recorder.ts law, device-blind by construction). The
+      // supervisor still wraps the whole consumer in its own try/catch — an
+      // added consumer cannot take the room down any more than the console
+      // line could.
+      recorder.onFault(entry);
+    },
   });
 
   // Story 1.5's boot body (kernel-owned TickInput per entry, presentation
@@ -445,6 +483,18 @@ function bootArcade(): void {
     supervisor,
     makeCanvas,
   );
+  // Story 3.11 (AD-26): the boot-attach open site — every ATTACHED game's
+  // attract run starts recording at tick 0 (attach law leaves the instance in
+  // attract; a factory that faulted under hook "boot" never reached this map,
+  // and a boot fault precedes any open — the census in core/recorder.test.ts
+  // pins these three kernel open sites and no others). The TickInput handle
+  // is stashed here for the scheduler's later opens (it never touches input
+  // itself); the seed resolves through seedOf (authored entry seed, AD-4).
+  for (const [gameId, instance] of instances) {
+    const tickInput = instanceInputs.get(gameId);
+    if (tickInput == null) continue;
+    recorder.open({ gameId, mode: "attract", instance, input: tickInput });
+  }
 
   // First-person shell: the authored Arcade Room AABB list (1.3) drives
   // blocking through the untouched 1.2 resolver, and the visitor spawns just
@@ -497,6 +547,7 @@ function bootArcade(): void {
     cabinets,
     busy: busyGate,
     faultedFor: (gameId) => containment.faultedFor(gameId),
+    recorder,
   });
   // One gate decides tracked-ness: a gameId-wired placement routes E through
   // the seat ONLY when it actually tracks (entry + declared controls + legend
@@ -540,6 +591,7 @@ function bootArcade(): void {
     player,
     presenter,
     faultedFor: (gameId) => containment.faultedFor(gameId),
+    recorder,
   });
   for (const p of cabinetPlacements) {
     if (p.busy !== true || p.gameId == null) continue;
@@ -630,6 +682,13 @@ function bootArcade(): void {
     spawn: ENTRY_SPAWN,
     eyeHeight: EYE_HEIGHT,
   });
+  // Story 3.11 (AD-3/AD-26): the recorder system, registered FIRST among the
+  // kernel systems — before "entry" — the tick law in core/recorder.ts is
+  // that capture(t) diffs the live controls BEFORE every game's sim-tick t
+  // on that tick, so an input change is stamped with the tick that consumes
+  // it (the Story 3.12 replay reads the same law). Stamps ride loop.tickCount
+  // only — the recorder keeps no clock of its own (AD-3).
+  loop.addSystem("recorder", () => recorder.capture(loop.tickCount));
   loop.addSystem("entry", () => entry.step());
   loop.addSystem("player", () => {
     // Seated -> zeroed axes/aim, E kept (the seat's view IS the DeviceView
@@ -1238,6 +1297,7 @@ function bootArcade(): void {
     presenter,
     containment,
     storage,
+    recorder,
     entry,
     audio,
     atmosphere: atmosphereLegs,

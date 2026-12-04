@@ -48,6 +48,7 @@ import {
   type CabinetRuntime,
 } from "./room/cabinets.ts";
 import type { EventRecord } from "./loop.ts";
+import type { RunBoundary } from "./recorder.ts";
 
 /** How far in front of the body front plane the seated visitor stands,
  * metres (inference — Design Notes item 2: 0.80m puts the eyes on the
@@ -295,6 +296,13 @@ export function createSeatService(opts: {
    * same tick the fault lands — the fault is that machine's last break. */
   faultedFor?: (gameId: string) => boolean;
   seedFn?: () => number;
+  /** Story 3.11 (AD-26): the run recorder's open/seal handles (RunBoundary,
+   * structural — the seat never imports the recorder implementation). The
+   * seat owns the visitor-side run boundaries: every mode switch here seals
+   * the outgoing run (final hash sampled in the OUTGOING mode, before the
+   * instance call) and opens the incoming one. Absent = every pre-3.11 law
+   * byte-unchanged (the busy/faultedFor injection idiom). */
+  recorder?: RunBoundary;
 }): SeatService {
   const seedFn = opts.seedFn ?? kernelSeed;
   const tracked: SeatTrackEntry[] = [];
@@ -327,6 +335,12 @@ export function createSeatService(opts: {
     seatedVolumeId = null;
     zoomTicks = 0; // the zoom is chair state — it leaves with the chair
     if (coinDoorOpen(opts.cabinets, entry.volumeId)) toggleCoinDoor(opts.cabinets, entry.volumeId);
+    // Story 3.11 (AD-26): the seated run ends at the stand — seal BEFORE the
+    // mode flip so the final hash is the true play-mode state (a fault-
+    // released stand reaches here too: its run was already fault-sealed, the
+    // seal is a no-op, and the reopen below is refused while the machine is
+    // fault-closed).
+    opts.recorder?.seal(entry.gameId);
     entry.instance.attract();
     // The kernel-owned TickInput object the loop hands the sim EVERY tick
     // must not keep the last seated mapping once the chair is empty: the
@@ -339,6 +353,11 @@ export function createSeatService(opts: {
     const buttons: Record<string, { down: boolean; pressed: boolean }> = {};
     for (const slot of entry.controls.buttons) buttons[slot] = { down: false, pressed: false };
     entry.input.controls = { axes, buttons };
+    // Story 3.11: the empty chair's attract run opens AFTER the input
+    // neutralization — the recording's openTick-stamped entry seeds the
+    // replay with exactly the neutral controls the sim reads next. No seed:
+    // the recorder falls back to the registry seed (seedOf, AD-4).
+    opts.recorder?.open({ gameId: entry.gameId, mode: "attract", instance: entry.instance, input: entry.input });
   }
 
   // The sit law (Story 1.5), shared by the direct E-sit of a not-busy
@@ -354,7 +373,16 @@ export function createSeatService(opts: {
     opts.player.teleport(playPoseForPlacement(placementFor(entry)));
     seatedVolumeId = entry.volumeId;
     zoomTicks = 0; // a fresh chair starts un-zoomed
-    entry.instance.play(seedFn());
+    // Story 3.11 (AD-26): the sit ends whatever run stands open on this
+    // game — the boot/stand/flip attract run, or a Patron's autoplay run at
+    // a handover break (takeOver routes here) — seal samples it in the
+    // OUTGOING mode, then the visitor-seated run opens stamped with the
+    // resolved seed about to be handed over (AD-4: the recorded seed is the
+    // kernelSeed as executed, never a base).
+    opts.recorder?.seal(entry.gameId);
+    const seed = seedFn();
+    entry.instance.play(seed);
+    opts.recorder?.open({ gameId: entry.gameId, mode: "play", seed, instance: entry.instance, input: entry.input });
   }
 
   return {
@@ -448,7 +476,13 @@ export function createSeatService(opts: {
         // and Enter (below) restarts. A busy cabinet's flip is owned by
         // the scheduler (Story 1.6); this leg must not double-flip.
         if (entry != null && rec.event.type === "gameEnded" && opts.busy?.busyFor(entry.volumeId) !== true) {
+          // Story 3.11 (AD-26): the canonical break ends the seated run
+          // (seal first — final hash while still in play), and the in-place
+          // attract run opens (registry seed through seedOf: the flip hands
+          // the instance no seed).
+          opts.recorder?.seal(entry.gameId);
           entry.instance.attract();
+          opts.recorder?.open({ gameId: entry.gameId, mode: "attract", instance: entry.instance, input: entry.input });
         }
       }
       // Story 1.7 (AC5, Design Notes 3): a faulted sim emits no canonical
@@ -469,7 +503,14 @@ export function createSeatService(opts: {
       // Enter at attract restarts a seated visitor on a fresh kernel seed.
       const startCodes = entry.keys.buttons["start"] ?? [];
       if (entry.instance.mode() === "attract" && startCodes.some((c) => codes.edges[c] === true)) {
-        entry.instance.play(seedFn());
+        // Story 3.11 (AD-26): Enter restarts on a fresh kernel seed — the
+        // open attract run ends at the restart (seal samples the attract
+        // state), and a NEW play run opens on the new resolved seed (a new
+        // run identity per ruling 2, not a continuation).
+        opts.recorder?.seal(entry.gameId);
+        const seed = seedFn();
+        entry.instance.play(seed);
+        opts.recorder?.open({ gameId: entry.gameId, mode: "play", seed, instance: entry.instance, input: entry.input });
       }
       // Story 3.6 (DW-77): the zoom follows the machine's mode, not a
       // button — in play it ramps IN one tick at a time to the ramp cap

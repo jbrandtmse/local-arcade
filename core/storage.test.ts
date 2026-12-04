@@ -41,9 +41,11 @@ import {
   INITIALS_PAD_CHAR,
   PB_KEY_PREFIX,
   PATRON_RUN_RING_MAX,
+  RECORDING_KEY_PREFIX,
   SCORE_ROW_CAP,
   UUID_V4_SHAPE,
   VISITOR_KEY,
+  createRecordingRing,
   createStorageService,
   isUsableInitials,
   patronPseudonym,
@@ -60,7 +62,8 @@ import { createFigurePresenter } from "./patrons/presenter.ts";
 import { createSeatService, type SeatKeyMap, type SeatService } from "./seat.ts";
 import { createPlayerController } from "./player.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
-import { SCREEN_ATTRACT_CAP_M, SCREEN_NEXT_CAP_M, SHELL, cabinetPlacements, createCabinetRuntime } from "./room/cabinets.ts";
+import { SCREEN_ATTRACT_CAP_M, SCREEN_NEXT_CAP_M, SHELL, type CabinetPlacement, cabinetPlacements, createCabinetRuntime } from "./room/cabinets.ts";
+import { type RunRecording } from "./recorder.ts";
 import { paintScreen, type PaintContext, type PaintSurface } from "./room/surfaces.ts";
 import { guardInstance, type GameGuard } from "./containment.ts";
 import {
@@ -973,4 +976,137 @@ test("QA self-heal (AC4 honesty half): a corrupt PB value on the port renders NO
   svc.recordScoreSubmitted({ gameId: "g", score: 5, initials: "aaa" }, "visitor", null, 1);
   assert.deepEqual(svc.rowsFor("g"), ["AAA 5"], "the next accepted score heals the key");
   assert.equal(JSON.parse(fake.map.get(key)!).score, 5, "and the write lands — the corrupt value never wedges the read path");
+});
+
+
+// ===========================================================================
+// Story 3.11 (AD-26/AD-16): the recording ring — the SECOND service in the
+// one device-store module. Legs pin: the namespace law (arcade.rec.* only,
+// planted PB/visitor bytes byte-unchanged — the no-enumeration law IS the
+// protected-key law, witnessed), the run-identity upsert (gate ruling 2: one
+// array row from open to seal, keyed on openTick), the eviction law (budget
+// on the VALUE, cut OLDEST first, the placement census protects a PLACED
+// game's newest run even alone over budget; an UNplaced game's over-budget
+// solo recording drops entirely), flush-never-evicts (the recorder's own
+// byte law is the mid-run bound), the degrade law (overlay written first,
+// zero faults), and the tolerant reader (corrupt values self-heal,
+// wrong-shape rows drop).
+// ===========================================================================
+
+function recRow(gameId: string, openTick: number, padBytes = 0): RunRecording {
+  return {
+    gameId,
+    bundleRef: "0".repeat(64),
+    seed: 7,
+    mode: "autoplay",
+    openTick,
+    inputChanges: [{ tick: openTick, controls: {} }],
+    stateHashes: [{ tick: openTick, hash: "ab".repeat(8) }],
+    finalStateHash: padBytes > 0 ? "x".repeat(padBytes) : "cd".repeat(8),
+  };
+}
+
+test("3.11 ring namespace law (AC6/AD-16): recordings live ONLY under arcade.rec.<gameId>; planted PB + visitor bytes stay byte-identical — a ring write never touches another key (the no-enumeration law, witnessed)", () => {
+  assert.equal(RECORDING_KEY_PREFIX, "arcade.rec.", "the exported prefix pin: the ring's namespace, distinct from PB/visitor");
+  assert.notEqual(RECORDING_KEY_PREFIX, PB_KEY_PREFIX);
+  assert.notEqual(RECORDING_KEY_PREFIX, `${VISITOR_KEY}.`);
+  const pbKey = `${PB_KEY_PREFIX}${UUID_A}.${ENTRY.id}`;
+  const pbBytes = `{"initials":"QXV","score":9001,"hib":true}`;
+  const fake = fakePort({ [pbKey]: pbBytes, [VISITOR_KEY]: UUID_A });
+  const ring = createRecordingRing(fake.port);
+  ring.flush(ENTRY.id, recRow(ENTRY.id, 0));
+  ring.seal(ENTRY.id, recRow(ENTRY.id, 0));
+  assert.deepEqual(fake.writes, [`${RECORDING_KEY_PREFIX}${ENTRY.id}`, `${RECORDING_KEY_PREFIX}${ENTRY.id}`], "every ring write lands in the arcade.rec. namespace — NOTHING else is enumerated or written");
+  assert.equal(fake.map.get(pbKey), pbBytes, "the planted Personal Best bytes are byte-unchanged through ring traffic");
+  assert.equal(fake.map.get(VISITOR_KEY), UUID_A, "the planted visitor id is byte-unchanged");
+  for (const [k, v] of fake.map) {
+    if (!k.startsWith(RECORDING_KEY_PREFIX)) continue;
+    assert.ok(!v.includes(UUID_A), "no recording VALUE carries the visitor id (AC6/NFR-5 canary)");
+    assert.ok(!v.includes("QXV"), "no recording VALUE carries the planted initials");
+  }
+});
+
+test("3.11 ring run-identity upsert (gate ruling 2): flush replaces the tail row in place across the run's whole life; the seal lands in the SAME row; a new openTick appends a new row", () => {
+  const fake = fakePort();
+  const ring = createRecordingRing(fake.port);
+  const key = `${RECORDING_KEY_PREFIX}g`;
+  ring.flush("g", recRow("g", 0));
+  ring.flush("g", recRow("g", 0, 40)); // the run grew — same identity
+  ring.seal("g", recRow("g", 0, 80)); // sealed into the same row
+  let rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
+  assert.equal(rows.length, 1, "one array row from open to seal (the openTick identity pair)");
+  assert.equal(rows[0]!.finalStateHash.length, 80, "the seal REPLACED the flush tail in place (finalStateHash grew to the sealed value)");
+  ring.flush("g", recRow("g", 100)); // a fresh run on the same game
+  rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
+  assert.deepEqual(rows.map((r) => r.openTick), [0, 100], "OLDEST FIRST: the new run appends; the sealed run survives as history");
+});
+
+test("3.11 ring eviction law (AD-27 budget row): overflow cuts the VALUE from the OLDEST end; the placement census (generated room data) protects a placed game's newest run even alone over budget; an unplaced game's over-budget solo recording drops entirely", () => {
+  const fake = fakePort();
+  const ring = createRecordingRing(fake.port, { byteBudget: 400, placements: [{ gameId: "placed-a" } as unknown as CabinetPlacement] });
+  const keyA = `${RECORDING_KEY_PREFIX}placed-a`;
+  ring.seal("placed-a", recRow("placed-a", 0));
+  ring.seal("placed-a", recRow("placed-a", 100));
+  ring.seal("placed-a", recRow("placed-a", 200, 600)); // this row ALONE exceeds 400
+  let rows = JSON.parse(fake.map.get(keyA)!) as RunRecording[];
+  assert.deepEqual(rows.map((r) => r.openTick), [200], "older history is cut OLDEST-FIRST; the newest run survives even when it alone busts the budget (a PLACED machine's newest recording is never crowded out)");
+  assert.ok(JSON.stringify(rows).length > 400, "the surviving over-budget row stands (protection law)");
+  const keyU = `${RECORDING_KEY_PREFIX}nomatch`;
+  ring.seal("nomatch", recRow("nomatch", 0, 600)); // unplaced, solo, over budget
+  assert.equal(fake.map.get(keyU), "[]", "an UNplaced game keeps no history — its over-budget solo recording is dropped entirely (the placement census is the authority)");
+});
+
+test("3.11 ring flush NEVER evicts (the recorder's truncate-seal is the mid-run bound, not the ring): an over-budget flush writes whole", () => {
+  const fake = fakePort();
+  const ring = createRecordingRing(fake.port, { byteBudget: 400, placements: [] });
+  const key = `${RECORDING_KEY_PREFIX}g`;
+  ring.seal("g", recRow("g", 0)); // one sealed row
+  ring.flush("g", recRow("g", 100, 900)); // in-progress run, value now far over budget
+  const rows = JSON.parse(fake.map.get(key)!) as RunRecording[];
+  assert.ok(JSON.stringify(rows).length > 400, "the value sits over the budget after a flush");
+  assert.deepEqual(rows.map((r) => r.openTick), [0, 100], "flush cut NOTHING — eviction rides seals only");
+});
+
+test("3.11 ring degrade law (verbatim PB-service posture): a throwing port degrades to the memory overlay with zero faults — the session serves its own writes, and the flag marks it", () => {
+  const fake = fakePort();
+  const ring = createRecordingRing(fake.port, { placements: [] });
+  fake.setThrowing(true);
+  ring.seal("g", recRow("g", 0));
+  assert.equal(ring.state().degraded, true, "the degrade flag lands (private mode / quota is a device-layer condition, never a room fault)");
+  assert.deepEqual(fake.writes, [], "no write reached the blocked port");
+  fake.setThrowing(false);
+  ring.seal("g", recRow("g", 100)); // the overlay served the readTail — the history carried through
+  assert.deepEqual(fake.writes, [`${RECORDING_KEY_PREFIX}g`], "once the port recovers, the next seal writes — carrying BOTH runs");
+  const rows = JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}g`)!) as RunRecording[];
+  assert.deepEqual(rows.map((r) => r.openTick), [0, 100], "the degraded session served its own writes (overlay-first law)");
+});
+
+test("3.11 ring tolerant reader: a corrupt value self-heals on the next upsert, and wrong-shape rows inside a parseable array are dropped", () => {
+  const fake = fakePort({
+    [`${RECORDING_KEY_PREFIX}g`]: "{not json",
+    [`${RECORDING_KEY_PREFIX}h`]: '[{"openTick":1},{"gameId":"h","openTick":2}]',
+  });
+  const ring = createRecordingRing(fake.port);
+  ring.seal("g", recRow("g", 50));
+  assert.deepEqual((JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}g`)!) as RunRecording[]).map((r) => r.openTick), [50], "the unparseable value was replaced wholesale — self-heal, no throw");
+  ring.seal("h", recRow("h", 60));
+  assert.deepEqual((JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}h`)!) as RunRecording[]).map((r) => r.openTick), [2, 60], "the shape-wrong row (no gameId) dropped on read; the well-shaped history survived");
+});
+
+test("3.11 ring reload law: a fresh ring instance over the same device replays the persisted rows and upserts the matching openTick in place (the AD-16 continuity path)", () => {
+  const fake = fakePort();
+  createRecordingRing(fake.port).seal("g", recRow("g", 0, 30));
+  const reloaded = createRecordingRing(fake.port); // a page reload: new service, same port
+  reloaded.seal("g", recRow("g", 0, 90)); // the SAME run identity (a replay of the same openTick)
+  const rows = JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}g`)!) as RunRecording[];
+  assert.equal(rows.length, 1, "the reloaded ring read the stored row and REPLACED it — no duplicate run across a reload");
+  assert.equal(rows[0]!.finalStateHash.length, 90, "the replayed seal won the slot (newest write for the identity)");
+});
+
+test("3.11 shipped census protects the room's games (the generated placement census, not an id list): moon-patrol's newest over-budget run survives", () => {
+  const fake = fakePort();
+  const ring = createRecordingRing(fake.port, { byteBudget: 300 }); // default placements: generated gamePlacements
+  ring.seal(ENTRY.id, recRow(ENTRY.id, 0, 500));
+  const rows = JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}${ENTRY.id}`)!) as RunRecording[];
+  assert.equal(rows.length, 1, "the shipped room census (generated/game-placements.ts) marks every placed cabinet's game protected — the newest over-budget run of a real cabinet survives");
 });

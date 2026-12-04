@@ -23,6 +23,7 @@
 
 import type { EventRecord } from "../loop.ts";
 import type { GameInstance } from "../contract/index.ts";
+import type { RunBoundary } from "../recorder.ts";
 import { TARGET_REACH, type PlayerController } from "../player.ts";
 import {
   cabinetAABB,
@@ -174,6 +175,15 @@ export function createPatronScheduler(opts: {
    * never relaunches into a dead sim — busy-never-withholds extends to
    * faulted cabinets as fallback performance, not a relaunch). */
   faultedFor?: (gameId: string) => boolean;
+  /** Story 3.11 (AD-26): the run recorder's open/seal handles (RunBoundary,
+   * structural — the scheduler never imports the recorder implementation).
+   * The scheduler owns the Patron-side run boundaries: a launch seals the
+   * open attract (or previous autoplay) run and opens the autoplay run on
+   * the DERIVED seed; the busy gameEnded flip seals the seated run and
+   * opens the in-place attract run. The scheduler never touches TickInput —
+   * opens without `input` resolve the handle stashed at the boot-attach
+   * open (recorder.ts). Absent = every pre-3.11 law byte-unchanged. */
+  recorder?: RunBoundary;
 }): PatronScheduler {
   const placements = opts.placements ?? cabinetPlacements;
   const states = new Map<string, CabinetRunState>();
@@ -189,10 +199,17 @@ export function createPatronScheduler(opts: {
     // relaunch both route through here, so a faulted cabinet never
     // relaunches autoplay while faulted.
     if (opts.faultedFor?.(st.gameId) === true) return;
+    // Story 3.11 (AD-26): the launch ends whatever run stands open on this
+    // game — the attract dwell run, or the previous autoplay run at a
+    // break-time relaunch (seal samples the outgoing mode's final state) —
+    // and the autoplay run opens stamped with the DERIVED seed about to
+    // run (AD-4: st.lastSeed is the resolved seed, never the authored base).
+    opts.recorder?.seal(st.gameId);
     st.lastSeed = derivedSeed(st.seed, st.runCount);
     st.runCount += 1;
     st.instance.autoplay(st.lastSeed);
     st.occupancy = "patron-autoplay";
+    opts.recorder?.open({ gameId: st.gameId, mode: "autoplay", seed: st.lastSeed, instance: st.instance });
   }
 
   // Presence law (Design Notes 5, TARGET_REACH reused not copied): the
@@ -275,7 +292,14 @@ export function createPatronScheduler(opts: {
             // Chair law, scheduler-side for busy cabinets (1.5 law moved):
             // game over returns the machine to attract IN PLACE — the
             // Visitor stays seated, Enter restarts seat-local (seat.ts).
+            // Story 3.11 (AD-26): the seated run ends at this break (seal
+            // first — final hash while still in play) and the busy machine's
+            // in-place attract run opens (seed: the authored registry seed —
+            // the flip hands the instance no seed; input resolves from the
+            // boot-attach stash).
+            opts.recorder?.seal(st.gameId);
             st.instance.attract();
+            opts.recorder?.open({ gameId: st.gameId, mode: "attract", seed: st.seed, instance: st.instance });
           }
           // occupancy "attract" + a break record: nothing to arbitrate.
           continue;

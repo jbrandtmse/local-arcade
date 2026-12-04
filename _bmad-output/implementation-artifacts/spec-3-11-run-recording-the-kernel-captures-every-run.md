@@ -3,8 +3,8 @@ title: 'Run Recording — the kernel captures every run'
 type: 'feature'
 created: '2026-12-03'
 status: 'draft'
-baseline_revision: '3285ad5c9dd13c267a91dadfd0f388e5acff217d'
-baseline_commit: '3285ad5c9dd13c267a91dadfd0f388e5acff217d'
+baseline_revision: '1332c05234c95e338eb02519c8ce112d0fd92c4d'
+baseline_commit: '1332c05234c95e338eb02519c8ce112d0fd92c4d'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []

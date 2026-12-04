@@ -1491,3 +1491,48 @@ test("Story 3.7 boot tier (DW-44, executed): arcadeDebug.renderer reports the SH
     "every row cell is the RENDERER's own value at assignment time (the shim starts at three's defaults — NoToneMapping 0, exposure 1, and the stub answers capabilities.getMaxAnisotropy() with 1): retype the ACES enum in the row and the name leg reddens; retype the curve WITHOUT touching the renderer (drop the bootArcade assignment) and the row reads \"none\" while every main-glue substring pin stays green — that gap is why this tier exists. The browser tier (l2-audit --browser chrome/edge) re-reads the same row on a real GPU, where maxAnisotropy exceeds the stub's baseline 1",
   );
 });
+
+import { gameRegistry } from "../generated/game-registry.ts";
+const REC311 = gameRegistry.find((e) => e.id === "moon-patrol")!;
+
+// Story 3.11 boot tier (AD-26, AC1/AC4 integration): the shipped boot wires
+// the recorder end to end — a recorded attract run opens per attached
+// cabinet at tick 0 on the authored registry seed (the arcadeDebug.recorder
+// census), and the console-driven injectFault (arcadeDebug.containment, the
+// lead's smoke trigger) rides the supervisor -> recorder law all the way to
+// a FAULT-SEALED row in the DEVICE store (arcade.rec.<gameId>), marked with
+// the supervisor's own deterministic errorId and finalized at the last
+// SAMPLED hash. mutation: drop the recorder.onFault wiring (or the
+// boot-attach open loop) in core/main.ts and this leg reddens while the
+// unit tier's fakes stay green — this is the tier that proves the SHIPPED
+// boot, not the unit contract.
+
+test("Story 3.11 boot tier (AC1 census + AC4 device witness): a fresh boot opens one recorded attract run per attached cabinet at openTick 0 on the registry seed, and the console injectFault fault-seals the open run INTO the device store with the supervisor's errorId, never a live post-fault sample", async () => {
+  const b = await bootWith("recorder-311");
+  assert.ok(b.debug, "the boot reached arcadeDebug (a recorder wiring throw would land the boot on the site-page failure block and leave the handle untouched)");
+  const rec = b.debug.recorder;
+  assert.ok(rec && typeof rec.state === "function", "arcadeDebug.recorder carries the run-recorder handle (3.11 additive surface — state() reads the open-run census + fault-closed list; the sealed bytes live in the device store)");
+  const st0 = rec.state();
+  assert.deepEqual(st0.faultClosed, [], "no game is fault-closed at boot");
+  const open0 = st0.open.find((o: { gameId: string }) => o.gameId === REC311.id);
+  assert.ok(open0, "the boot-attach opened a recorded run for the shipped cabinet (the census-pinned main.ts site)");
+  assert.equal(open0!.mode, "attract", "boot runs record the attract mode");
+  assert.equal(open0!.openTick, 0, "the boot-attach opens stamp tick 0 (AD-3: loop.tickCount before the loop starts)");
+  assert.equal(open0!.seed, REC311.seed, "an attract open with no seed argument resolves the authored registry seed through seedOf (AD-4)");
+  assert.equal(open0!.bundleRef.length, 64, "the recording carries the baked bundle identity (the generated build-identity const, zero runtime computation)");
+  // The console smoke trigger — the lead's exact browser gesture:
+  b.debug.containment.injectFault(REC311.id, "recorder-311 boot witness");
+  const st1 = rec.state();
+  assert.ok(st1.faultClosed.includes(REC311.id), "the fault-closed list holds the game: opens are refused until reload (the machine is dark)");
+  assert.equal(st1.open.find((o: { gameId: string }) => o.gameId === REC311.id), undefined, "the open run left the census — the fault sealed it");
+  const rows = [...storeMap.entries()]
+    .filter(([k]) => k.startsWith("arcade.rec."))
+    .flatMap(([, v]) => JSON.parse(v) as Array<Record<string, any>>)
+    .filter((r) => r.gameId === REC311.id && r.fault);
+  assert.ok(rows.length >= 1, "a fault-sealed recording stands in the DEVICE store (arcade.rec.<gameId> — the store, not the debug surface)");
+  const marked = rows[rows.length - 1]!;
+  assert.match(marked.fault.errorId, /^moon-patrol\.inject#\d+$/, "the fault marker rides the supervisor's deterministic errorId VERBATIM (AD-26 fault-match basis; #1 on this boot's supervisor)");
+  assert.ok(marked.fault.lastGoodHash && marked.fault.lastGoodHash.length === 16, "lastGoodHash names a real sampled hash");
+  assert.equal(marked.finalStateHash, marked.fault.lastGoodHash, "the run finalized at the LAST SAMPLED hash — no live post-fault sample (the quarantine stub's hash would differ; the recorder.test fault leg pins that anti-live law unit-side)");
+  assert.ok(marked.seed === REC311.seed && marked.mode === "attract", "the sealed row carries the run identity pair (gameId, openTick) + the recorded seed");
+});

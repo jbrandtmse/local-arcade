@@ -63,6 +63,14 @@
 // and games/** imports nothing. No DOM beyond the injected port.
 
 import type { EventRecord } from "./loop.ts";
+// Story 3.11 (AD-26/AD-16): the recording ring — the SECOND service in this
+// one module (AD-16's sole-device-store-owner law: a second store-touching
+// core module is banned, so the ring rides here beside the identity/PB
+// service and core/recorder.ts stays store-blind).
+import type { RunRecording } from "./recorder.ts";
+import { RECORDING_BYTE_BUDGET_BYTES } from "./tuning.ts";
+import type { CabinetPlacement } from "./room/cabinets.ts";
+import { gamePlacements } from "../generated/game-placements.ts";
 
 // --- keys, shape laws, and the exported pin constants -------------------------
 
@@ -492,4 +500,166 @@ export function createStorageService(opts: StorageServiceOptions = {}): StorageS
   }
 
   return { visitorId, recordScoreSubmitted, ingest, rowsFor, state };
+}
+
+// --- Story 3.11 (AD-26): the recording ring service --------------------------
+// The AD-26 recording bytes live under `arcade.rec.<gameId>` — ONE key per
+// game, the value a JSON array, OLDEST FIRST: the last element doubles as the
+// in-progress run's tail (flush replaces it in place; the recorder's write
+// law keeps device writes at S + ceil(N/cadence), never per tick), and the
+// sealed run lands in that same slot. Nothing about the visitor enters the
+// key or the value (AC6/AD-16/NFR-5: recordings are keyed on the run
+// identity pair (gameId, openTick) — gate ruling 2 — never on the visitor
+// id, and the recorder-side PII law keeps the values clean; this service
+// never enumerates device keys, so PB/visitor bytes can never be touched by
+// a ring write — the no-enumeration law IS the protected-key law, witnessed
+// by the planted-bytes legs in core/storage.test.ts).
+//
+// Eviction law (the RECORDING_BYTE_BUDGET_BYTES row, AD-27): the budget
+// applies to the serialized VALUE; overflow cuts from the OLDEST end. The
+// newest sealed recording never gets cut to make room for older history —
+// for PLACED gameIds (the generated placement census — room data, never a
+// hand-typed id list, the scheduler idiom) it survives even when it alone
+// exceeds the budget; an UNplaced game's over-budget solo recording is
+// dropped entirely (a game with no cabinet in the room keeps no history —
+// and its bytes must never crowd out a placed machine's newest run).
+
+/** Recording key prefix (exported pin: the ring's namespace, distinct from
+ * VISITOR_KEY/PB_KEY_PREFIX — the prefix legs in core/storage.test.ts hold
+ * the line). */
+export const RECORDING_KEY_PREFIX = "arcade.rec.";
+
+export interface RecordingRingOptions {
+  /** Placement census whose gameIds are protected newest-run survivors.
+   * Shipped default: the generated placement census (AD-10/FR-16). */
+  placements?: readonly CabinetPlacement[];
+  /** Byte-budget override for the test tiers' boundary legs; production
+   * rides the tuning row (AD-27). */
+  byteBudget?: number;
+}
+
+/** Plain-data debug view of the ring (never the bytes — the audit reads the
+ * device value through the store like any other consumer). */
+export interface RecordingRingState {
+  /** gameIds this service instance touched (debug-view census). */
+  games: string[];
+  /** Serialized value length per touched gameId, bytes. */
+  bytesByGame: Record<string, number>;
+  degraded: boolean;
+}
+
+/** The recorder's sink (core/recorder.ts RecordingSink) — implemented
+ * structurally by this service; the recorder names no storage module. */
+export interface RecordingRingService {
+  flush(gameId: string, recording: RunRecording): void;
+  seal(gameId: string, recording: RunRecording): void;
+  state(): RecordingRingState;
+}
+
+export function createRecordingRing(port: StoragePort, opts: RecordingRingOptions = {}): RecordingRingService {
+  const budget = opts.byteBudget ?? RECORDING_BYTE_BUDGET_BYTES;
+  const placements = opts.placements ?? gamePlacements;
+
+  // The identity/PB service's degrade law, verbatim in behavior: writes land
+  // in the memory overlay FIRST, reads consult the overlay before the port,
+  // a throwing port (private mode / quota / missing global) degrades the
+  // session to memory with zero supervisor faults — device-layer condition,
+  // not a room fault (the room-never-crashes law; the 1.8 label).
+  const memory = new Map<string, string>();
+  let degraded = false;
+
+  function read(key: string): string | null {
+    const mem = memory.get(key);
+    if (mem !== undefined) return mem;
+    try {
+      const v = port.getItem(key);
+      return v == null ? null : v;
+    } catch {
+      degraded = true;
+      return null;
+    }
+  }
+
+  function write(key: string, value: string): void {
+    memory.set(key, value);
+    try {
+      port.setItem(key, value);
+    } catch {
+      degraded = true;
+    }
+  }
+
+  const touched = new Set<string>();
+
+  function keyFor(gameId: string): string {
+    return `${RECORDING_KEY_PREFIX}${gameId}`;
+  }
+
+  function placed(gameId: string): boolean {
+    return placements.some((p) => p.gameId === gameId);
+  }
+
+  /** Parse the value array, tolerant-reader posture (the PB parse idiom): a
+   * corrupt or shape-wrong value self-heals — it is replaced wholesale by
+   * the next upsert, and rows of the wrong shape are dropped. */
+  function readTail(key: string): RunRecording[] {
+    const raw = read(key);
+    if (raw == null) return [];
+    try {
+      const v: unknown = JSON.parse(raw);
+      if (!Array.isArray(v)) return [];
+      return v.filter(
+        (r): r is RunRecording =>
+          r != null &&
+          typeof r === "object" &&
+          typeof (r as RunRecording).gameId === "string" &&
+          typeof (r as RunRecording).openTick === "number",
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  function upsert(tail: RunRecording[], rec: RunRecording): void {
+    // Run identity (gate ruling 2): (gameId, openTick). The tail element IS
+    // this run when its openTick matches — flush replaces it in place (the
+    // run stays ONE array row from open to seal); a fresh openTick appends.
+    const last = tail[tail.length - 1];
+    if (last !== undefined && last.openTick === rec.openTick) tail[tail.length - 1] = rec;
+    else tail.push(rec);
+  }
+
+  function flush(gameId: string, recording: RunRecording): void {
+    touched.add(gameId);
+    const key = keyFor(gameId);
+    const tail = readTail(key);
+    upsert(tail, recording);
+    // flush NEVER evicts: the tail is the newest recording (protection law),
+    // and the recorder's own byte law truncate-seals before the value can
+    // grow unbounded mid-run.
+    write(key, JSON.stringify(tail));
+  }
+
+  function seal(gameId: string, recording: RunRecording): void {
+    touched.add(gameId);
+    const key = keyFor(gameId);
+    const tail = readTail(key);
+    upsert(tail, recording);
+    while (JSON.stringify(tail).length > budget && tail.length > 1) tail.shift(); // cut OLDEST first
+    if (tail.length === 1 && JSON.stringify(tail).length > budget && !placed(gameId)) {
+      // Unplaced game, one over-budget recording: no history is kept for a
+      // machine that stands in no cabinet (the placement census is the
+      // protected-key authority — room data, never an id list).
+      tail.length = 0;
+    }
+    write(key, JSON.stringify(tail));
+  }
+
+  function state(): RecordingRingState {
+    const bytesByGame: Record<string, number> = {};
+    for (const g of touched) bytesByGame[g] = (read(keyFor(g)) ?? "[]").length;
+    return { games: [...touched].sort(), bytesByGame, degraded };
+  }
+
+  return { flush, seal, state };
 }

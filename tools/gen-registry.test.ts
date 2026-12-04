@@ -18,7 +18,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -486,4 +486,120 @@ test("the repo's own ledger regenerates the committed registry byte-identically"
     writeFileSync(committedPath, before); // leave the tree as found; the pin still fails
     assert.fail("registry regeneration is not byte-identical to the committed module (mutation: change ANY byte of the emission template — header comment, key order, indentation — and the committed module stops round-tripping; the loop-command drift gate reddens on the same edit, red here)");
   }
+});
+
+// ===========================================================================
+// Story 3.11 (AD-26/AD-18/AD-21): the identity leg — BUNDLE_REF. The
+// recorder stamps every recording with this const, so the generator owns
+// the ONE computation: deterministic + timestamp-free (byte-identical
+// re-emit), content-addressed (one char in games/** moves it), checkout-
+// blind (CRLF == LF), self-excluded (a file cannot carry its own hash),
+// and test-blind (*.test.* are not bundle inputs — AC3's census legs ride
+// the same rule the identity walk uses). The repo leg recomputes the value
+// INDEPENDENTLY (a second, test-side walker) — a generator bug that hashed
+// the wrong set would still pass self-consistency, never this cross-check.
+// ===========================================================================
+
+function refOfIdentity(text: string): string {
+  const m = text.match(/export const BUNDLE_REF = "([0-9a-f]{64})";/);
+  assert.ok(m, "the identity file exports one 64-hex BUNDLE_REF const");
+  return m[1]!;
+}
+
+function identityPathOf(dir: string): string {
+  return path.join(dir, "generated", "build-identity.ts");
+}
+
+test("3.11 identity leg is deterministic + idempotent: two runs emit byte-identical build-identity.ts (the drift-gate posture, timestamp-free)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  runGenerator(dir);
+  const first = readFileSync(identityPathOf(dir), "utf8");
+  runGenerator(dir);
+  const second = readFileSync(identityPathOf(dir), "utf8");
+  assert.equal(second, first, "byte-identical re-emit — the identity leg follows the registry's own determinism law");
+  assert.match(first, /gen-registry|GENERATED/);
+});
+
+test("3.11 identity is content-addressed: one character in games/** moves BUNDLE_REF (and one char in core/** would too — the shipped bundle's bytes are what the address binds)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  runGenerator(dir);
+  const before = refOfIdentity(readFileSync(identityPathOf(dir), "utf8"));
+  const sim = path.join(dir, "games", "alpha", "sim", "index.js");
+  const simBytes = readFileSync(sim, "utf8");
+  writeFileSync(sim, simBytes.replace("tick() {}", "tick() { /* one byte of drift */ }"));
+  runGenerator(dir);
+  const after = refOfIdentity(readFileSync(identityPathOf(dir), "utf8"));
+  assert.notEqual(after, before, "a one-char change inside a bundle input re-addresses the whole bundle (a replay that names the old BUNDLE_REF cannot claim this code)");
+});
+
+test("3.11 identity is checkout-blind: CRLF vs LF in an input file yields the SAME BUNDLE_REF (the address binds logical content, not autocrlf checkout bytes)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  runGenerator(dir);
+  const before = refOfIdentity(readFileSync(identityPathOf(dir), "utf8"));
+  const sim = path.join(dir, "games", "alpha", "sim", "index.js");
+  const lf = readFileSync(sim, "utf8");
+  writeFileSync(sim, lf.replaceAll("\n", "\r\n")); // force CRLF
+  runGenerator(dir);
+  assert.equal(refOfIdentity(readFileSync(identityPathOf(dir), "utf8")), before, "CRLF-forced checkout addresses identically (the repo runs autocrlf=true)");
+});
+
+test("3.11 identity excludes itself: garbage in generated/build-identity.ts regenerates to the SAME BUNDLE_REF (a file cannot carry its own hash)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  runGenerator(dir);
+  const before = refOfIdentity(readFileSync(identityPathOf(dir), "utf8"));
+  writeFileSync(identityPathOf(dir), "export const BUNDLE_REF = \"deadbeef\";\n// hand-planted garbage\n");
+  runGenerator(dir);
+  assert.equal(refOfIdentity(readFileSync(identityPathOf(dir), "utf8")), before, "self-exclusion: the emitted value never depends on the previous emission of its own file");
+});
+
+test("3.11 identity is test-blind: a planted *.test.* file inside games/** is NOT an input (the AC3 census rule, shared)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  runGenerator(dir);
+  const before = refOfIdentity(readFileSync(identityPathOf(dir), "utf8"));
+  writeFileSync(path.join(dir, "games", "alpha", "sim", "index.test.js"), "// planted test bytes\nexport {};\n");
+  runGenerator(dir);
+  assert.equal(refOfIdentity(readFileSync(identityPathOf(dir), "utf8")), before, "test bytes never enter the bundle address (the shipped code ships without them)");
+});
+
+test("3.11 repo identity leg: `node tools/gen-registry.mjs` re-emits the committed build-identity.ts byte-identical, AND an independent test-side walker recomputes the same BUNDLE_REF over the real tree (the cross-check a self-consistent generator bug cannot pass)", () => {
+  const committed = readFileSync(path.join(REPO, "generated", "build-identity.ts"), "utf8");
+  const emitted = refOfIdentity(committed);
+  execFileSync(process.execPath, [GENERATOR], { cwd: REPO, encoding: "utf8" });
+  assert.equal(readFileSync(path.join(REPO, "generated", "build-identity.ts"), "utf8"), committed, "the committed identity file is exactly what the generator emits (the drift leg: git diff --exit-code -- generated/)");
+  // The independent walker (written from the doc block, not the generator):
+  const walk = (abs: string, relDir: string, found: string[]): string[] => {
+    for (const item of readdirSync(abs, { withFileTypes: true })) {
+      const rel = relDir === "" ? item.name : `${relDir}/${item.name}`;
+      if (item.isDirectory()) walk(path.join(abs, item.name), rel, found);
+      else if (item.isFile()) found.push(rel);
+    }
+    return found;
+  };
+  const walked: string[] = [];
+  for (const root of ["core", "games", "generated"]) {
+    if (existsSync(path.join(REPO, root))) walk(path.join(REPO, root), root, walked);
+  }
+  const inputs = walked
+    .filter((rel) => !/\.test\.[^/]*$/.test(rel.slice(rel.lastIndexOf("/") + 1)))
+    .filter((rel) => rel !== "generated/build-identity.ts")
+    .sort();
+  assert.ok(inputs.length >= 40, `the real bundle spans the whole shipped tree (${String(inputs.length)} input files: core/** + games/** + generated/**)`);
+  const hash = createHash("sha256");
+  for (const rel of inputs) {
+    const fileHash = createHash("sha256")
+      .update(readFileSync(path.join(REPO, ...rel.split("/")), "utf8").replaceAll("\r\n", "\n").replaceAll("\r", "\n"), "utf8")
+      .digest("hex");
+    hash.update(`${rel}\n${fileHash}\n`, "utf8");
+  }
+  assert.equal(hash.digest("hex"), emitted, "BUNDLE_REF recomputes independently over the real tree — the recorder's stamp and the bundle agree by construction, not by trust");
 });

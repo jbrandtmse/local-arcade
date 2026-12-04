@@ -122,15 +122,28 @@ export const MAX_STALL_CYCLES = 3;
 // --- recording rows (AD-26; consumed by 3.11/3.12) -----------------------------
 
 /** Periodic integrity-hash cadence, kernel ticks, for the AD-26 recording
- * format (one hash every 60 s of a 60 Hz session). derived-sizing; 3.11
- * re-verifies against the real format. */
+ * format (one hash every 60 s of a 60 Hz session). RE-VERIFIED at 3.11
+ * against the real format (measured@3.11 canonical scripted session —
+ * 108,000 ticks = 30 real minutes, moon-patrol shipped vocab, 7 runs
+ * including one 5-minute visitor-play stretch at the derivation's 2
+ * changes/s): the session carries 30 sample entries of ~40 B (the hash
+ * half is a fixed-length fnv1a64 hex) — ~1.2 KB of hash bytes per session,
+ * ~1% of the measured 118 KB session total, so the cadence row HOLDS.
+ * law-shape (the 3.11 default-cadence boundary legs ride the symbol). */
 export const RECORDING_HASH_CADENCE_TICKS = 3600;
 
-/** Recording byte budget per session, bytes. Derived arithmetic from the
- * AD-26 shape: tick-indexed input changes (~2 changes/s x ~24 B = ~48 B/s)
- * plus a hash every RECORDING_HASH_CADENCE_TICKS (~64 B) gives ~90 KB per
- * 30-minute session; the 1 MiB budget carries ~10x headroom.
- * derived-sizing; 3.11 re-verifies. */
+/** Recording byte budget per session, bytes. RE-VERIFIED at 3.11 against
+ * the real format: the 3.7 derivation estimated ~24 B per input-change
+ * entry; the REAL format records the whole declared-controls snapshot per
+ * change (measured ~172 B per entry on the shipped moon-patrol vocab —
+ * axes+buttons slots serialized verbatim). The canonical 30-minute session
+ * measured 117.8 KB (664 change entries + 35 samples + run overhead) — the
+ * 1 MiB budget holds at ~8.9x headroom on that mix; worst case CONTINUOUS
+ * visitor play at the derivation's 2 changes/s runs ~344 B/s ≈ 620 KB per
+ * 30 minutes, still under budget at ~1.7x (and the recorder truncate-seals
+ * the run at the budget, marking it overBudget — the ring never breaks the
+ * room). Values HOLD; derived-sizing@3.7, measured@3.11. law-shape (the
+ * budget-boundary legs ride the symbol). */
 export const RECORDING_BYTE_BUDGET_BYTES = 1048576;
 
 // --- comfort / look finals (DW-60 law shapes + DW-75) ---------------------------
