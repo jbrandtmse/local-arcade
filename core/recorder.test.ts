@@ -36,7 +36,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { stripComments } from "../ci/scan-support.mjs";
 import {
@@ -60,7 +60,9 @@ import { BUNDLE_REF } from "../generated/build-identity.ts";
 // and seat take as opts are exercised here through the REAL services.
 import { ATTRACT_DWELL_TICKS, createPatronScheduler, derivedSeed } from "./patrons/scheduler.ts";
 import { createSeatService, type SeatKeyMap } from "./seat.ts";
-import { createCabinetRuntime, cabinetPlacements } from "./room/cabinets.ts";
+import { cabinetAABB, createCabinetRuntime, cabinetPlacements } from "./room/cabinets.ts";
+// CR liveness legs: the gameEnded records the seat/scheduler systems forward.
+import type { EventRecord } from "./loop.ts";
 import type { PlayerController } from "./player.ts";
 import type { FigurePresenter } from "./patrons/presenter.ts";
 // QA degrade leg (I/O matrix device-quota row): the recorder wired over
@@ -678,6 +680,124 @@ test("GAP-A liveness (seat): sit / play / stand through the injected handle prod
   assert.equal(opened[0]!.seed, ENTRY.seed, "the re-opened attract resolves the registry seed through seedOf (AD-4 fallback proven at the seat tier, not just in the unit shape leg)");
 });
 
+// --- CR liveness: the two gameEnded FLIP sites and the seat Enter-restart
+// site. The GAP-A legs above put the boot, scheduler-launch, and seat
+// sit/stand sites under real execution; the census still only COUNTS the
+// flip sites (scheduler visitor-seated gameEnded, scheduler.ts:300–302;
+// seat not-busy gameEnded, seat.ts:483–485) and Enter-restart
+// (seat.ts:510–513). These legs walk the REAL services onto those branches.
+// The observable law is the seal-BEFORE-attract ORDER: a constant fake
+// hash hides a swapped pair, so the rig's stateHash keys on mode — the
+// sealed run's finalStateHash must be the OUTGOING mode's hash (mutation:
+// swap the seal and instance.attract() lines in either file and the hash
+// flips to the incoming mode's value — RED).
+
+const MODE_HASH: Record<InstanceMode, string> = { attract: "a".repeat(16), autoplay: "b".repeat(16), play: "c".repeat(16) };
+function modeKeyedInstance(): GameInstance {
+  let mode: InstanceMode = "attract";
+  return {
+    tick() {},
+    events() {
+      return [];
+    },
+    snapshot() {
+      return {};
+    },
+    stateHash: () => MODE_HASH[mode],
+    attract() {
+      mode = "attract";
+    },
+    autoplay() {
+      mode = "autoplay";
+    },
+    play() {
+      mode = "play";
+    },
+    mode: () => mode,
+  };
+}
+
+test("CR liveness (scheduler flip branch, census site scheduler.ts:300–302): a claimed, present handover makes the cabinet visitor-seated; the seated gameEnded seals the autoplay run BEFORE in-place attract() and reopens attract on the AUTHORED registry seed (chair law, AD-26)", () => {
+  const p = sinkProbe();
+  const recorder = createRunRecorder({ ring: p.sink, seedOf: (g) => (g === ENTRY.id ? ENTRY.seed : undefined) });
+  const instance = modeKeyedInstance();
+  const input: TickInput = { controls: {} };
+  recorder.open({ gameId: ENTRY.id, mode: "attract", instance, input }); // boot-attach equivalent (input stash for later opens)
+  const busyPlacement = cabinetPlacements.find((pl) => pl.busy === true && pl.gameId === ENTRY.id)!;
+  const box = cabinetAABB(busyPlacement);
+  let seated = false; // the stub chair becomes occupied at the handover — the stand law (seatedAt false) must not strand the flip
+  const scheduler = createPatronScheduler({
+    placements: cabinetPlacements,
+    seat: { takeOver: () => ((seated = true), true), seatedAt: () => seated },
+    player: { state: { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 } } as unknown as PlayerController, // present: inside the presence AABB
+    presenter: { react() {}, step() {} } as unknown as FigurePresenter,
+    recorder,
+  });
+  scheduler.track({ volumeId: busyPlacement.volumeId, gameId: ENTRY.id, instance, seed: ENTRY.seed!, impulses: {} });
+  for (let t = 1; t <= ATTRACT_DWELL_TICKS; t += 1) recorder.capture(t);
+  scheduler.dispatch([], ATTRACT_DWELL_TICKS); // dwell launch: attract sealed, autoplay opened
+  assert.deepEqual(openRuns(recorder).map((o) => o.mode), ["autoplay"], "the Patron has the machine");
+  scheduler.claimWait(busyPlacement.volumeId); // the Visitor queues at this machine
+  const ended = (tick: number): EventRecord => ({ gameId: ENTRY.id, tick, event: { type: "gameEnded", payload: null } });
+  scheduler.dispatch([ended(ATTRACT_DWELL_TICKS + 10)], ATTRACT_DWELL_TICKS + 10); // arbitration: presence + queue + takeOver -> visitor-seated (the record's flip half is consumed by the handover)
+  scheduler.dispatch([ended(ATTRACT_DWELL_TICKS + 20)], ATTRACT_DWELL_TICKS + 20); // game over while SEATED -> the flip branch
+  const sealed = p.sealedByGame.get(ENTRY.id) ?? [];
+  assert.equal(sealed.length, 2, "attract sealed at launch, the seated autoplay run sealed at the flip (the flip branch is LIVE, not just counted)");
+  assert.equal(sealed[1]!.mode, "autoplay");
+  assert.equal(sealed[1]!.finalStateHash, MODE_HASH.autoplay, "ORDER law: the seal samples while the instance is STILL autoplay — swap the seal/attract() pair at scheduler.ts:300–301 and this hash flips to the attract value");
+  assert.equal(sealed[1]!.fault, undefined, "a canonical gameEnded break is not a fault — no marker");
+  const opened = openRuns(recorder);
+  assert.equal(opened.length, 1, "the busy machine reopened its IN-PLACE attract run (the visitor stays seated; Enter restarts seat-local)");
+  assert.equal(opened[0]!.mode, "attract");
+  assert.equal(opened[0]!.seed, ENTRY.seed, "the flip reopens on the authored registry seed (st.seed is passed verbatim — the flip hands the instance no seed of its own)");
+  assert.equal(instance.mode(), "attract", "the instance is back in attract state after the flip");
+});
+
+test("CR liveness (seat flip + Enter restart, census sites seat.ts:483–485 / :510–513): the not-busy gameEnded flip seals the play run BEFORE in-place attract() and reopens attract on the registry seed; Enter then seals THAT attract run and opens a NEW play run on a fresh kernel roll (gate ruling 2: new run identity, not a continuation)", () => {
+  const p = sinkProbe();
+  const recorder = createRunRecorder({ ring: p.sink, seedOf: (g) => (g === ENTRY.id ? ENTRY.seed : undefined) });
+  let rolls = 0;
+  const instance = modeKeyedInstance();
+  const input: TickInput = { controls: {} };
+  recorder.open({ gameId: ENTRY.id, mode: "attract", instance, input }); // boot-attach equivalent
+  const player = {
+    state: { x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0 },
+    teleport(p2: { x: number; y: number; z: number; yaw: number; pitch: number }) {
+      player.state = { ...p2 };
+    },
+  } as unknown as PlayerController;
+  const keys: SeatKeyMap = {
+    axes: { move: { minus: ["ArrowLeft"], plus: ["ArrowRight"] } },
+    buttons: { start: ["Enter"], jump: ["KeyX"], fire: ["KeyZ"] },
+  };
+  const seat = createSeatService({ player, cabinets: createCabinetRuntime(), seedFn: () => 4000 + (rolls += 1), recorder }); // no busy opt: the not-busy flip law (1.5)
+  seat.track({ volumeId: "cabinet-B0", gameId: ENTRY.id, instance, input, controls: ENTRY.controls!, keys });
+  recorder.capture(10);
+  seat.handleInteract("cabinet-B0"); // coin door
+  seat.handleInteract("cabinet-B0"); // sit: attract sealed, play opened on the kernel roll 4001
+  assert.deepEqual(openRuns(recorder).map((o) => [o.mode, o.seed]), [["play", 4001]], "the visitor is playing");
+  recorder.capture(20);
+  seat.step({ levels: {}, edges: {} }, [{ gameId: ENTRY.id, tick: 21, event: { type: "gameEnded", payload: null } }]); // the not-busy flip
+  const sealed = p.sealedByGame.get(ENTRY.id)!;
+  assert.equal(sealed.length, 2, "attract sealed at the sit, play sealed at the flip (the flip site is LIVE)");
+  assert.equal(sealed[1]!.mode, "play");
+  assert.equal(sealed[1]!.finalStateHash, MODE_HASH.play, "ORDER law: the seal samples while the instance is STILL play — swap the seal/attract() pair at seat.ts:483–484 and this flips to the attract value");
+  let opened = openRuns(recorder);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0]!.mode, "attract");
+  assert.equal(opened[0]!.seed, ENTRY.seed, "the flip reopens attract on the registry seed through seedOf (the flip passes no seed)");
+  seat.step({ levels: {}, edges: { Enter: true } }, []); // Enter at attract: restart
+  assert.equal(sealed.length, 3, "the Enter restart sealed the just-flipped attract run (seal samples the attract state it is leaving)");
+  assert.equal(sealed[2]!.mode, "attract");
+  assert.equal(sealed[2]!.finalStateHash, MODE_HASH.attract, "the restart row is the in-place attract run");
+  assert.equal(sealed[2]!.seed, ENTRY.seed, "the restart row carries the authored seed it ran on");
+  opened = openRuns(recorder);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0]!.mode, "play", "Enter opened a NEW play run (ruling 2: fresh (gameId, openTick) identity)");
+  assert.equal(opened[0]!.seed, 4002, "the restart rolls a FRESH kernel seed (seedFn's second call — not the sit's 4001)");
+  assert.equal(instance.mode(), "play");
+});
+
 test("AC4 fault-hook family at the REAL guard tier: throw, injectFault, and the stall predicate each seal EXACTLY ONE recording under their own hook name; no double-seal, no entries past the seal (spec AC4 'one fault record, quarantine is permanent' — the stall half was never exercised through the recorder)", () => {
   let tick = 0;
   const p = sinkProbe();
@@ -791,6 +911,32 @@ test("AC3 identity legs: the emitted identity file exists, carries a 64-hex cons
   assert.match(src, /export const BUNDLE_REF = "[0-9a-f]{64}";/, "the generated module exports one 64-hex BUNDLE_REF");
   assert.equal(BUNDLE_REF.length, 64);
   assert.match(BUNDLE_REF, /^[0-9a-f]{64}$/);
+});
+
+test("AC3 distinctness law (spec AC3 heading; 3.10 ledger ruling \"buildRef stays 15749fb, the introducing commit\"): BUNDLE_REF and a SEALED run's bundleRef are distinct from EVERY shipped games/<id>/manifest.json buildRef — the run's bundle identity is the whole-bundle content address, never one game's per-manifest ref", () => {
+  const refs: string[] = [];
+  for (const d of readdirSync(path.join(REPO, "games"), { withFileTypes: true })) {
+    if (!d.isDirectory()) continue;
+    const manifestPath = path.join(REPO, "games", d.name, "manifest.json");
+    if (!existsSync(manifestPath)) continue;
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { buildRef?: unknown };
+    assert.equal(typeof manifest.buildRef, "string", `games/${d.name}/manifest.json carries a buildRef — 3.10 froze it at the introducing commit, so the comparison has both terms (mutation: rename it out of a manifest and this reds too)`);
+    refs.push(manifest.buildRef as string);
+  }
+  assert.ok(refs.length >= 1, "the games/ tier ships at least one manifest — the comparison is not vacuous over an empty census");
+  for (const ref of refs) {
+    assert.notEqual(BUNDLE_REF, ref, "BUNDLE_REF is the whole-bundle content address gen-registry's identity leg computes — if that leg ever degenerated into reusing a per-game manifest ref, this reds");
+  }
+  const p = sinkProbe();
+  const recorder = createRunRecorder({ ring: p.sink });
+  const input: TickInput = { controls: {} };
+  recorder.open({ gameId: "a", mode: "attract", instance: fakeInstance(), input });
+  recorder.seal("a");
+  const rec = p.sealedByGame.get("a")![0]!;
+  assert.equal(rec.bundleRef, BUNDLE_REF, "the sealed run stamps the generated const (the identity leg above)");
+  for (const ref of refs) {
+    assert.notEqual(rec.bundleRef, ref, "a sealed run's bundleRef never equals a manifest buildRef — 3.13's ingest validates bundleRef against KNOWN BUILDS; a manifest ref stamped as the bundle identity would pass as a build it is not (mutation: stamp the manifest buildRef literal in recorder.open() and the legs below red together)");
+  }
 });
 
 // --- AC6/PII: the recording carries only the promised fields -----------------

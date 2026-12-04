@@ -32,10 +32,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { stripComments } from "../ci/scan-support.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const MAIN = readFileSync(path.join(REPO, "core", "main.ts"), "utf8");
 const CONTAINMENT = readFileSync(path.join(REPO, "core", "containment.ts"), "utf8");
+// 3.11 CR (GAP-A idiom): the recorder census/registration pins count CODE,
+// never commented text — a comment that MENTIONS `recorder.open(` reddens a
+// raw-text pin (false red), and the scanner-based strip from
+// ci/scan-support.mjs is the one cure the DW-66 law names. Byte-substring
+// pins below stay on raw MAIN (they pin source bytes verbatim).
+const MAIN_CODE = stripComments(MAIN);
 
 function frameBody(src: string): string {
   // 1.9: frame() now lives inside bootArcade(), so its closing brace sits
@@ -775,15 +782,19 @@ test("3.11 recorder wiring (AD-26): the recorder system registers FIRST, main.ts
     MAIN.includes('loop.addSystem("recorder", () => recorder.capture(loop.tickCount));'),
     "the recorder is a registered kernel system stamping from loop.tickCount alone (AD-3 — it keeps no clock of its own)",
   );
-  const recorderAt = MAIN.indexOf('loop.addSystem("recorder"');
-  const entryAt = MAIN.indexOf('loop.addSystem("entry"');
-  const cabinetsAt = MAIN.indexOf('loop.addSystem("cabinets"');
+  const recorderAt = MAIN_CODE.indexOf('loop.addSystem("recorder"');
+  // FIRST among ALL kernel systems, not just before "entry"/"cabinets": the
+  // law main.ts:685 states is FIRST-among-systems, and a system registered
+  // above the recorder re-orders the capture stamp against that system
+  // (witness: an extra `loop.addSystem("preboot", ...)` above the recorder
+  // left the old two-name pin GREEN — the pin checked 2 of the 8 systems).
+  const systemNames = [...MAIN_CODE.matchAll(/loop\.addSystem\("([^"]+)"/g)].map((m) => m[1]!);
   assert.ok(
-    recorderAt >= 0 && entryAt > recorderAt && cabinetsAt > recorderAt,
-    "the recorder system is registered FIRST among the kernel systems — capture(t) runs before every game's sim-tick t on tick t, so a stamp means 'consumed by this tick' (mutation: move the registration below \"entry\" and every open/replay stamp shifts a tick — the recorder suite's stamp legs and this pin red together)",
+    recorderAt >= 0 && systemNames[0] === "recorder" && systemNames.length >= 3,
+    "the recorder system is registered FIRST among the kernel systems — capture(t) runs before every game's sim-tick t on tick t, so a stamp means 'consumed by this tick' (mutation: register ANY kernel system above \"recorder\" — including a new one — and this pin reds; the old pin watched only \"entry\"/\"cabinets\" and green-passed a system above the recorder)",
   );
-  assert.equal((MAIN.match(/recorder\??\.open\(/g) ?? []).length, 1, "AC1 census: exactly ONE open site in main.ts (the boot-attach loop) — Story 3.12's replay must enter a NEW site, and widening THIS pin is a deliberate law change, never a silent one");
-  assert.equal((MAIN.match(/recorder\??\.seal\(/g) ?? []).length, 0, "main.ts opens at boot and never seals — run ends belong to the seat/scheduler boundaries (mutation: a boot-time seal would end the tick-0 attract run before its first sim-tick)");
+  assert.equal((MAIN_CODE.match(/recorder\??\.open\(/g) ?? []).length, 1, "AC1 census: exactly ONE open site in main.ts (the boot-attach loop), counted on comment-STRIPPED code (GAP-A idiom — a comment MENTIONING recorder.open( does not join the census, and NEUTRALIZING the live site by commenting it out drops the count to 0 and reds) — Story 3.12's replay must enter a NEW site, and widening THIS pin is a deliberate law change, never a silent one");
+  assert.equal((MAIN_CODE.match(/recorder\??\.seal\(/g) ?? []).length, 0, "main.ts opens at boot and never seals (same stripped counting) — run ends belong to the seat/scheduler boundaries (mutation: a boot-time seal would end the tick-0 attract run before its first sim-tick)");
   assert.ok(MAIN.includes("for (const [gameId, instance] of instances) {"), "the boot-attach open iterates the ATTACHED instances — a boot-faulted entry never reached the map, so it gets no recording (matrix row 1, AC3)");
   assert.ok(
     MAIN.includes("console.error(`[supervisor fault] tick=${entry.tick} id=${entry.errorId}: ${entry.message}`);"),
