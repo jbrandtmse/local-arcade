@@ -7,11 +7,14 @@
 // seated Visitor's machine un-gated, and the replay face really advances
 // at system tier THROUGH culling (3.13's GAP-C legs keep their bite).
 //
-// Two tests, two boots:
+// Three tests, three boots:
 //  TEST 1 (the culled room): sleep/pulse/approach/cone/audio-interlock/sit/
 //  replay-through-culling, all against one boot the visitor teleports
 //  through.
-//  TEST 2 (replay purity, AC4(i)/AC3(ii) at the room tier): a boot where
+//  TEST 2 (DW-35's second arm, EXECUTED): a webglcontextlost event fired on
+//  the live room canvas — the boot shim's addEventListener is a no-op, so
+//  the tripwire's executed home is this tier (the main-glue pin's own word).
+//  TEST 3 (replay purity, AC4(i)/AC3(ii) at the room tier): a boot where
 //  the visitor NEVER teleports — spawn sits inside the near radius, so
 //  every run in it is continuously-awake (a 50 ms SAMPLER asserts the wake
 //  advance flag reads TRUE at EVERY sampled tick — the CAP-18 clause this
@@ -32,7 +35,10 @@
 // Loud-skip without Chrome (the replay-browser-qa idiom). Mutation bite
 // (pre-named, spec witness 6): neuter the approach gate (advance never
 // re-true at near) -> the hash-resume leg REDS; plant the audit flag into
-// these boots -> the sleep legs REDS (the default posture IS the witness).
+// these boots -> the sleep legs REDS (the default posture IS the witness);
+// neuter the webglcontextlost registration (rename the event string at
+// core/main.ts:1173) -> TEST 2 reddens at the ONE-receipt assert (rec
+// comes back empty) — the CR bite witness, plant restored byte-exact.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -325,6 +331,69 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
     assert.ok(face1 !== STUB_HASH && face2 !== STUB_HASH && face3 !== STUB_HASH, "no sample read the Dead-Machine quarantine stub — CAP-7 through culling");
     assert.notEqual(face1, face2, "the replayed face advanced past culling (plant: gate the replay system -> the 3.13 GAP-C hash-advance leg REDS — spec witness 6)");
     assert.notEqual(face2, face3, "…and again — every tick, system tier, while the incumbent sleeps");
+  } finally {
+    await browser.close().catch(() => undefined);
+    await vite.close();
+  }
+});
+
+test("Story 3.14 room tier (DW-35's second arm, EXECUTED): a webglcontextlost fired on the live room canvas synthesizes exactly ONE receipt at hook \"render\", mounts the terminal workbench exactly ONCE (room canvas out, panel canvas in), no render is ever retried (one-shot latch + frame guard — never a per-frame flood), the kernel loop keeps ticking behind the panel, and a second loss event books its own receipt but cannot remount", {
+  timeout: 180_000,
+  skip: haveBrowser ? false : "loud skip: no Chrome binary — webglcontextlost is a browser DOM event; its registration is source-pinned (main-glue), its execution needs the live canvas (the boot shim's addEventListener is a no-op — this tier is the arm's executed home)",
+}, async () => {
+  const { vite, browser, cdp, s, waitPage } = await bootRoom();
+  const ev = (expr: string) => cdp.evaluate(expr, s, { awaitPromise: true });
+  // The body-child canvas census — the exact scope the workbench law binds
+  // (workbench.ts's ONE removeChild + ONE appendChild are body's), so a
+  // nested or detached canvas can never count or hide.
+  const census = `Array.from(document.body.children).filter((el) => el.tagName === "CANVAS").length`;
+  try {
+    await ev("window.arcadeDebug.sitePage.close()"); // the page owns the keyboard while open (2.5 law); the canvas census is the room's alone
+    assert.equal(await ev("window.arcadeDebug.entry.state().framesRendered > 0"), true, "frames are marked before the loss (bootRoom already saw phase control) — a pre-first-frame wedge stays the entry stall law's (entry.ts byte-untouched; the listener's framesRendered guard is exactly that boundary)");
+    const grabbed = await ev(`(() => { const c = document.querySelector('canvas[role="img"]'); if (c == null) return false; window.__dw35Canvas = c; return true; })()`);
+    assert.equal(grabbed, true, 'the live room canvas carries the entry label pair (role="img", the 2.5 law) — the tripwire is registered on THIS element (core/main.ts:1173)');
+    assert.equal(await ev(census), 1, "exactly ONE body canvas before the loss — the <=1-canvas law's healthy state, so every count below can only move through the mount path");
+    const pre = (await ev("window.arcadeDebug.loop.supervisor.faults.map((f) => f.hook)")) as string[];
+    assert.equal(pre.length, 0, `a healthy DEFAULT-posture boot carries ZERO supervisor faults (found: ${pre.join(",") || "none"}) — every receipt below is the tripwire's doing, nothing else`);
+    // Fire the event on the live element. cancelable: true mirrors the real
+    // WebGLContextEvent (a plain Event is faithful — the shipped listener
+    // reads no event fields). OBSERVED, deliberately not asserted: the
+    // dispatch reads back CANCELED — three's own WebGLRenderer registers a
+    // webglcontextlost listener that calls preventDefault (three machinery
+    // pre-dating 3.14, untouched by this story). That is NOT the tripwire's
+    // cancel: main.ts's listener never calls preventDefault (the source's
+    // no-restore posture), and the terminal law holds THROUGH three's
+    // restore-request either way — the canvas is detached by the mount and
+    // frame() returns at the guard, so a restored context never redraws the
+    // fiction. Pinning three's cancel would bind the leg to a three minor
+    // version, not to a story law — the receipts/mount censuses below are
+    // the witnesses.
+    await ev(`window.__dw35Canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }))`);
+    const rec = (await ev(`window.arcadeDebug.loop.supervisor.faults.filter((f) => f.hook === "render").map((f) => ({ errorId: f.errorId, message: f.message }))`)) as Array<{ errorId: string; message: string }>;
+    assert.equal(rec.length, 1, "exactly ONE synthesized receipt at hook render — the invoke-a-throw idiom (containment.ts:137-146) EXECUTED at the browser tier (the boot-tier leg plants a shim render throw; THIS leg fires the real event through the shipped listener)");
+    assert.equal(rec[0]!.errorId, "core.render.render#1", "the receipt carries the whole-scene gameId (the loop-systems idiom, never a game's) and #1 on the ring's counter (the zero-faults census above pins the pre-state)");
+    assert.equal(rec[0]!.message, "webglcontextlost: the GL context is gone (DW-35 tripwire)", "the tripwire's message rides the receipt verbatim");
+    await waitPage(`document.querySelector('canvas[role="img"]') === null && window.__dw35Canvas.isConnected === false`, 5_000, 'the room canvas is OUT of the DOM (mountWorkbench\'s remove-first law, executed against the context-loss receipt — the same mountWorkbench call site the 2.5 law pins)');
+    assert.equal(await ev(census), 1, "exactly ONE body canvas after the mount — the workbench panel REPLACED the room (remove-first, append-second: the <=1-canvas law at the browser tier)");
+    assert.equal(await ev(`document.body.querySelector("canvas") !== window.__dw35Canvas`), true, "the standing canvas is the panel's, not the room's (identity compare — a census that merely stayed 1 by luck reddens here)");
+    // No render is ever retried: every following frame returns at the
+    // workbenchMounted guard. The loop keeps stepping behind the panel
+    // (AD-15's tick posture) — the room never crashes; the panel's Reload
+    // is the user's only way back.
+    const tick0 = (await ev("window.arcadeDebug.loop.tickCount")) as number;
+    await sleep(400);
+    assert.equal(await ev(`window.arcadeDebug.loop.supervisor.faults.filter((f) => f.hook === "render").length`), 1, "still exactly ONE render receipt across 400 ms of live frames — the one-shot latch + the frame guard own the once-posture (never a per-frame fault flood into the 64-record ring)");
+    assert.ok(((await ev("window.arcadeDebug.loop.tickCount")) as number) > tick0, "the kernel loop keeps stepping behind the panel (AD-15: DW-35 contains the RENDER, never the tick)");
+    // The one-shot latch spans events too: a second (synthetic) loss books
+    // its own receipt but finds the latch already armed. Two REAL losses
+    // need a context restore between them — the no-preventDefault posture
+    // above forbids one — so the re-dispatch pins the latch directly (the
+    // boot-tier double-fire plant's room-tier twin: exactly ONE mount
+    // across both arms, receipts ride distinct events, never frames).
+    await ev(`window.__dw35Canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }))`);
+    assert.equal(await ev(census), 1, "still exactly ONE body canvas — the second loss found the latch armed (never a second mount)");
+    assert.equal(await ev(`document.body.querySelector("canvas") !== window.__dw35Canvas`), true, "the room canvas never came back — the workbench phase is TERMINAL on every path");
+    assert.equal(await ev(`window.arcadeDebug.loop.supervisor.faults.filter((f) => f.hook === "render").length`), 2, "receipts ride distinct EVENTS, not frames: the second synthetic loss booked its own wedge and changed nothing else (the DW-3 ring holds it; the terminal posture is unchanged)");
   } finally {
     await browser.close().catch(() => undefined);
     await vite.close();
