@@ -307,6 +307,10 @@ const LAW_OVERLAYS = [
   // single config module — the git-HEAD clone predates core/tuning.ts.
   "core/tuning.ts",
   "core/main.ts",
+  // Story 3.14 (ruling 12): main.ts boots the wake core (createWakeSystem +
+  // the kernel wake system) — the boot chain follows main.ts's import graph,
+  // so wake.ts joins the overlay per the list's own header law (:23-25).
+  "core/wake.ts",
   // Story 3.12: main.ts boots the replay service — the clone follows the
   // boot chain (replay.ts pulls the contract seam's replayer re-export), so
   // the three boot-chain deltas overlay alongside main.ts (HEAD bytes would

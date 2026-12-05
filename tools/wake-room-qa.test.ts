@@ -13,11 +13,19 @@
 //  through.
 //  TEST 2 (replay purity, AC4(i)/AC3(ii) at the room tier): a boot where
 //  the visitor NEVER teleports — spawn sits inside the near radius, so
-//  every run in it is continuously-awake — the card's first sealed CLEAN
-//  row is exported through the sanctioned claimCheck read, written to a
-//  temp file, and re-driven by the SHIPPED CLI: exit 0, "reproduced — N
-//  recorded hashes matched". This is CAP-18's scoped guarantee executed on
-//  live bytes (the slept-through superset stays the spec's STATED matrix
+//  every run in it is continuously-awake (a 50 ms SAMPLER asserts the wake
+//  advance flag reads TRUE at EVERY sampled tick — the CAP-18 clause this
+//  claim stands on; QA GAP cure) — the card's SEALED CLEAN offer, waited
+//  for with a SPAN BAR (samples spanning at least one
+//  IDLE_PULSE_PERIOD_TICKS), is exported through the sanctioned claimCheck
+//  read, written to a temp file, and re-driven by the SHIPPED CLI: exit 0,
+//  "reproduced — N recorded hashes matched". The span bar is the cure: the
+//  FIRST sealed offer is the 6-tick attract row with ONE sample at tick 0,
+//  which re-derives bit-identically under ANY gate posture (QA GAP finding:
+//  a pulse-throttled gate left that row green — the purity claim was
+//  vacuous on it). The Patron autoplay row (~240 ticks, samples every 40)
+//  is the non-vacuous witness. This is CAP-18's scoped guarantee executed
+//  on live bytes (the slept-through superset stays the spec's STATED matrix
 //  row — no fake green here; a run that DID sleep is exactly the test-1
 //  session, and its rows are never claimed to reproduce).
 //
@@ -279,6 +287,19 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
     const stCone = (await ev("window.arcadeDebug.wake.state()")) as { awakeIds: string[] };
     assert.ok(stCone.awakeIds.includes(VID), "the cone leg holds it in the awake set beyond the radius");
 
+    // --- ruling 14 (QA confirmation leg, landed): the audio chain read-backs
+    // are REAL measured values, not a near/far binary. At this 10 m cone pose
+    // the same chain row reads an INTERMEDIATE distanceM (between the far and
+    // the near measurement) and a still-served budget seat off the floor —
+    // the Manager measures the SAME ear/speaker geometry along the ladder the
+    // wake predicate decides on. A read-back that only knew "near vs far"
+    // reddens here; so does the --autoplay-policy flag masking the interlock
+    // (the graphRunning assert above fails LOUDLY instead of skipping). ---
+    const chainCone = (await ev(`window.arcadeDebug.audio.state().chains.find((c) => c.volumeId === ${JSON.stringify(VID)})`)) as { distanceM: number; gain: number; audible: boolean };
+    assert.ok(chainCone.distanceM > NEAR_RADIUS_M && chainCone.distanceM < 12, `the cone pose reads an intermediate chain distanceM (${String(chainCone.distanceM)} m) — the read-back MEASURES the ear-speaker range along the ladder (ruling 14), not a near/far flag`);
+    assert.ok(chainCone.gain > 0, "10 m inside the cone still holds a budget seat (inside CULL_RADIUS_M, within nearest-N) — the gain row rides the SAME awake decision, off the floor at an intermediate rung");
+    assert.equal(chainCone.audible, true, "audible at the cone pose with the graph running — the autoplay flag ENABLES the audible half it cannot fake (gain/audible come from the budget law, asserted zero at the far pose above)");
+
     // --- AC6(iv): the replay face advances THROUGH culling at system
     // tier. Sleep the incumbent (far+blind again), run the l2 replay-live
     // fault law, enter the replay, sample the swapped face. 3.13's GAP-C
@@ -310,8 +331,8 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
   }
 });
 
-test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live session (the visitor NEVER teleports — spawn sits inside the near radius, so the gate never closes) seals a CLEAN row whose bytes the SHIPPED CLI reproduces — exit 0, every recorded hash matched at its tick (CAP-18's scoped guarantee executed, not asserted)", {
-  timeout: 240_000,
+test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live session (the visitor NEVER teleports — the wake advance flag is SAMPLED TRUE across the whole session) seals a CLEAN row whose samples span at least one pulse period and whose bytes the SHIPPED CLI reproduces — exit 0, every recorded hash matched at its tick (CAP-18's scoped guarantee executed, not asserted; the span bar is the QA GAP cure for the vacuous one-sample attract row)", {
+  timeout: 420_000,
   skip: haveBrowser ? false : "loud skip: no Chrome binary — the purity leg re-drives a live sealed row through tools/replay.mjs",
 }, async () => {
   const { vite, browser, cdp, s, waitPage } = await bootRoom();
@@ -319,16 +340,43 @@ test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live se
   try {
     // NO teleport, NO E-press, NO gesture in this test: the whole session
     // is continuously-awake by posture (the default-posture spawn leg
-    // above proved the near radius holds it). The row this session seals
-    // is therefore a continuously-awake run — the CAP-18 clause the
-    // bit-exact claim covers.
+    // above proved the near radius holds it). The premise is now SAMPLED,
+    // not asserted: the 50 ms in-page sampler latches __qaWakeFalse the
+    // moment the Cabinet's wake advance flag reads non-TRUE at any sample
+    // — the witness that this session qualifies for CAP-18's "no relevant
+    // sim slept" clause and the FIRST witness a neutered gate reddens.
+    // QA GAP cure (dev-gate witness run): this leg used to re-drive the
+    // card's FIRST sealed offer — the 6-tick attract row, ONE sample at
+    // tick 0 — which reproduces bit-identically under ANY gate posture
+    // (a pulse-throttled gate left it green: the purity claim was vacuous
+    // on that row). The offer is now awaited with a SPAN BAR: recorded
+    // stateHash samples spanning at least one full IDLE_PULSE_PERIOD_TICKS
+    // (the Patron autoplay row — the committed fixture's scale is ~240
+    // ticks with samples every 40 — so any implementation that dilates a
+    // continuously-awake instance forks the hashes inside the span). The
+    // row this session seals is therefore a continuously-awake run long
+    // enough for the bit-exact claim to bite — the CAP-18 clause the
+    // claim covers.
     const vidQ = JSON.stringify(VID);
-    await waitPage(`window.arcadeDebug.claimCheck.view(${vidQ}).row != null`, 120_000, "the card's first sealed CLEAN offer (the boot attract/autoplay seal)");
+    await cdp.evaluate(
+      `(() => { const w = window; w.__qaWakeFalse = false; const iv = setInterval(() => { if (w.arcadeDebug.wake.state().advance[${vidQ}] !== true) w.__qaWakeFalse = true; }, 50); w.__qaWakeStop = () => clearInterval(iv); return true; })()`,
+      s,
+    );
+    await waitPage(
+      `(() => { const r = window.arcadeDebug.claimCheck.view(${vidQ}).row; return r != null && r.fault === undefined && r.stateHashes.length >= 2 && r.stateHashes[r.stateHashes.length - 1].tick - r.stateHashes[0].tick >= ${String(IDLE_PULSE_PERIOD_TICKS)}; })()`,
+      240_000,
+      "a sealed CLEAN offer whose recorded samples span >= one IDLE_PULSE_PERIOD_TICKS (the Patron autoplay row — the QA GAP-cure span bar: the first 6-tick attract offer carries one sample at tick 0 and re-derives under any gate posture, so it can never carry this claim)",
+    );
+    await cdp.evaluate(`window.__qaWakeStop()`, s);
+    assert.equal(await cdp.evaluate(`window.__qaWakeFalse`, s), false, "the wake advance flag read TRUE at every sampled tick of the session — the run this row records is continuously-awake (the CAP-18 clause this leg's claim stands on; mutation: any posture that suspends a near-awake Cabinet — the pulse-only gate plant — reddens HERE first, and on the dilated hashes below)");
     const row = (await cdp.evaluate(`window.arcadeDebug.claimCheck.view(${vidQ}).row`, s, { awaitPromise: true })) as RunRecording | null;
     assert.ok(row != null, "the offer row read back as null");
     assert.equal(row.fault, undefined, "the purity row is CLEAN (a fault row is replay-live's seat, not this leg's)");
     assert.equal(row.bundleRef, BUNDLE_REF, "the live row carries the CURRENT BUNDLE_REF constant (the witnesses read the imported constant, never a hardcoded ref — AC10(iii) posture at the room tier)");
-    assert.ok(row.stateHashes.length >= 1, "the row carries recorded stateHash samples (a scan/replay over an empty sample set would be vacuous)");
+    assert.ok(
+      row.stateHashes.length >= 2 && row.stateHashes[row.stateHashes.length - 1]!.tick - row.stateHashes[0]!.tick >= IDLE_PULSE_PERIOD_TICKS,
+      "the node-side re-check of the span bar: the row the CLI re-drives spans a full shared-pulse period (any gate that dilates a continuously-awake instance forks recorded-vs-replayed hashes inside it)",
+    );
     const dir = mkdtempSync(path.join(os.tmpdir(), "wake-room-qa-purity-"));
     tempDirs.push(dir);
     const file = path.join(dir, "awake-live-row.rec.json");
