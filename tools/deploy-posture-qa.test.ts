@@ -250,6 +250,11 @@ test("AC9 authority scan over the workflows: every workflow except deploy.yml ho
     if (f !== "deploy.yml") {
       assert.ok(!text.includes("secrets."), `${f} consumes secrets — deploy authority escaped into the gate path (the AC9(i) planted witness; ci-config's own ci.yml pin at its secrets leg redds in lockstep)`);
       assert.ok(!/\b(rsync|ssh|scp)\b/.test(text), `${f} names a deploy verb — the Never-list home for this file (AC9(ii)'s planted "run: bash deploy/deploy.sh" shape; ci-config's Never-list redds with it)`);
+      // QA fix (Story 3.15): the 3.2 Never-list words do not cover the
+      // "invoke the deploy SCRIPT" shape — a planted `run: bash
+      // deploy/deploy.sh` stayed GREEN at 8cd473b. This leg closes it: no
+      // gate-path workflow may reference a deploy/** script path.
+      assert.ok(!/deploy\/[A-Za-z0-9._/-]*\.sh/.test(text), `${f} invokes a deploy/** script — the deploy verb's single home is deploy.yml running deploy.sh (AC9(ii)'s planted witness; the script-invocation shape the word-lists miss)`);
       continue;
     }
     // deploy.yml: the ONLY home for deploy authority (Decided 2) — and
@@ -270,11 +275,22 @@ test("AC9 authority scan over the workflows: every workflow except deploy.yml ho
 
 test("Decided 1 machine check: no test under tools/** or ci/** execs a deploy script, an ssh/scp/rsync command, or any outward verb", () => {
   const suspects: string[] = [];
+  // QA (Story 3.15): the patterns close EVERY command shape the spec's
+  // AC9(iii) witness names — string form AND array form. The original pair
+  // missed spawnSync("ssh", [...]) (the quoted verb ending at its own
+  // quote, not at whitespace) and execFileSync("bash", ["deploy/x.sh"])
+  // (a wrapper interpreter whose ARGS name the script — still an exec of
+  // it). Both plants stayed GREEN at 8cd473b; the widened pair reddens on
+  // all four probe shapes.
   const patterns: Array<[string, RegExp]> = [
     // spawn/exec whose COMMAND argument names a deploy/ script
     ["exec of a deploy/** script", /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(\s*(?:process\.execPath\s*,\s*\[?\s*)?["'`][^"'`\]]*deploy[\\/]/],
-    // spawn/exec of the ssh/scp/rsync verbs directly
-    ["exec of ssh/scp/rsync", /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(\s*["'`]?(?:ssh|scp|rsync)\s/],
+    // spawn/exec carrying a deploy/** script in the ARGS array (the `bash deploy/deploy.sh` shape — the interpreter wrapper does not launder the exec)
+    ["exec of a deploy/** script via ARGS", /\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*["'`][^"'`]*["'`]\s*,\s*\[?\s*["'`][^"'`\]]*deploy[\\/]/],
+    // spawn/exec of the ssh/scp/rsync verbs directly — string form (verb
+    // followed by a space inside the command) OR array form (the quoted
+    // verb closed and followed by , or ))
+    ["exec of ssh/scp/rsync", /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(\s*\[?\s*["'`]?(?:ssh|scp|rsync)(?:["'`]\s*[,)]|\s)/],
     // a quoted command string that IS an outward verb handed to any runner
     ["quoted outward command string", /(?:run|cmd|command)[^\n]{0,40}["'`](?:ssh|scp|rsync)\s/],
   ];

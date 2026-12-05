@@ -450,6 +450,12 @@ test("cross-workflow authority scan: deploy.yml is the ONLY workflow consuming s
   for (const [label, text] of [["ci.yml", gateText], ["room-regression-scheduled.yml", scheduledText]] as const) {
     assert.ok(!text.includes("secrets."), `${label} consumes secrets — deploy authority escaped the one workflow allowed to hold it (AC9(i)'s planted witness, red here)`);
     assert.ok(!/\b(rsync|ssh|scp)\b/.test(text), `${label} names a deploy verb — the authority lives in deploy.yml invoking deploy.sh, never inline (red here)`);
+    // QA fix (Story 3.15): the 3.2 Never-list (byte-unchanged above) word-
+    // matches git push/surge/rsync/... — it does NOT see the script-invocation
+    // shape, and the planted `run: bash deploy/deploy.sh` (AC9(ii)) stayed
+    // GREEN there. This leg carries the missing teeth: no gate-path workflow
+    // may reference a deploy/** script path at all.
+    assert.ok(!/deploy\/[A-Za-z0-9._/-]*\.sh/.test(text), `${label} invokes a deploy/** script — deploy authority lives ONLY in deploy.yml running deploy.sh (AC9(ii)'s planted "run: bash deploy/deploy.sh" witness, red here)`);
   }
   const named = new Set(["DROPLET_HOST", "DROPLET_USER", "DROPLET_SSH_KEY", "DROPLET_KNOWN_HOSTS"]);
   const refs = [...deployText.matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!);
