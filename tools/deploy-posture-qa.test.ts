@@ -55,6 +55,20 @@ const unit = () => readRepoText(UNIT_PATH);
 const EXACT_IF =
   "(github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.LAUNCH_GATE == 'open'";
 
+// The hermetic executed-git idiom of ci/ci-config.test.ts (:139-169,
+// reused by AC4(iv) below): a deliberately-ABSENT GIT_CONFIG_GLOBAL /
+// GIT_CONFIG_SYSTEM pair plus an explicit core.autocrlf=false — a global
+// line-ending or attribute setting on the runner can neither rewrite the
+// witnessed bytes nor leak warnings into the run. Shared by the
+// index-blob leg (AC4(iv)) and the DW-95 attribute-RESOLUTION leg.
+const NO_GIT_CONFIG = path.join(REPO, "ci", "no-such-git-config-hermetic"); // deliberately absent
+function gitHermetic(...gitArgs: string[]): string {
+  return execFileSync("git", ["-c", "core.autocrlf=false", "-C", REPO, ...gitArgs], {
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: NO_GIT_CONFIG, GIT_CONFIG_SYSTEM: NO_GIT_CONFIG },
+  });
+}
+
 test("the deploy templates exist (mutation: delete any one — the public posture loses its repo-side home and its owner runbook, red here)", () => {
   for (const [label, p] of [
     ["deploy/nginx/arcade.conf", CONF_PATH],
@@ -190,7 +204,7 @@ test("AC4/AC7 the systemd unit starts the ingest with the DW-109 flag pair: --po
   const remoteDestPaths = [...deploySh().matchAll(/"\$\{REMOTE\}:([^"]+)"/g)].map((m) => m[1]!.replace(/\/$/, ""));
   assert.ok(remoteDestPaths.length >= 2, "both rsync remote destinations parse out of deploy.sh (the delete scope this leg keeps the store OUTSIDE of)");
   for (const dest of remoteDestPaths) {
-    assert.ok(!store!.startsWith(`${dest}/`) && store !== dest, `the store ${store} must sit OUTSIDE every rsync'd --delete destination ${dest} (AC4(iii): reports survive the droplet-sync; retention itself is DW-110's burndown concern, untouched here)`);
+    assert.ok(!store!.startsWith(`${dest}/`) && store !== dest, `the store ${store} must sit OUTSIDE every rsync'd --delete destination ${dest} (AC4(iii): reports survive the droplet-sync; the retention law settled at DW-110 — the documented bounded store, pinned by the DW-110 leg below)`);
   }
   assert.ok(!store!.startsWith("report-store"), "the store is absolute-path infra, not the excluded cwd default");
 });
@@ -336,17 +350,10 @@ test("rsync appears ONLY in deploy/** — the single deploy verb home (mutation:
 });
 
 test("AC4(iv) the rsync'd scripts carry LF in the INDEX (git show :path — no \\r bytes; the .gitattributes rows below make that true on every checkout — the planted CRLF-commit witness reds here)", () => {
-  const dir = path.join(REPO, "ci");
-  const noConfig = path.join(dir, "no-such-git-config-hermetic"); // deliberately absent — the ci-config :139-169 env idiom
-  const git = (...args: string[]): string =>
-    execFileSync("git", ["-c", "core.autocrlf=false", "-C", REPO, ...args], {
-      encoding: "utf8",
-      env: { ...process.env, GIT_CONFIG_GLOBAL: noConfig, GIT_CONFIG_SYSTEM: noConfig },
-    });
   for (const rel of ["deploy/deploy.sh", "deploy/provision.sh", "deploy/nginx/arcade.conf", "deploy/systemd/arcade-report-ingest.service"]) {
     let blob: string;
     try {
-      blob = git("show", `:${rel}`);
+      blob = gitHermetic("show", `:${rel}`);
     } catch {
       assert.fail(`git show :${rel} has no INDEX blob — the file is not staged (mutation witness: a CRLF-staged script without the .gitattributes row carries \\r into the index and the check below reddens — an owner rsyncing CRLF bash dies at the shebang)`);
     }
@@ -355,6 +362,22 @@ test("AC4(iv) the rsync'd scripts carry LF in the INDEX (git show :path — no \
   const attrs = readRepoText(path.join(REPO, ".gitattributes"));
   for (const row of ["deploy/**/*.sh text eol=lf", "deploy/**/*.conf text eol=lf", "deploy/**/*.service text eol=lf"]) {
     assert.ok(attrs.includes(row), `.gitattributes carries \`${row}\` (mutation: delete the row, stage a CRLF byte, and the index-blob leg above reddens — AC4(iv))`);
+  }
+});
+
+test("DW-95 the .mjs/.json/.yml EOL pins join the deploy-era set and RESOLVE: the three whole-tree rows (*.mjs / *.json / *.yml, Story 3.16 — DW-95's fixed row set, not every tracked text type) are pinned, and git check-attr says text: set + eol: lf for a representative path of each (the rows exist AND reach their patterns — the resolution leg is what a row-listing pin cannot witness; every blob is already i/lf, so the law adds zero renormalization: the 19 files that held w/crlf worktree bytes at this story's verification flip on re-checkout only, stated, never asserted against live bytes — an assertion against the current worktree would make the suite checkout-order-dependent, Decided 3) (mutation: delete any row below — the row pin reddens AND that representative's check-attr falls to unspecified, so the resolution leg reddens too — AC2)", () => {
+  const attrs = readRepoText(path.join(REPO, ".gitattributes"));
+  for (const row of ["*.mjs text eol=lf", "*.json text eol=lf", "*.yml text eol=lf"]) {
+    assert.ok(attrs.includes(row), `.gitattributes carries \`${row}\` (DW-95: the tooling + data surface joins the deploy set; mutation: delete the row — the check-attr resolution below reddens with it)`);
+  }
+  const out = gitHermetic("check-attr", "text", "eol", "--", "services/report-ingest/server.mjs", "ci/l1-budgets.json", ".github/workflows/ci.yml");
+  for (const [rel, label] of [
+    ["services/report-ingest/server.mjs", "*.mjs"],
+    ["ci/l1-budgets.json", "*.json"],
+    [".github/workflows/ci.yml", "*.yml"],
+  ] as const) {
+    assert.ok(out.includes(`${rel}: text: set`), `${rel} resolves text: set via the ${label} row (mutation: delete the row — git reports the attribute unspecified and this reddens — AC2's falsifiable leg)`);
+    assert.ok(out.includes(`${rel}: eol: lf`), `${rel} resolves eol: lf via the ${label} row (LF in index AND worktree on every author platform)`);
   }
 });
 
@@ -367,6 +390,18 @@ test("AC4/AC8 the README is the owner runbook: boundary (owner-executed), the la
   assert.match(text, /arcade-reports/, "the report pull names the store dir (the scp pull is an owner read, never a repo verb)");
   assert.match(text, /owner/i, "the owner-execution boundary is IN the file (Decided 1's boundary row verbatim where the operator reads it)");
   assert.match(text, /nginx -v/, "the live nginx-version proof is the owner's command (Decided 8: repo floor, owner proof)");
+});
+
+test("DW-110 (Story 3.16, Decided 1 ratified): the report store is a DOCUMENTED BOUNDED STORE — the README states the retention law, the never-deletes contract, an EXECUTABLE replay-verify step (unwrap the store envelope, then the real CLI `tools/replay.mjs`), and the explicit clear step (pull -> verify -> clear), and services/report-ingest/server.mjs carries the never-prunes header contract line; content pins, zero behavior change (the store's bound is the owner's runbook cadence, NOT code: a startup/keep-last-N prune would silently destroy reports the owner has not yet pulled — the droplet's ONLY non-reproducible state, README rebuild law). (mutation: delete the README law sentence, the verify-step command, the clear-step command, or the server.mjs contract line and the matching assert below reddens — AC6)", () => {
+  const readme = readRepoText(README_PATH);
+  assert.match(readme, /DOCUMENTED\s+BOUNDED STORE/, "the README names the settled posture verbatim (Decided 1; mutation: revert to the DW-110 defer sentence and this reddens)");
+  assert.match(readme, /NEVER deletes or prunes/i, "the README states the never-deletes contract (planted removal -> RED)");
+  assert.match(readme, /tools\/replay\.mjs/, "the verify step names the REAL replay CLI file — the law's verify half must EXECUTE: `node tools/replay` (no extension) dies MODULE_NOT_FOUND (mutation: drop the .mjs and this reddens)");
+  assert.match(readme, /JSON\.stringify\(d\.recording/, "the verify step unwraps the store envelope before replay — the CLI law is one bare recording per file (tools/replay.mjs:29) and loadRecording refuses an envelope at gameId (replayer.ts:88) (mutation: delete the unwrap command and the as-written verify REDs here)");
+  assert.match(readme, /find \/srv\/arcade-reports -name "\*\.json" -delete/, "the runbook carries the EXPLICIT clear step — pull, verify, then clear is the whole retention law (planted removal -> RED)");
+  const server = readRepoText(path.join(REPO, "services", "report-ingest", "server.mjs"));
+  assert.match(server, /NEVER deletes or prunes/i, "the ingest's header carries the one never-prunes contract line (Decided 1: header line only, zero behavior change; mutation: delete the line and this reddens — the store law loses its falsifiable seat)");
+  assert.match(server, /pull → verify → clear/, "the header names the owner's runbook cadence as the store's bound (the never-split pair: README clear step <-> server.mjs contract line)");
 });
 
 test("deploy.yml trigger shape + the one artifact name identity + every invoked script exists (the ci-config suite owns the Actions pins and the if-string byte — this leg owns the artifact identity pair, AC1(ii))", () => {

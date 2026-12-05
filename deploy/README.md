@@ -68,8 +68,37 @@ The ingest answers `POST /api/report` only; nginx rate-limits the edge
 (`limit_req`) and the ingest re-limits the window per client — with the
 `--trusted-proxy 127.0.0.1` law keying that window on the RIGHTMOST
 `X-Forwarded-For` entry nginx appends (DW-109: the socket-peer gate is
-what makes that entry meaningful). Retention/rotation of the store is
-DW-110 — a separate burndown concern with its own spec.
+what makes that entry meaningful).
+
+Retention is settled (DW-110, Decided 1): the store is a DOCUMENTED
+BOUNDED STORE. The ingest is append-only and NEVER deletes or prunes a
+stored report, and no repo code prunes it either — the store's bound is
+this runbook's own cadence: pull (above), replay-verify each file, then
+clear the store dir. A store file is an envelope `{receivedAt,
+recording, tags, ledgerRevision}` and the replay CLI law is one bare
+recording per file (`tools/replay.mjs:29`), so unwrap first — on the
+builder machine, over the pulled copies:
+
+```
+node -e "const fs=require('fs');for(const f of process.argv.slice(1)){const d=JSON.parse(fs.readFileSync(f,'utf8'));fs.writeFileSync(f+'.rec.json',JSON.stringify(d.recording,null,1))}" ./evidence/*.json
+for f in ./evidence/*.json; do node tools/replay.mjs "$f.rec.json"; done
+```
+
+Then clear the store dir — owner-executed, on the droplet:
+
+```
+ssh -i ~/.ssh/id_arcade_deploy -o UserKnownHostsFile=~/.ssh/known_hosts \
+  <user>@<droplet> 'find /srv/arcade-reports -name "*.json" -delete'
+```
+
+Clearing only AFTER the pull is the whole retention law — the droplet's
+one non-reproducible state (below) stays whole until the owner holds the
+reports in hand. The ingest stays live throughout: a report that lands
+between the pull and the clear is in the store when the clear runs, so
+pull again immediately before clearing and clear only once that re-pull
+brings nothing new — or close the window by stopping the unit for the
+clear (`systemctl stop arcade-report-ingest`, clear, `systemctl start
+arcade-report-ingest`).
 
 ## Droplet rebuild (NFR-6: destroy and reproduce)
 

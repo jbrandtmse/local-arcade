@@ -79,6 +79,31 @@ into the config row with its environment named. Seat: run
 `dist/` while touching nothing — the audit prints its measured FPS row —
 then sign the observed value against the environment.
 
+## Flash-ceiling by-eye line (DW-102's coverage-boundary limb)
+
+The automated half bounds the animated GLOW-LIGHT family only:
+`core/tuning.ts` FLASH_RATE_CEILING_PER_SEC = 3 is enforced PER LIT
+SURFACE by the audit's `flashes-rate` leg (tools/l2-audit.mjs samples the
+atmosphere glowIntensity frame rows per authored element). NFR-9's
+aggregate clause — the lit surfaces visible at once flashing TOGETHER —
+has no machine arithmetic (the boundary comment at `core/tuning.ts`
+records that undefined arithmetic as the probe's coverage boundary), so
+the aggregate is judged here, by eye:
+
+- Stand where several cabinets' marquee/attract flicks AND the pillar
+  spill pulses are visible at once: does the aggregate read as strobing
+  (dizzying, seizure-adjacent) even though each element sits under the
+  3-per-second per-surface ceiling? If it does, name the surfaces and
+  the build — whatever number rides back is config-tier work, never a
+  number invented at this seat.
+- Watch the cabinet faces themselves for strobing. Emissive faces and
+  textures ship STATIC today (the byte-preserved exactly-two-emissive
+  census; the frame's light leg never ramps emissive), so the probe has
+  nothing emissive to sample — this line exists to watch FOR animated
+  emissive faces or textures the day one ships.
+- Sign-off row: date, browser, which lit surfaces were in view, gut
+  verdict on the aggregate read.
+
 ## Pending-human numbers ledger
 
 | Number | Config row | Settled on | Closes at this L3 seat |

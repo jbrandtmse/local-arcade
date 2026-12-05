@@ -135,3 +135,29 @@ test("SM-5's falsifiable visitor floor (OQ-11) is absent from the config and rec
   assert.match(text, /OQ-11/, "the OQ-11 seat is recorded in the L3 doc");
   assert.match(text, /owner-pending|owner number/i, "recorded as owner-pending, not simulated");
 });
+
+// Story 3.16 (DW-102): the flash-ceiling coverage boundary got its named
+// L3 seat — the SAME doc + CRLF-tolerant content-match idiom as the SM-5
+// leg above. The seat must stay HONEST to what the product does: it
+// names the probed family (FLASH_RATE_CEILING_PER_SEC enforced per lit
+// surface by the audit's flashes-rate leg), states NFR-9's aggregate
+// clause as the by-eye half with NO machine arithmetic (the boundary
+// comment at core/tuning.ts stays the verbatim constraint — the row and
+// its comment are byte-untouched by this story), and names emissive
+// strobing as watched-for while nothing emissive animates today.
+// Mutation witness (AC3): strip the seat's heading from the doc and this
+// pin reddens; the seat never rewords a planning artifact.
+test("DW-102: the flash-ceiling coverage boundary has its named by-eye seat in the L3 doc (the machine probe bounds the glow-light family per surface; NFR-9's aggregate clause is judged by eye, no arithmetic invented)", () => {
+  const doc = path.join(REPO, "docs", "l3-room-walk.md");
+  assert.ok(existsSync(doc), "docs/l3-room-walk.md exists (the L3 seats law)");
+  const text = readFileSync(doc, "utf8").replace(/\r\n/g, "\n");
+  assert.match(text, /^## Flash-ceiling by-eye line \(DW-102[^\n]*$/m, "the seat sits in the named-seats heading set, beside the other seats (mutation: strip the heading and the coverage boundary loses its L3 home — red here, AC3's witness)");
+  const seat = /## Flash-ceiling by-eye line[\s\S]*?(?=\n## |$)/.exec(text);
+  assert.ok(seat, "the seat section parses out (anti-vacuity for the asserts below)");
+  assert.match(seat[0], /FLASH_RATE_CEILING_PER_SEC/, "the seat names the config row the probe enforces (per lit surface, glow-light family)");
+  assert.match(seat[0], /flashes-rate/, "the seat names the audit leg that samples the glow family's frame rows");
+  assert.match(seat[0], /aggregate/i, "the seat carries NFR-9's aggregate clause — the UNPROBED half named honestly");
+  assert.match(seat[0], /by eye/, "the aggregate read is judged by eye — no aggregate arithmetic is invented (the tuning.ts boundary comment stays the verbatim constraint)");
+  assert.match(seat[0], /emissive/i, "the emissive-face/texture strobing class is named as watched-for (nothing animates emissive today — static-two census + the frame light-leg ban)");
+  assert.match(seat[0], /Sign-off row:/, "the seat closes like its siblings: a dated human sign-off (Rule 15 — closable only by a seated human)");
+});

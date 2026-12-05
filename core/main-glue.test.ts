@@ -467,7 +467,12 @@ test("1.8 storage wiring (AD-16): the service is a core import created with brow
   assert.ok(!storageArgs.includes("storage:") && !storageArgs.includes("uuidFn:"), "the service keeps its browser-edge defaults (the localStorage port + DW-30's guarded mintUuidV4 — native crypto.randomUUID when the context offers it, a shape-legal v4 otherwise — the glue reaches no device API directly)");
   // Same comment-stripped scan posture as the no-ui-dom single-owner scan:
   // the ban binds CODE, so a comment may document the law without tripping it.
-  const MAIN_CODE = MAIN.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  // DW-107 fold: the module-level MAIN_CODE (ci/scan-support.mjs
+  // stripComments) replaces this site's old LOCAL naive-strip shadow — a
+  // `//` inside a string literal is trivia only where the scanner says so
+  // (the DW-66 class: the naive strip let `"a//b"; localStorage.setItem(`
+  // hide the banned token from this very leg). The self-scan leg at the end
+  // of this file bans the naive strips from ever coming back.
   assert.ok(!MAIN_CODE.includes("localStorage"), "main.ts itself never names the device store in code — single-owner law: core/storage.ts is the only core file that does (the no-ui-dom scan enforces the rest)");
   const bootAt = MAIN.indexOf("storage.visitorId();");
   const startAt = MAIN.indexOf("loop.start();");
@@ -640,7 +645,10 @@ test("2.3 atmosphere wiring: the spill tier builds exactly once from the volume 
   // the law is about mechanism, not prose).
   const audioImports = MAIN.match(/from "\.\/audio\/[^"]+"/g) ?? [];
   assert.equal(audioImports.length, 1, 'main.ts imports exactly ONE core/audio module (2.1\'s "./audio/manager.ts") — the atmosphere wiring adds none');
-  const noComments = body.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  // DW-107 fold: the scanner-confirmed strip (ci/scan-support.mjs) replaces
+  // this site's old naive two-pass .replace strip — same ban, never
+  // cutting inside a string literal.
+  const noComments = stripComments(body);
   for (const banned of ["occlusion", "segHitsRect", "audio", "Panner", "emissive"]) {
     assert.ok(!noComments.includes(banned), `the glow ramp in frame() carries no ${banned} surface — AC2 asymmetry by design, and AC6's other half: the frame's light leg writes point-light intensity only, emissive faces are NEVER ramped (the DW-23 exposure budget and screen-stays-brightest law ride build-tier only)`);
   }
@@ -778,8 +786,10 @@ test("3.6 glue: the camera branches on a seat.playViewPose() READ (null = the pr
   assert.ok(body.indexOf("const view = seat.playViewPose();") < body.indexOf("renderer.render(scene, camera);"), "the read precedes the render (the same posture as every other frame-read leg)");
   // DW-77's Never: zoom is pose state, never a lens change. Comment-
   // stripped: the frame's CODE may not name fov at all (the branch comment
-  // documents the ban, the code must not exercise it).
-  const frameCode = body.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  // documents the ban, the code must not exercise it). DW-107 fold: the
+  // scanner-confirmed strip replaces this site's old naive two-pass
+  // .replace strip (the fov ban binds CODE, and code keeps its strings).
+  const frameCode = stripComments(body);
   assert.ok(!frameCode.includes("fov"), "frame() names no fov token anywhere — applyRows owns the camera's FOV (mutation: add a camera.fov nudge in the else branch — DW-77's exact Never — and this reds)");
   assert.equal((MAIN.match(/camera\.fov\s*=/g) ?? []).length, 1, "exactly ONE camera.fov assignment in the whole glue (the 2.4 settings commit) — 3.6 adds no second FOV writer");
   // One geometry source at the paint sites: the face height comes from the
@@ -913,4 +923,28 @@ test("DW-30 single-site mint: exactly ONE core/** non-test file references .rand
   // byte-exact storage import pin above stays UNTOUCHED — the guard reaches
   // the glue through its own line, the 3.11 recorder-import precedent.
   assert.ok(MAIN.includes('import { mintUuidV4 } from "./storage.ts";'), "the mint rides its OWN import line — 1.8's storage-import pin stays byte-exact (mutation: widen that pin's line instead and BOTH this and the 1.8 pin above redden — the sanctioned shape is the separate line, the 3.11 createRecordingRing precedent at :91)");
+});
+
+// Story 3.16 (DW-107): the DW-66 law made self-pinning. This file carried
+// three naive comment strips — the local MAIN_CODE shadow in the 1.8
+// storage leg, and two frame-body strips in the 2.3/3.6 legs — folded at
+// 3.16 to ci/scan-support.mjs's stripComments, and this leg keeps them
+// dead: the ban of a technique lives in the file that used it (the
+// single-site mint scan above is the sibling idiom). The scan reads THIS
+// file's source through stripComments itself: prose about the banned
+// strips gets blanked (comments document the law without tripping it —
+// the exact posture MAIN_CODE applies to main.ts), while a planted strip
+// in CODE survives and reddens the leg (AC4's witness: the old naive
+// strip let `"a//b"; localStorage.setItem(` hide from the 1.8 ban leg —
+// with the scanner strip that plant goes RED there). The needle literals
+// below carry doubled backslashes so their source bytes cannot
+// self-match the fragments they name.
+test("DW-107 self-scan: every comment strip in this file goes through ci/scan-support.mjs stripComments — naive block-comment and line-comment .replace strips are banned in this file's code (mutation witness: paste any old naive strip back into this file and this leg reddens; a planted `" + "// inside a main.ts string plus localStorage used to slip the 1.8 ban past the naive strip — stripComments catches it there)", () => {
+  const src = readFileSync(path.join(REPO, "core", "main-glue.test.ts"), "utf8").replace(/\r\n/g, "\n");
+  const code = stripComments(src);
+  for (const naive of [".replace(/\\/\\*", ".replace(/\\/\\/"]) {
+    assert.ok(!code.includes(naive), `this file's CODE carries the naive strip prefix ${JSON.stringify(naive)} — DW-66: comment-stripping goes through the scanner (ci/scan-support.mjs), never a .replace that can cut inside a string literal (mutation: plant the old strip anywhere in this file — red here)`);
+  }
+  assert.ok(code.includes("stripComments(MAIN)"), "the module-level MAIN_CODE stays the scanner strip feeding the 1.8 localStorage ban and the 3.15 mint census (mutation: re-fork a local strip and the pin above reddens while THIS one names the sites)");
+  assert.ok(code.includes("stripComments(body)"), "both frame-body bans (2.3 light leg, 3.6 fov Never) run on scanner-stripped code too — the fold grew the stripComments sites by 3 (AC4)");
 });

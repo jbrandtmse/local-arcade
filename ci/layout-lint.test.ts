@@ -157,6 +157,95 @@ test("a pinball history that exhausts the corner refuses through the TOOL surfac
   assert.match(res.stderr, /every Pinball Corner slot is claimed/, "the detail names the exhausted pool");
 });
 
+// Story 3.16 (DW-87): the aisle-lint refusal — authored in
+// core/room/layout.ts and walked at the function tier — gets its TOOL
+// exit-surface walk through the new `--slot-config` override seam. The
+// red pool mirrors the function-tier fixture at core/room/layout.test.ts:
+// 162–170 (a facing pair at exactly 1.10 m between front planes — under
+// the 1.2 m law), shaped as the slot-config.ts JSON records (:30–42);
+// the third slot FC is clear on purpose: the committed history fills it,
+// leaving FB as the one free-but-failing slot for the candidate verdict.
+function plantRedAisle(dir: string): string {
+  const file = path.join(dir, "red-aisle.json");
+  writeFileSync(file, JSON.stringify({
+    wallSlots: [
+      { id: "FA", wall: "back", index: 0, center: { x: -1.0, z: 0 }, facing: { x: 1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } },
+      { id: "FB", wall: "back", index: 1, center: { x: 0.7, z: 0 }, facing: { x: -1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } },
+      { id: "FC", wall: "back", index: 2, center: { x: 4.0, z: 0 }, facing: { x: 1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } },
+    ],
+  }, null, 2));
+  return file;
+}
+
+test("aisle refusal through the --slot-config seam at the CANDIDATE surface: the same fixture GREEN under the authored config exits 1 with 'REFUSED — aisle lint' + the NONE-passes detail under a red slot JSON (DW-87's gap: the aisle term was the only refusal vocabulary never walked at this exit — mutation: un-thread the opts from the CANDIDATE layoutRoom call and mini PLACES at exit 0, the seam wired but dead where the candidate verdict lives, red here)", () => {
+  const dir = fixtureRoot();
+  for (const id of ["one", "two", "mini"]) plantManifest(dir, id);
+  plantLedger(dir, ["one", "two"]);
+  const red = plantRedAisle(dir);
+  const authored = runLint(dir, ["--game", "mini"]);
+  assert.equal(authored.status, 0, `the same fixture passes under the authored config — the seam feeds inputs, not the law (AD-10; the no-flag posture stays byte-green, mutation witness: a config-keyed law change would RED right here)\n${authored.stderr}`);
+  const res = runLint(dir, ["--game", "mini", "--slot-config", red]);
+  assert.equal(res.status, 1, "the candidate cannot land on the 1.10 m facing pair's free slot");
+  assert.match(res.stderr, /mini REFUSED — aisle lint:/, "the aisle-lint headline relays through REFUSAL_HEADLINE at the tool surface (mutation: drop the opts threading and the candidate PLACES, never reaching this line)");
+  assert.match(res.stderr, /NONE passes the 1\.2 m aisle law/, "the refusal detail names the aisle law verbatim (layout.ts:394's detail, relayed not reworded)");
+  assert.match(res.stderr, /cannot be placed — the append stops here/, "the red-gate posture citation rides the same branch as the room-full legs");
+});
+
+test("a committed history that fails the seam's red slot-config refuses at the HISTORY surface too: 'committed history refuses three (aisle lint)' + the lint-RED rot citation, and a --game never masks it (the room-full precedent walks BOTH surfaces; mutation: un-thread the opts from the HISTORY layoutRoom call and the history replays GREEN under the authored config — the tool exits 0 on a red-config history and the candidate verdict is built on a replay that never saw the seam, red here)", () => {
+  const dir = fixtureRoot();
+  for (const id of ["one", "two", "three"]) plantManifest(dir, id);
+  plantLedger(dir, ["one", "two", "three"]);
+  const red = plantRedAisle(dir);
+  const res = runLint(dir, ["--slot-config", red]);
+  assert.equal(res.status, 1, "three rows into the red pool: the third refuses on its own, no candidate involved");
+  assert.match(res.stderr, /committed history refuses three \(aisle lint\):/, "the history leg relays the aisle headline with the row cited by id (the :148 grammar, not the candidate grammar)");
+  assert.match(res.stderr, /committed history replays lint-RED/, "the rot posture citation stands for the seam variant too");
+  const withGame = runLint(dir, ["--game", "three", "--slot-config", red]);
+  assert.equal(withGame.status, 1, "the candidate id never masks its own history refusal through the seam");
+  assert.match(withGame.stderr, /committed history refuses three \(aisle lint\)/, "the history replay precedes the candidate verdict, unfiltered, at the seam too");
+});
+
+test("--slot-config usage exits 2 NAMED: the flag without its value (the guard array), a missing file, an unparseable JSON file, a non-object document, an unknown top-level key, a non-record slot entry, and a repeated slot id all refuse the operator, never the game (mutation: drop --slot-config from the guard loop and the valueless run dies on an undefined path at exit 1, not the named exit 2; delete the not-found/parse/object guards and the tool crashes or feeds garbage to the pure function instead of citing usage; delete the record-shape/duplicate-id/unknown-key guards and a typo'd key silently keeps the authored pool while the operator believes the override is in force, and a field-less record reaches layoutRoom as a TypeError stack or NaN-envelope refusal wearing the verdict exit — red here)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  const noVal = spawnGate(["--root", dir, "--slot-config"]);
+  assert.equal(noVal.status, 2, "--slot-config without a value exits 2 (the gate-script flag law, same as --root/--game/--op)");
+  assert.ok(noVal.stderr.includes("--slot-config requires a value"), noVal.stderr);
+  const missing = runLint(dir, ["--game", "mini", "--slot-config", path.join(dir, "nope.json")]);
+  assert.equal(missing.status, 2, "a missing slot-config file is operator error, not a placement verdict");
+  assert.match(missing.stderr, /--slot-config file not found/);
+  const junk = path.join(dir, "junk.json");
+  writeFileSync(junk, "{ not json");
+  const badJson = runLint(dir, ["--slot-config", junk]);
+  assert.equal(badJson.status, 2, "an unparseable slot-config is a named usage exit");
+  assert.match(badJson.stderr, /not parseable JSON/);
+  const arr = path.join(dir, "array.json");
+  writeFileSync(arr, JSON.stringify([{ id: "FA" }]));
+  const badShape = runLint(dir, ["--slot-config", arr]);
+  assert.equal(badShape.status, 2, "a JSON array is not the opts shape (the seam takes the record object, not a bare list)");
+  assert.match(badShape.stderr, /must be a JSON object/);
+  const typoKey = path.join(dir, "typo-key.json");
+  writeFileSync(typoKey, JSON.stringify({ wall_slots: [] }));
+  const badKey = runLint(dir, ["--slot-config", typoKey]);
+  assert.equal(badKey.status, 2, "an unknown top-level key is REFUSED, not silently ignored (a typo'd override must never hand back an authored-pool verdict while the operator believes the override is in force)");
+  assert.match(badKey.stderr, /unknown key/);
+  const badRec = path.join(dir, "bad-record.json");
+  writeFileSync(badRec, JSON.stringify({ wallSlots: [{ id: "FA" }] }));
+  const badRecord = runLint(dir, ["--slot-config", badRec]);
+  assert.equal(badRecord.status, 2, "a field-less record is operator error — layoutRoom reads center/facing/footprint (envelope :165–177), so the seam refuses rather than crash-stack or verdict on a NaN envelope");
+  assert.match(badRecord.stderr, /slot-config\.ts shape/);
+  const dupId = path.join(dir, "dup-id.json");
+  writeFileSync(dupId, JSON.stringify({
+    wallSlots: [
+      { id: "FA", wall: "back", index: 0, center: { x: -1.0, z: 0 }, facing: { x: 1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } },
+      { id: "FA", wall: "back", index: 1, center: { x: 4.0, z: 0 }, facing: { x: 1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } },
+    ],
+  }));
+  const dup = runLint(dir, ["--slot-config", dupId]);
+  assert.equal(dup.status, 2, "a repeated slot id is refused — the pool map is last-write, a duplicate is a silently wrong placement verdict");
+  assert.match(dup.stderr, /repeats slot id/);
+});
+
 test("the candidate law is the ledger's own shape law plus the shared Manifest-view law: a path-escape or upper-case --game is a usage exit 2, and an empty-title candidate Manifest cites the generator's own view law at exit 1 (mutation: re-fork a weaker typeof-only candidate check in layout-lint — the same file prints PLACES here and then fatals at the next build: two laws for one rule, red here)", () => {
   const dir = fixtureRoot();
   for (const bad of ["../x", "Bad-Id", "a b"]) {

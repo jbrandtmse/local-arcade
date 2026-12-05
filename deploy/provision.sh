@@ -53,8 +53,10 @@ certbot --nginx -d "$ARC_DOMAIN" --non-interactive --agree-tos -m "$CERTBOT_EMAI
 certbot renew --dry-run
 
 # The ingest unit + its store dir OUTSIDE the rsync'd code tree: deploy.sh
-# --delete owns /srv/arcade/, and reports are state (retention/rotation is
-# DW-110's burndown concern — deliberately NOT this script's job).
+# --delete owns /srv/arcade/, and reports are state (retention law —
+# DW-110 settled: documented bounded store, the ingest NEVER deletes and
+# the owner's pull → verify → clear cadence in deploy/README.md bounds it
+# — deliberately NOT this script's job).
 install -d /srv/arcade /srv/arcade-reports
 install -m 644 deploy/systemd/arcade-report-ingest.service /etc/systemd/system/arcade-report-ingest.service
 systemctl daemon-reload

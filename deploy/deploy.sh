@@ -53,7 +53,9 @@ rsync -az --delete dist/ "${REMOTE}:/srv/arcade/dist/"
 # imports plus the ledger — never build history, never store bytes, never
 # the planning tree. (The store lives at /srv/arcade-reports — outside
 # every destination below, so --delete never touches reports; the systemd
-# unit names it. Retention is DW-110, separate.)
+# unit names it. Retention law (DW-110 settled — documented bounded
+# store): --delete never reaches it and the ingest never prunes it; the
+# owner's pull → verify → clear cadence (deploy/README.md) bounds it.)
 rsync -az --delete \
   --exclude .git --exclude node_modules --exclude dist \
   --exclude _bmad-output --exclude evidence --exclude report-store \

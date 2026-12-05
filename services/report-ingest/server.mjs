@@ -47,6 +47,15 @@
 //   submission gets 200 + a file in --store carrying
 //   {receivedAt, recording, note, tags:{bundle, game}, ledgerRevision};
 //   stale/unknown are stored+tagged, never rejected.
+// - Storage law (DW-110, Decided 1 ratified — the DOCUMENTED BOUNDED
+//   STORE): the ingest is append-only and NEVER deletes or prunes a
+//   stored report — nothing in this file rotates, trims or ages files
+//   out. The store's bound is the owner's pull → verify → clear runbook
+//   cadence (deploy/README.md), never code here: the store is the
+//   droplet's ONLY non-reproducible state, so a startup/keep-last-N
+//   prune (the mapped alternative) stays UNADOPTED. Header contract —
+//   zero behavior change; the never-deletes posture plus one file per
+//   accepted report is what every server.test.ts count leg witnesses.
 //
 // CLI (the ci/tools sibling conventions): --port (0 = ephemeral for tests),
 // --store <dir>, --ledger <path> (default the repo root's

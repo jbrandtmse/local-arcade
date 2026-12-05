@@ -19,6 +19,17 @@
 //
 // Postures (the ci/gate sibling law):
 // - `--root` points at a repo root; a flag without its value exits 2.
+// - `--slot-config <path>` (Story 3.16, DW-87): a scratch slot-config
+//   JSON ({wallSlots?, pinballSlots?} — the pure-data records of
+//   core/room/slot-config.ts:30–42/:105–115) fed VERBATIM into
+//   layoutRoom's EXISTING opts seam (core/room/layout.ts:287–291) at
+//   BOTH the history and the candidate replay. Placement law never
+//   changes — the seam feeds inputs, not decisions (AD-10 purity);
+//   absent keys keep the authored pool, and a no-flag invocation is
+//   byte-identical to today. A missing file, unparseable JSON, an unknown
+//   top-level key, a non-record slot entry, or a repeated slot id exits 2
+//   NAMED (operator error like the other flags), never a verdict — the
+//   seam refuses garbage instead of feeding it to the pure function.
 // - Anti-vacuous green: a root with neither arcade-ledger.json nor games/
 //   verifies NOTHING — red (the depcheck root guard, layout edition).
 // - Bootstrap: no ledger but games/ authored = empty history, GREEN with a
@@ -45,7 +56,7 @@ const REFUSAL_HEADLINE = {
 
 function main() {
   const args = process.argv.slice(2);
-  for (const flag of ["--root", "--game", "--op"]) {
+  for (const flag of ["--root", "--game", "--op", "--slot-config"]) {
     const i = args.indexOf(flag);
     if (i >= 0 && args[i + 1] === undefined) {
       console.error(`layout-lint: ${flag} requires a value`);
@@ -58,6 +69,7 @@ function main() {
   const game = gameIdx >= 0 ? args[gameIdx + 1] : undefined;
   const opIdx = args.indexOf("--op");
   const op = opIdx >= 0 ? args[opIdx + 1] : "registered";
+  const slotIdx = args.indexOf("--slot-config");
 
   // The candidate id is shape-checked like the ledger's own row law and the
   // append tool's: a path-escape or upper-case id is a usage error, not a
@@ -78,6 +90,78 @@ function main() {
   if (!OPS.includes(op)) {
     console.error(`layout-lint: --op must be one of: ${OPS.join(", ")}, got ${JSON.stringify(op)}`);
     process.exit(2);
+  }
+  // Story 3.16 (DW-87): the --slot-config override seam (head comment
+  // above). The parsed JSON is the layoutRoom opts object itself — the
+  // two pool keys are passed verbatim (absent key = authored pool), so
+  // the seam feeds the PURE function's inputs and touches no placement
+  // law (AD-10). Usage errors exit 2 NAMED, before any verdict.
+  const slotOpts = {};
+  if (slotIdx >= 0) {
+    const slotPath = path.resolve(args[slotIdx + 1]);
+    if (!existsSync(slotPath)) {
+      console.error(`layout-lint: --slot-config file not found: ${slotPath}`);
+      process.exit(2);
+    }
+    let slotDoc;
+    try {
+      slotDoc = JSON.parse(readFileSync(slotPath, "utf8"));
+    } catch (err) {
+      console.error(`layout-lint: --slot-config ${slotPath} is not parseable JSON: ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(2);
+    }
+    if (slotDoc === null || typeof slotDoc !== "object" || Array.isArray(slotDoc)) {
+      console.error(`layout-lint: --slot-config ${slotPath} must be a JSON object with optional wallSlots/pinballSlots arrays (the slot-config.ts record shapes)`);
+      process.exit(2);
+    }
+    for (const key of Object.keys(slotDoc)) {
+      if (key !== "wallSlots" && key !== "pinballSlots") {
+        // A typo'd key (`wall_slots`, `wallSlot`) would silently keep the
+        // authored pool while the operator believes the override is in
+        // force — the gate would then hand back an authored-config verdict
+        // with no hint. Refuse the operator, NAMED, never verdict silently.
+        console.error(`layout-lint: --slot-config has unknown key ${JSON.stringify(key)} — only wallSlots/pinballSlots are read (omit a key to keep the authored pool)`);
+        process.exit(2);
+      }
+    }
+    const isXY = (v) =>
+      v !== null && typeof v === "object" && !Array.isArray(v) &&
+      typeof v.x === "number" && Number.isFinite(v.x) &&
+      typeof v.z === "number" && Number.isFinite(v.z);
+    for (const key of ["wallSlots", "pinballSlots"]) {
+      if (slotDoc[key] !== undefined) {
+        if (!Array.isArray(slotDoc[key])) {
+          console.error(`layout-lint: --slot-config ${key} must be an array of slot records (omit the key to keep the authored pool)`);
+          process.exit(2);
+        }
+        const seenIds = new Set();
+        for (const s of slotDoc[key]) {
+          // Records are fed VERBATIM to layoutRoom, which reads id/index/
+          // center/facing/footprint (layout.ts envelope :165–177, fill
+          // :368–375): a non-record or a field-less one is an operator
+          // error wearing either a TypeError stack or a NaN-envelope
+          // aisle refusal — both are verdict-shaped garbage. Refuse at 2.
+          const shaped =
+            s !== null && typeof s === "object" && !Array.isArray(s) &&
+            typeof s.id === "string" && s.id.length > 0 &&
+            Number.isInteger(s.index) &&
+            isXY(s.center) && isXY(s.facing) &&
+            s.footprint !== null && typeof s.footprint === "object" && !Array.isArray(s.footprint) &&
+            typeof s.footprint.alongWall === "number" && Number.isFinite(s.footprint.alongWall) &&
+            typeof s.footprint.depth === "number" && Number.isFinite(s.footprint.depth);
+          if (!shaped) {
+            console.error(`layout-lint: --slot-config ${key} holds a record outside the slot-config.ts shape (id, integer index, center/facing {x,z} numbers, footprint {alongWall,depth}) — records feed layoutRoom verbatim, never a verdict`);
+            process.exit(2);
+          }
+          if (seenIds.has(s.id)) {
+            console.error(`layout-lint: --slot-config ${key} repeats slot id ${JSON.stringify(s.id)} — the pool map is last-write, a duplicate is a silently wrong verdict`);
+            process.exit(2);
+          }
+          seenIds.add(s.id);
+        }
+        slotOpts[key] = slotDoc[key];
+      }
+    }
   }
   // The row tools/ledger-append WOULD add for the candidate — same row law
   // (op from --op, Story 3.8), not yet in the file. Schema is manifest-lint's
@@ -142,7 +226,7 @@ function main() {
   // never by id-filtered subtraction: a committed refusal that happens to
   // name the candidate's own id is still a rot signal (the masking filter
   // once hid exactly that).
-  const history = layoutRoom(rows, views);
+  const history = layoutRoom(rows, views, slotOpts);
   if (history.refusals.length > 0) {
     for (const r of history.refusals) {
       console.error(`layout-lint: committed history refuses ${r.gameId} (${REFUSAL_HEADLINE[r.reason] ?? r.reason}): ${r.detail}`);
@@ -160,7 +244,7 @@ function main() {
 
   // Green history — now the candidate verdict: the same replay with the
   // virtual row appended.
-  const { placements, refusals } = layoutRoom([...rows, candidateRow], views);
+  const { placements, refusals } = layoutRoom([...rows, candidateRow], views, slotOpts);
   if (candidateRow.op === "removed") {
     // A `removed` candidate claims nothing — its verdict is the RELEASE:
     // the held slot returns to the fill pool (re-claimable only through a

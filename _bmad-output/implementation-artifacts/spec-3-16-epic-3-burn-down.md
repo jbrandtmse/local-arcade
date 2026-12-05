@@ -2,13 +2,32 @@
 title: 'Epic 3 burn-down'
 type: 'chore'
 created: '2026-12-05'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '6aba3df454aaaab81a8451ed7222cc07b7120269'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - 'C:/git/local-arcade/_bmad-output/planning-artifacts/architecture/architecture-local-arcade-2026-11-19/ARCHITECTURE-SPINE.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      Stale .gitattributes EOL-pinning comments sit outside Story 3.16's
+      binding allow-list and went untouched: ci/ci-config.test.ts's header
+      (claims .gitattributes pins only *.ts plus _bmad scripts — imprecise
+      since the deploy/** rows pre-dated the story, more visibly wrong since
+      DW-95's three rows) and games/moon-patrol/presentation/adapter.test.js:282
+      ("These .json bytes carry no .gitattributes entry" — now false at the
+      *.json row). Prose only; both suites green.
+    evidence: |-
+      Gate ruling 5 binds this story's CODE commit to the twelve-path
+      allow-list; neither file is on it. Comment locations verified at
+      ci/ci-config.test.ts:16-19 and
+      games/moon-patrol/presentation/adapter.test.js:282; the ci-config claim
+      was already stale at the baseline (deploy-era rows), the adapter.test.js
+      claim flips false at this story's row.
+    location: >-
+      ci/ci-config.test.ts:16-19; games/moon-patrol/presentation/adapter.test.js:282
+    severity: low
 ---
 
 <intent-contract>
@@ -99,6 +118,25 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-05 — Review pass
+- verdicts: 19 findings — high 0, medium 7, low 6, false 6, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` seam accepts syntactically-valid JSON whose slot entries are not records — layoutRoom's envelope (:165–177) reads facing/footprint/center, so a field-less record crash-stacks (exit 1 wearing the verdict code) or yields NaN-envelope aisle refusals (Blind Hunter #2; Edge Case Hunter #1; Verification Gap other#2). Action: record-shape guard (id, integer index, center/facing {x,z}, footprint {alongWall,depth}) exits 2 NAMED + three exit-2 asserts in the usage leg; guard-removal mutations observed RED, restored.
+  - `[medium]` `[patch]` unknown top-level key in the slot JSON is silently ignored — a typo'd key keeps the authored pool while the operator believes the override is in force (Blind Hunter #3; Edge Case Hunter #2). Action: unknown-key guard exits 2 NAMED + usage-leg assert; guard-removal mutation observed RED.
+  - `[low]` `[patch]` repeated slot id in an override pool — the pool map is last-write, a duplicate is a silently wrong placement verdict (Edge Case Hunter #3). Action: duplicate-id guard exits 2 + usage-leg assert; guard-removal mutation observed RED.
+  - `[medium]` `[patch]` README retention law's verify step cannot execute: `node tools/replay <file>` has no `.mjs` (MODULE_NOT_FOUND) and store files are envelopes `{receivedAt, recording, tags, ledgerRevision}` while loadRecording refuses an envelope at gameId (replayer.ts:88) — the pull→verify→clear cadence's verify half is broken AND unpinned (Blind Hunter #1). Action: README names the envelope unwrap (report-loop-qa's toPulledFile precedent) + `tools/replay.mjs`; two new falsifiable asserts in the DW-110 leg; both mutations observed RED, restored.
+  - `[medium]` `[patch]` the pull→clear cadence wipes reports that land while the ingest stays live mid-window — before the owner has pulled them, the exact harm Decided 1 exists to prevent (Blind Hunter #5). Action: README caveat — re-pull immediately before clearing and clear only when the re-pull brings nothing new, or stop the unit for the clear.
+  - `[low]` `[patch]` "WHOLE text surface" overstates the row set: `.md`/`.js`/`.html`/`.yaml`/`.toml`/`.py`/`.csv`/`.txt` stay unpinned; the row set is the three DW-95 families (Blind Hunter #4; Edge Case Hunter #6). Action: reworded the `.gitattributes` comment and the leg name to name the three families + the deploy-era set they join (rows themselves are fixed by the spec — no new rows).
+  - `[low]` `[patch]` DW-105's close has no artifact yet at review time — the diff cannot contain the run-plus-citation and the Auto Run Result still ends at the plan stage (Verification Gap other#1; Intent Alignment #1). Action taken: both pre-named clone witnesses run in this pass's (once) phase; RED lines + byte-clean proof cited into the Auto Run Result.
+  - `[false]` "19 worktrees" is a stale worktree-count claim (Blind Hunter #6). Refuted: the sentence counts 19 FILES in `w/crlf` worktree state (`git ls-files --eol`), re-verified exactly 19 in this pass; `git worktree list` = 1. The claim is a dated observation about file checkout state, not about git worktrees.
+  - `[low]` `[reject]` the self-scan needles miss variant forms (`.replaceAll`, spacing) (Edge Case Hunter #4). Rejected: unlikely to be met in everyday use (the ban pins the three historical idiom sites, the law is documented), and the fix broadens regex complexity beyond a direct correction.
+  - `[false]` `[reject]` the spec's Intent phrase "EOL pins cover only `*.ts`" is imprecise (the deploy/.sh rows pre-date the story) (Edge Case Hunter #5). Refuted for this pass: the fix would edit this build's spec (intent-contract), which triage rejects; the artifact wording now states the three families join the deploy-era set.
+  - `[false]` mutation witnesses are claims, not tree artifacts (Intent Alignment #2, "Reading C"). Refuted: by design — Rule 19's restore discipline REQUIRES a byte-identical tree; the green half lives in the pins, the red half is attested in the Auto Run Result.
+  - `[false]` "stripComments( sites grown by 3" overstates by one (Intent Alignment #3). Refuted: the file carried exactly one call site at baseline (the module-level `stripComments(MAIN)` at :45); post-fold it has four (:45 + two frame-body folds + the self-scan's `stripComments(src)`) — grew by exactly 3.
+  - `[false]` the `find -delete` block goes beyond the matrix wording (Intent Alignment #4). Refuted: pre-authorized by gate ruling 1 ("the README gains the explicit clear step + law sentence").
+  - `[false]` the spec frontmatter flip in the diff is process-surface noise (Intent Alignment #5). Refuted: tracker status/baseline_revision transitions are prescribed by the stage contract, not a planning-artifact reword.
+  - Note: two now-stale `.gitattributes` comments outside the binding allow-list (`ci/ci-config.test.ts` header; `games/moon-patrol/presentation/adapter.test.js:282`) — pre-existing imprecision, both suites green; footprint-bound (ruling 5), recorded in `deferred:` for the lead.
+
 ## Design Notes
 
 **Decided 1 — DW-110 retention posture: DOCUMENTED BOUNDED STORE, no prune code. ⚠ VETO-WINDOW — "how stored data is kept (retention)" — the lead rules this at the spec gate; if the lead prefers a mechanical keep-last-N prune flag, the mechanical fit is already mapped (Code Map: server.mjs flag loop :172 insertion after the mkdir at :214 or post-write trim at :391; server.test extraArgs legs; deploy-posture ExecStart pin grows).** Chosen posture: the ingest stays append-only and NEVER deletes (one header contract line, :30–49 law-comment area; zero behavior change); the store's bound is the owner's operational cadence already in the runbook — pull (`scp`, README :63–64), verify, then clear the store dir (README gains the explicit clear step + law sentence); the four defer-comments flip to state the law. Why this is the safe side: the report store is the droplet's ONLY non-reproducible state (README :76–78 rebuild law) — a startup/keep-last-N prune silently destroys reports the owner has not yet pulled ("keep the safe behaviour and make it convenient"); zero code delta keeps every `server.test.ts`/`report-loop-qa` exact-count leg byte-green. Falsifiable leg: content pins (README law + server.mjs contract line; planted removal → RED) per epics.md:811 "with a falsifiable leg".
@@ -143,7 +181,37 @@ deferred: []
 
 ## Auto Run Result
 
-Status: ready-for-dev
+Status: done
 Blocking condition: none
 
-Plan stage (2026-12-05, plan stage — ARC-1-epic3, no commit, no push): six ledger items (DW-87, DW-95, DW-102, DW-105, DW-107, DW-110) all addressed, none declined; epic-3-context.md (blob 7658d8e9) reused, not recompiled; Decided 1–6 recorded, DW-110 posture flagged VETO-WINDOW for the lead's gate ruling; oversized warning set (burndown gate chartered this as one bounded pass). HALTED after planning per dispatch.
+Implement stage (2026-12-05, ARC-1-epic3, baseline 6aba3df454aaaab81a8451ed7222cc07b7120269, ONE local commit, no push): all six chartered ledger items (DW-87, DW-95, DW-102, DW-105, DW-107, DW-110) closed; owned_ledger = exactly those six, addressed=6, declined=0; the one new deferred entry below is out-of-footprint comment prose, severity low, no AC moved.
+
+**Summary:** hand-coded three.js unchanged, zero production `core/**`, zero `generated/` drift — BUNDLE_REF holds at 988d9840b6abc490ce93bdcd28a664d83ce776ab81b3f712c9499c3a7c2bffad (no regen part; `git diff --exit-code -- generated/` byte-clean in-loop). Gate logic stays in `ci/`/`tools/` (AD-8); the seam feeds `layoutRoom`'s existing opts at both call sites — placement law untouched (AD-10); the ingest gained only a header contract line (AD-26, Decided 1); the ledger is byte-untouched (AD-9).
+
+**Files changed (12 code/doc + this spec):**
+- `ci/layout-lint.mjs` — DW-87 `--slot-config <path>`: guard-array entry, JSON load with exit-2-NAMED usage guards (missing file, unparseable, non-object, unknown top-level key, non-record slot entry, repeated slot id), opts threaded into BOTH `layoutRoom` calls; head posture comment extended.
+- `ci/layout-lint.test.ts` — three new legs: candidate refusal, history refusal (+ no-mask walk), usage-exit-2 leg now walks seven input classes.
+- `.gitattributes` — DW-95: exactly `*.mjs`/`*.json`/`*.yml text eol=lf` + comment naming the three families and the 19 w/crlf files observed at verification.
+- `tools/deploy-posture-qa.test.ts` — DW-95 row pin + hermetic `git check-attr` resolution leg (`text: set`, `eol: lf` for the matrix's three representatives); DW-110 content pins (law sentence, never-deletes, executable verify step ×2, explicit clear step, server.mjs contract line, runbook cadence); shared `gitHermetic` idiom extracted from AC4(iv).
+- `docs/l3-room-walk.md` — DW-102 seat `## Flash-ceiling by-eye line (DW-102's coverage-boundary limb)` after the framerate seat: probed family named, aggregate-by-eye (no invented number), emissive-watched-for, unsigned sign-off row.
+- `core/tuning.test.ts` — DW-102 doc pin (sibling existsSync/CRLF-tolerant idiom); `core/tuning.ts` byte-untouched.
+- `core/main-glue.test.ts` — DW-107: three naive strips folded to `stripComments` (module-level `MAIN_CODE` absorbs the :470 shadow; sites grew by exactly 3) + self-scan ban leg; every prior ban leg byte-green.
+- `deploy/README.md` — DW-110 law: DOCUMENTED BOUNDED STORE, never-deletes contract, EXECUTABLE replay-verify (envelope unwrap + `tools/replay.mjs` — the report-loop-qa `toPulledFile` precedent), explicit `find … -delete` clear step, mid-window caveat (re-pull before clearing / stop the unit).
+- `services/report-ingest/server.mjs` — one header storage-law contract paragraph (comment-only; write path byte-unchanged).
+- `deploy/systemd/arcade-report-ingest.service`, `deploy/deploy.sh`, `deploy/provision.sh` — the three defer-comments flipped to settled-law text; ExecStart/rsync tokens byte-untouched.
+
+**Review findings breakdown:** 19 findings — high 0, medium 7, low 6, false 6, maybe-false 0 (see the triage log; every row verified at location). Patched entries: 5 — seam-validation guard family [medium: record-shape / duplicate-id / unknown-key guards + three new exit-2 asserts], README verify-step executability [medium: `.mjs` + envelope unwrap + two new pins], pull→clear mid-window caveat [medium: README re-pull/stop-unit prose], DW-95 wording precision [low: "WHOLE text surface" reworded to the three families], DW-105 citation landing [low: witnesses run + cited below]. Every patch witnessed red-first at its plant, then restored byte-exact. Deferred: 1 entry in frontmatter (stale out-of-footprint EOL comments in `ci/ci-config.test.ts` + `games/moon-patrol/presentation/adapter.test.js`, low). Rejected: 6 false + 1 low (`[reject]` row above).
+
+**Follow-up review recommendation: TRUE** — first pass patched two-or-more medium entries (three). Specific unverified risk: the new seam-validation guards and the README runbook rewrite (verify-step executability + mid-window caveat) rest on this pass's targeted runs and planted witnesses, not on second-eyes review.
+
+**Verification performed:**
+- (loop, after the final patch) `npm test` 1067/1067 GREEN (census 1060 → +7 legs); `npm run typecheck` clean; `ci/depcheck` + `ci/lint-bans` + `ci/character-lint` + bare `ci/layout-lint` + `ci/manifest-lint` + `ci/l1-gate` all GREEN byte-as-today; `gen-registry` + `gen-placements` + `gen-cards` then `git diff --exit-code -- generated/` → zero drift; BUNDLE_REF unchanged (full value above); `tools/ledger-validate.mjs` GREEN, zero new rows.
+- Mutation witnesses (Rule 19 — each: name, apply, observe RED, restore byte-identical): DW-95 row deletion → row-pin + check-attr legs RED (restored, hash `1d39be87…` == snapshot); DW-107 naive-strip plant in the test file → self-scan RED (restored `f6a420fc…`); DW-87 — opts un-thread at the history site → history leg RED, guard-array entry dropped → usage leg RED, and each of the three new guards individually neutralized → usage leg RED per guard (layout-lint.mjs restored `32f6d632…`); DW-102 heading strip → tuning pin RED; DW-110 — law-sentence deletion, `.mjs` strip, unwrap-line deletion, server.mjs contract-line deletion → each matching assert RED (README restored `a5fc2672…`); DW-66-class core/main.ts `"a//b"; localStorage.setItem(` plant → naive strip hides, `stripComments` reddens, restore proven by `git hash-object core/main.ts` == `git rev-parse HEAD:core/main.ts` (`2b798983…`).
+- Matrix Test Audit: every I/O-matrix row covered by an executed, passing test (rows 1–6, 9, 10 in the suites; rows 7–8 by the clone witnesses below).
+- **DW-105 (once) — both pre-named witnesses RUN, zero harness code:** scratch clones under %TEMP% (`git archive HEAD` tracked tree + `node_modules` junction, never the live tree, never `git worktree`), `npm run build` in-clone, FULL `node tools/l2-audit.mjs --root <clone> --browser chrome` (never `--quick`), junction-first teardown. WITNESS A (probe3d guard removed, core/main.ts:319–322): `l2-audit: webgl-less: L2 red — the probe's silent denial was not silent: THREE.WebGLRenderer: A WebGL context could not be created. Reason: disabled by enterprise policy or commandline switch` — 21 of 25 legs green before the fail-fast stop. WITNESS B (seedPreset forced to `PRESET_SEED_DEFAULT`, row kept, core/settings.ts:283): `l2-audit: reduced-motion-boot: L2 red — the reduced-motion first-visit seed read preset "low", not PRESET_SEED_REDUCED "full" — the seed mapping regressed under the REAL matchMedia` — 22 of 25 green before the stop (webgl-less green, unaffected). Real worktree proven byte-clean after teardown: `git status --short` = allow-list + spec only; `core/main.ts`/`core/settings.ts` hash-object == HEAD blobs; `tools/l2-audit.mjs` FIXED_LEGS census byte-unchanged (25 legs). Decided 5's timing inference held: each full audit fit one 600000-ms foreground call (~3 min), no cap reached.
+- (once) real-tree sealed green: `npm run build` → sealed-check GREEN with exceptions exactly the 3.13 pair (vite-modulepreload-shim ×1, standing-exception `/api/report` ×1); `node tools/l2-audit.mjs --root . --browser chrome` → **L2 GREEN — 25 legs (23 fixed + 2 placement)**, exit 0.
+- Footprint vs `baseline_revision`: exactly the 12 allow-listed paths + this spec; zero production `core/**`, zero `generated/`, zero `.github/`, zero planning artifacts, zero `games/**`. The story_base..HEAD gate check is the lead's.
+
+**Residual risks:** (1) follow-up review pending (above); (2) the mid-window caveat is runbook prose — its only mechanical half is the pinned commands; the re-pull cadence itself is owner-judged (L3-class by Decided 1's posture); (3) two stale EOL comments deferred, out-of-footprint.
+
+Plan stage (2026-12-05, prior-stage entry, kept for provenance — ARC-1-epic3, no commit, no push): six ledger items (DW-87, DW-95, DW-102, DW-105, DW-107, DW-110) all addressed, none declined; epic-3-context.md (blob 7658d8e9) reused, not recompiled; Decided 1–6 recorded, DW-110 posture flagged VETO-WINDOW for the lead's gate ruling; oversized warning set (burndown gate chartered this as one bounded pass). HALTED after planning per dispatch.
