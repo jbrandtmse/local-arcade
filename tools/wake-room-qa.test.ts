@@ -401,7 +401,15 @@ test("Story 3.14 room tier (DW-35's second arm, EXECUTED): a webglcontextlost fi
 });
 
 test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live session (the visitor NEVER teleports — the wake advance flag is SAMPLED TRUE across the whole session) seals a CLEAN row whose samples span at least one pulse period and whose bytes the SHIPPED CLI reproduces — exit 0, every recorded hash matched at its tick (CAP-18's scoped guarantee executed, not asserted; the span bar is the QA GAP cure for the vacuous one-sample attract row)", {
-  timeout: 420_000,
+  // Timing budgets re-proportioned after CI run 47509186744: the span-bar
+  // waitPage below blew its old 240_000 ms allowance on the runner (leg
+  // duration 253_385 ms; the same leg runs ~183 s locally — CI Chrome legs
+  // run ~1.4x slower than this machine). The test budget must clear the
+  // widened waits with margin: 700_000 > 480_000 span wait + 120_000 CLI
+  // re-drive cap + boot. Wall-clock allowance only — every semantic
+  // constant (span-bar threshold, 50 ms sampler cadence, the CLI repro
+  // asserts) is untouched; the ruling-18 bite does not weaken.
+  timeout: 700_000,
   skip: haveBrowser ? false : "loud skip: no Chrome binary — the purity leg re-drives a live sealed row through tools/replay.mjs",
 }, async () => {
   const { vite, browser, cdp, s, waitPage } = await bootRoom();
@@ -433,7 +441,12 @@ test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live se
     );
     await waitPage(
       `(() => { const r = window.arcadeDebug.claimCheck.view(${vidQ}).row; return r != null && r.fault === undefined && r.stateHashes.length >= 2 && r.stateHashes[r.stateHashes.length - 1].tick - r.stateHashes[0].tick >= ${String(IDLE_PULSE_PERIOD_TICKS)}; })()`,
-      240_000,
+      // CI run 47509186744 timed this wait out on the runner (leg duration
+      // 253_385 ms against the old 240_000; ~183 s locally — CI Chrome legs
+      // run ~1.4x slower). 480_000 is runner headroom ONLY: the SPAN BAR
+      // predicate below (>= one IDLE_PULSE_PERIOD_TICKS) is the semantic
+      // bar and is byte-untouched.
+      480_000,
       "a sealed CLEAN offer whose recorded samples span >= one IDLE_PULSE_PERIOD_TICKS (the Patron autoplay row — the QA GAP-cure span bar: the first 6-tick attract offer carries one sample at tick 0 and re-derives under any gate posture, so it can never carry this claim)",
     );
     await cdp.evaluate(`window.__qaWakeStop()`, s);
