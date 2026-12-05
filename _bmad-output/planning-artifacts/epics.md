@@ -800,6 +800,21 @@ So that the site is a real public website — secure, anonymous, boring to maint
 **And** public launch remains gated on the marquee name decision (OQ-9) — infrastructure is ready, the name is launch-prep work (Deferred list)
 **And** the scheduled full-room regression from Story 3.7 keeps running against main
 
+### Story 3.16: Epic 3 burn-down
+
+As the owner (the lead closing the epic),
+I want the deferred-work items that sit squarely inside Epic 3's own footprint closed in one bounded pass,
+So that Epic 3 closes with no burndown debt: the report-store retention law, the flash-family probe boundary seat, the layout-lint refusal seam, the checkout EOL pins, the two pre-named clone witnesses, and the legacy comment-strip sites — all through the story pipeline.
+
+**Acceptance Criteria:**
+
+- DW-110: report store retention: the ingest writes one file per accepted report forever — settle the retention posture (prune leg or documented bounded store) with a falsifiable leg (ledger; routed by burndown gate 2026-12-05)
+- DW-102: flash-ceiling probe bounds the animated glow-light family only — emissive-face/texture strobing unprobed; settle by seating an L3 by-eye flash line in docs/l3-room-walk.md beside the named seats (no planning-artifact reword in this pass) (ledger; routed by burndown gate 2026-12-05)
+- DW-87: aisle-lint refusal never walked end-to-end through the ci/layout-lint.mjs exit surface — add the slot-config override seam that feeds a red-aisle candidate/history and walk the refusal at exit 1 (room-full/pinball-full walks stand; aisle-lint is the missing term) (ledger; routed by burndown gate 2026-12-05)
+- DW-95: .gitattributes pins only *.ts (+ deploy/** + _bmad/scripts/*.sh) — extend the `text eol=lf` pins to .mjs/.json/.yml so the checkout shape is pinned repo-wide (blob set already LF-normalized) (ledger; routed by burndown gate 2026-12-05)
+- DW-105: pre-named clone witnesses unrun — WebGL2-less probe-removal and reduced-motion seed mutation: run the two pre-named clone witnesses against the l2-audit legs and cite them (ledger; routed by burndown gate 2026-12-05)
+- DW-107: core/main-glue.test.ts carries THREE legacy naive comment-strip sites (:470, :643, :782) — fold them to the stripComments idiom from ci/scan-support.mjs (DW-66 law) (ledger; routed by burndown gate 2026-12-05)
+
 ## Epic 4: The Hall of Models — A Museum Row *(M3)*
 
 The ~15 LLM-built pinball tables from `C:/git/pinball` enter the room as a presentation row in the Pinball Corner — a museum of what fifteen local models each built from one shared prompt. The M3 batching exception applies (`game-factory.md`): one epic for all tables, because they share one wrapper harness; acceptance is "all vendored sim halves pass L1 liveness + the L2 audit as one batch." Vendoring fifteen foreign tables into the monorepo is real work — this epic is where AD-2's "the contract is wrappable around heterogeneous existing assets" gets its full proof at scale.
@@ -817,6 +832,7 @@ So that the museum row is real code in the monorepo (AD-13) and the contract pro
 **And** each table gets a schema-valid Manifest marked `presentationOnly`: per-table `attribution` = the model that built it (from the repo folder names); `autoplay()` may be omitted, but the sim half is the **real per-tick model of everything the presentation shows** — a non-ticking presentation table is a Dead Machine by law (AD-8)
 **And** each table's heterogeneous input layer is discarded at the seam — the vendored sim reads only declared control slots (nothing is played in M3; presentation only)
 **And** vendored code is adapted until every table passes L0 lint and Manifest schema — vendoring never exempts a table from the rules
+- DW-90: per-game seat-key table keeps a Core home (core/input/seat-keys.ts) — adding a game still edits a Core data row; decide the binding home (game data asset or Manifest extension) here, where the table set wraps, so the FR-8 zero-Core-registration claim stays honest at the batch (ledger; routed by burndown gate 2026-12-05)
 
 ### Story 4.2: Batch registration and the Pinball Corner — the roster is a ledger fact
 
@@ -832,6 +848,12 @@ So that the roster is a ledger fact, the row physically stands in the room, and 
 **And** the corner's geometry passes the ≥1.20m aisle lint; the room's "full" capacity math accounts for zone-bound slots
 **And** EM → DMD-era → modern placement flavor in the corner is decorative — explicitly not required in v1 (`cabinet-inventory.md`)
 **And** the batch registration changes zero Arcade Core source files (FR-8)
+- DW-61: focus-mix strength has no executed boot-tier composition pin through shipped glue — the census==1 probe in core/audio/manager.test.ts goes RED the moment the batch registers; the focusStrength-through-shipped-glue pin MUST land in this story's verification (ledger; routed by burndown gate 2026-12-05)
+- DW-83: registration ladder circular for the second game — l1-gate needs a generated-registry entry the ledger-only generator emits only after append; settle the batch admission path (bootstrap leg or pre-registration L1 tier) as this batch registers (ledger; routed by burndown gate 2026-12-05)
+- DW-98: presenter.figurePose rides the shell-keyed playPoseFor — a standing Patron at a sit-down cabinet lands at the sitting stance; this batch makes sit-down cabinets reachable (ledger; routed by burndown gate 2026-12-05)
+- DW-57: atmosphere/spill tier pinned only via synthetic injected placements — walk the multi-cabinet behavior under the final authored room this batch produces (ledger; routed by burndown gate 2026-12-05)
+- DW-100: multi-cabinet room behavior (DW-56/57 residuals, census-2 audio budget, manager.test census probe family) re-runs through the placement-driven L2 audit as this batch lands (ledger; routed by burndown gate 2026-12-05)
+- DW-103: card-font leg is census-1-shaped (l2-audit.mjs aggregate-vs-single-sheet rows false-red at census>=2) — the census bump gets its witness here (ledger; routed by burndown gate 2026-12-05)
 
 ### Story 4.3: Nameplates and the shared prompt — found, never announced, museum-style
 
