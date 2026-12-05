@@ -190,3 +190,46 @@ Deviations (flagged, not hidden):
 3. Part-1 leg-level fixes landed pre-subject (documented then): the rightmost-XFF leg's missing withServer extraArgs (the leg, not the server — manual loopback repro proved the server right), authority-scan self-trip on its own leg name → exec-call command-shape anchor, artifact-name regex widen to {6,10}, infraAllow + "127.0.0.1" (proxy_pass host), LAUNCH_GATE regex shape fix.
 
 Outward boundary held (Decided 1, verbatim): NO deploy.sh/provision.sh run, NO ssh/scp/rsync, NO droplet touched; ingest legs ran the local process on loopback only; the suite's outward-exec scan legs pin the repo-side enforcement. The ledger stands untouched (ledger-validate GREEN, zero new rows) — DW-30 (:205–209) + DW-109 (:678–681) closure rows are the lead's to write.
+
+## QA verification (3.15)
+
+Stage: adversarial QA (plants + restores, no re-runs of the implement loop). Tree at QA entry: 9664162 (clean); story diff 5f92e3c..8cd473b. Every plant below ran against the WORKING TREE only, was restored via `git checkout HEAD <path>`, and the restore was verified (empty status for the path; where quoted, `git hash-object <path>` == `git rev-parse HEAD:<path>`).
+
+**Witnesses re-executed (plant, RED line observed):**
+
+| # | Leg(s) reddened by the plant | Plant | RED observed |
+|---|---|---|---|
+| 1 | deploy-posture "AC9 authority scan"; ci-config "cadence shape" (the `secrets.` pin) + "cross-workflow authority scan" | real `secrets.DROPLET_HOST` env line in ci.yml's gate job | "ci.yml consumes secrets" (three nets in lockstep; AC9(i)) |
+| 2 | finding F1 (below) | `run: bash deploy/deploy.sh` in ci.yml | NOTHING reddened at 8cd473b; after the QA fix: both authority-scan legs RED ("ci.yml invokes a deploy/** script") |
+| 3 | deploy-posture "Decided 1 machine check" | tools probe file, four exec shapes | pre-fix: string-form ssh + direct deploy-script caught, but the array-form ssh spawn and the bash-plus-ARGS deploy-script shape stayed GREEN (finding F2); post-fix: all four shapes caught |
+| 4 | DW-109 rightmost leg + DW-109 helper leg | `rightmostForwarded` takes `flat[0]` (leftmost-keying) | "chain ENDING in the hot key still 429s" got 400; helper "RIGHTMOST entry wins" (blob restored 82f9ee8f0fbc…) |
+| 5 | DW-109 untrusted-peer leg | clientKey drops the `ipTrusted` gate (unconditional XFF) | "the 21st 429s on the socket key" got 400 |
+| 6 | (the SERVER, outside the harness) | manual loopback spawn `--trusted-proxy 127.0.0.1 --port 18790` | chain XFF "1.2.3.4, 9.9.9.9": 20x400 then 429; different rightmost: 400 (independent window); headerless: socket window; no-value / banana / 10.0.0.0/33 each exit 2 NAMED |
+| 7 | main-glue "DW-30 single-site mint" | re-plant `void crypto.randomUUID();` in main.ts | "found: core/main.ts (1), core/storage.ts (1)" (restored 2b7989834912…) |
+| 8 | storage DW-30 leg + boot-qa DW-30 boot tier | hollow fallback `return "broken"` | shape leg actual 'broken'; boot tier "the boot COMPLETED with randomUUID shadowed" failed (the panel class made visible; restored b31ac0a6fc7e…) |
+| 9 | storage "storage law at the source" | `Math.random()` smuggled outside the mint body | "Math.random ONLY inside the guarded mint body" |
+| 10 | same leg | mint made deterministic (draws removed) | anti-vacuity "the mint's fallback DOES draw the v4 bits" |
+| 11 | conf legs x3 | HSTS line deleted; frame-ancestors directive deleted; 2m body cap to 1m | each named leg RED (conf restored 0c297f70ac31…) |
+| 12 | ci-config launch-gate byte-pin + deploy-posture AC5 leg | strip `&& vars.LAUNCH_GATE == 'open'` from the if-string | both byte-pins RED (AC5(i)) |
+| 13 | deploy-posture AC2 leg (ci-config stayed green) | swap sealed-check AFTER deploy.sh in deploy.yml | "sealed-check runs BEFORE any deploy step" |
+| 14 | deploy-posture AC2 leg | add an `npm run build` step to the deploy job | "the deploy job contains NO build step" |
+| 15 | trigger leg + authority scan in BOTH suites | drop `branches: [main]` from deploy.yml | three legs RED (the AC9(iv) two-nets claim verified) |
+| 16 | deploy-posture artifact-identity leg | upload name to arcade-bundleX | "upload name == download name byte-for-byte" (AC1(ii)) |
+| 17 | deploy.sh droppability leg | strip `--delete` from the dist rsync | count 1 is below the both-trees floor (AC4(i)) |
+| 18 | unit pin + cross-file port leg | ExecStart port 8788 | two legs RED (conf proxies 8787, unit listens 8788) |
+| 19 | unit store-outside leg | store path moved under /srv/arcade | "must sit OUTSIDE every rsync'd --delete destination" (AC4(iii)) |
+| 20 | no-real-domain leg | an arcade.com URL line in the README | "names host arcade.com" (AC5(iii)) |
+| 21 | AC4(iv) index-blob leg | all-CRLF worktree plus git add WITH the eol=lf row: blob CR-count 0, leg GREEN (the normalization mechanism works); then a CR planted into the staged blob (attribute row removed): blob carries CR, leg RED "carries no \r"; final index CR-count 0, leg GREEN | both directions witnessed; nothing committed |
+
+**Footprint/boundary proofs:** `git diff 5f92e3c..HEAD` for ci.yml and room-regression-scheduled.yml is EMPTY; the working-tree diff of both files stayed 0 lines through every plant. ci-config :306–362 (the ci.yml Never-list legs + the scheduled block) diff against HEAD: byte-identical; the QA fix is exactly one hunk at :450 (a 3.15-owned authority-scan leg). CI on 8cd473b not chased (lead's).
+
+**Findings:**
+- **F1, fixed_at_source (medium): the gate-path authority nets were vacuous for the script-invocation shape.** AC9 witness (ii) names the plant `run: bash deploy/deploy.sh` in ci.yml and promises "Never-list :317/:320 RED"; at 8cd473b that plant is GREEN everywhere: the 3.2 Never-list word-list has no deploy-script-path shape (:320 pins only a `deploy:` job key) and both authority scans word-match rsync/ssh/scp only. No live exposure (the gate job carries no secrets env; deploy.sh self-refuses on LAUNCH_GATE and main-ref), but the spec-named tooth was missing. Fix: both 3.15-owned authority-scan legs now scan every non-deploy workflow for a deploy/**/*.sh path reference; the re-plant reddens both. The 3.2 Never-list legs were NOT edited; their byte-unchanged status is ruling-bound, so the witness lands in the 3.15-owned legs.
+- **F2, fixed_at_source (medium): the outward-execution scan missed two AC9(iii) command shapes.** `spawnSync("ssh", ["-V"])` (array form: the old pattern required the verb followed by whitespace, so the verb's own closing quote broke the match) and `execFileSync("bash", ["deploy/deploy.sh"])` (script in ARGS: the old pattern scanned only the COMMAND argument) stayed GREEN. Fix: two added pattern arms (deploy-script-in-ARGS; verb closed by its own quote before a comma or closing paren); the four-shape probe now reddens with all four labeled, and both suites stay green on their own text (the self-trip anchor the dev noted survives the widening).
+- **Accepted as-is:** the boot-qa plant shadows `crypto.randomUUID` (own property) rather than the brief's "deleted" wording: faithful, because randomUUID rides Crypto.prototype and a `delete` plant would be a silent no-op; the leg pins that premise itself.
+
+**Honest gaps (not plant-verified):** the scheduled cron-strip plant was skipped (that file is NEVER-touch for stages; the new explicit legs at :439–443 plus the surviving 3.7 pins are green and their regexes plainly bite); the deploy.yml Actions re-pin plant and the deploy.sh nginx-t-before-reload swap plant were not run (single-line indexOf/regex teeth, read-clear); l2-audit not re-run (the QA edits touch no bundle input — the dev's once-run stands); the outward boundary was held throughout (plants were file edits plus git plumbing; the only network was loopback ingest).
+
+**Census and gates post-fix:** `npm test` 1060/1060 (no new test() blocks; asserts grew inside existing 3.15 legs). typecheck, depcheck, lint-bans, character-lint, layout-lint, ledger-validate GREEN; regen trio idempotent with `git diff --exit-code generated/` clean and BUNDLE_REF byte-stay 988d9840…; the two fixtures still carry EXACTLY one `"bundleRef":` line each. `npm run build` exit 0 with sealed exceptions EXACTLY `vite-modulepreload-shim x1` plus `standing-exception:/api/report x1`; the AC2 re-verify posture was re-run against a scratch CLONE of dist (`node ci/sealed-check.mjs --root <scratch>`: exit 0, the same exception pair, sealed-check untouched).
+
+**QA commits (local, no push):** the fix commit lands ci/ci-config.test.ts plus tools/deploy-posture-qa.test.ts; this section ships in the docs commit that follows it.
