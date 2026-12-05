@@ -30,7 +30,7 @@
 // composition, the arcadeDebug line).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { stripComments } from "../ci/scan-support.mjs";
 
@@ -464,7 +464,7 @@ test("1.8 storage wiring (AD-16): the service is a core import created with brow
   const storageArgs = storageCall[1];
   assert.ok(storageArgs.includes("higherIsBetterFor:"), "the shipped glue feeds the per-game PB direction resolver — the direction comes from the sealed registry entry, the same bytes the sim ships with (CAP-11 wiring: zero fetches, the entry is the single source)");
   assert.ok(storageArgs.includes("scoreHigherIsBetter"), "the resolver reads scoreHigherIsBetter off the registry entry (mutation: resolve the direction from a fetch or a per-game callback authored into games/ — this pin and depcheck both redden)");
-  assert.ok(!storageArgs.includes("storage:") && !storageArgs.includes("uuidFn:"), "the service keeps its browser-edge defaults (the localStorage port + crypto.randomUUID live behind the service's own try/catch — the glue reaches no device API directly)");
+  assert.ok(!storageArgs.includes("storage:") && !storageArgs.includes("uuidFn:"), "the service keeps its browser-edge defaults (the localStorage port + DW-30's guarded mintUuidV4 — native crypto.randomUUID when the context offers it, a shape-legal v4 otherwise — the glue reaches no device API directly)");
   // Same comment-stripped scan posture as the no-ui-dom single-owner scan:
   // the ban binds CODE, so a comment may document the law without tripping it.
   const MAIN_CODE = MAIN.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -880,4 +880,37 @@ test("3.14 wake wiring + DW-35 render containment: the wake system registers as 
   assert.ok(MAIN.includes('canvas.addEventListener("webglcontextlost"'), "the context-loss tripwire is REGISTERED on the live canvas (the boot shim's addEventListener is a no-op — the executed arm rides the room tier/l2; this pin proves registration, containment.ts:137-146 is the synthesis idiom it copies)");
   assert.ok(MAIN.includes("call: () => {\n        throw new Error(\"webglcontextlost: the GL context is gone (DW-35 tripwire)\");"), "the tripwire synthesizes ONE receipt through supervisor.invoke (the stall/inject idiom — a fault RECORD, nothing rethrown, no per-frame retry)");
   assert.equal((MAIN.match(/^\s+wake,$/gm) ?? []).length, 1, "arcadeDebug grows the wake read-back ADDITIVELY — exactly one shorthand member (the 1.9 exact-block pin above stays byte-unchanged; mutation: remove `wake,` and the room-tier legs lose their seam AND this pin reds)");
+});
+
+// Story 3.15 (DW-30): the ONE-mint scan. Pre-fix this tree minted at TWO
+// unguarded sites (storage's default uuidFn + main.ts's bootEpoch) — the
+// spec's DW-30 shape: every http-origin (non-secure-context) visitor met a
+// TypeError mid-boot, the catch mislabelled a healthy room as "the arcade
+// didn't open", and visitorId/bootEpoch died mid-entry. DW-30 folds both
+// call sites into core/storage.ts's exported guarded mint (native
+// crypto.randomUUID when present — https is the deployed posture — else a
+// Math.random v4 with the version/variant nibbles stamped). The scan counts
+// .randomUUID in CODE (comments stripped, same posture as the MAIN_CODE pin
+// above) across EVERY core/** non-test source: exactly one, in storage.ts.
+test("DW-30 single-site mint: exactly ONE core/** non-test file references .randomUUID, it is core/storage.ts (the guarded mint's home), and the shipped bootEpoch rides mintUuidV4 through a separate import line", () => {
+  const CORE = path.join(REPO, "core");
+  const hits: string[] = [];
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!e.name.endsWith(".ts") || e.name.endsWith(".test.ts")) continue;
+      const code = stripComments(readFileSync(p, "utf8"));
+      const n = (code.match(/\.randomUUID\b/g) ?? []).length;
+      if (n > 0) hits.push(`${path.relative(REPO, p).replaceAll("\\", "/")} (${String(n)})`);
+    }
+  };
+  walk(CORE);
+  assert.equal(hits.length, 1, `core/** references .randomUUID at exactly ONE site in code (found: ${hits.join(", ") || "none"}) — DW-30's one-mint law (mutation: revert main.ts's bootEpoch to a direct crypto.randomUUID() and this reddens at 2 — the pre-DW-30 tree this spec names, red HERE first)`);
+  assert.ok(hits[0] === "core/storage.ts (1)", `the one site is core/storage.ts (found ${hits[0] ?? "none"}) — mintUuidV4's guarded home; mutation: mint directly in main.ts again and this reddens naming the file`);
+  assert.ok(MAIN_CODE.includes("const bootEpoch = mintUuidV4();"), "the shipped bootEpoch mints through the guard (mutation: mint for visitorId only and leave bootEpoch direct — this pin reddens even before the site-count one, because code==2 AND the call text differs)");
+  // The never-split pair (storage edit <-> separate import line): 1.8's
+  // byte-exact storage import pin above stays UNTOUCHED — the guard reaches
+  // the glue through its own line, the 3.11 recorder-import precedent.
+  assert.ok(MAIN.includes('import { mintUuidV4 } from "./storage.ts";'), "the mint rides its OWN import line — 1.8's storage-import pin stays byte-exact (mutation: widen that pin's line instead and BOTH this and the 1.8 pin above redden — the sanctioned shape is the separate line, the 3.11 createRecordingRing precedent at :91)");
 });

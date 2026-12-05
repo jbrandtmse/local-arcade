@@ -311,6 +311,13 @@ const LAW_OVERLAYS = [
   // the kernel wake system) — the boot chain follows main.ts's import graph,
   // so wake.ts joins the overlay per the list's own header law (:23-25).
   "core/wake.ts",
+  // Story 3.15 (DW-30): main.ts's bootEpoch mints through storage.ts's
+  // guarded mint (mintUuidV4) — the boot chain follows main.ts's import
+  // graph, so the DW-30 storage.ts delta overlays too (the HEAD clone's
+  // storage.ts carries no mintUuidV4 export, and the overlaid main.ts
+  // would miss it at boot — the 3.12 replay.ts class, per the list's own
+  // header law at :23-25).
+  "core/storage.ts",
   // Story 3.12: main.ts boots the replay service — the clone follows the
   // boot chain (replay.ts pulls the contract seam's replayer re-export), so
   // the three boot-chain deltas overlay alongside main.ts (HEAD bytes would

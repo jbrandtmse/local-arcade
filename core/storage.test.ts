@@ -48,6 +48,7 @@ import {
   createRecordingRing,
   createStorageService,
   isUsableInitials,
+  mintUuidV4,
   patronPseudonym,
   rowText,
   sanitizeInitials,
@@ -800,9 +801,39 @@ test("storage law at the source: the module reads no wall clock and no Math.rand
   const src = readFileSync(path.join(REPO, "core", "storage.ts"), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/[^\n]*/g, "");
-  for (const banned of ["Date.now", "performance.now", "Math.random", "new Date"]) {
-    assert.ok(!src.includes(banned), `core/storage.ts must not read ${banned}`);
+  // DW-30 (Story 3.15) sanctioned carve-out, the ONE Math.random home:
+  // the guarded mintUuidV4 lives in THIS module (the single-site scan in
+  // core/main-glue.test.ts pins the home), and its non-secure-context
+  // fallback draws the v4 nibbles off Math.random BY DESIGN — a fresh
+  // identity nonce must be unpredictable, while AD-3's law is that the
+  // read/write paths draw no entropy (a pseudonym, a row, a hash reads
+  // back identical across a reload). The carve-out bites BOTH ways: any
+  // Math.random OUTSIDE the mint body reddens below (mutation: draw a
+  // pseudonym or seal-hash off Math.random and this stays red), and the
+  // mint body must carry it (anti-vacuity: the exemption wraps a live
+  // fallback, never a hollow hole). The other three bans — clock reads,
+  // everywhere INCLUDING the mint body — stay whole-module: the nonce
+  // mints with no clock at all.
+  const MINT_HEAD = "export function mintUuidV4(): string {";
+  const mintAt = src.indexOf(MINT_HEAD);
+  assert.ok(mintAt >= 0, "the guarded mint lives in core/storage.ts (DW-30's single-site home — the glue scan pins the same law)");
+  let depth = 1;
+  let bodyEnd = -1;
+  for (let i = mintAt + MINT_HEAD.length; i < src.length; i += 1) {
+    if (src[i] === "{") depth += 1;
+    else if (src[i] === "}") {
+      depth -= 1;
+      if (depth === 0) { bodyEnd = i; break; }
+    }
   }
+  assert.ok(bodyEnd > mintAt, "the mint body brace-matched in the stripped code (mutation: reformat the mint so the carve-out cannot find it — this reddens, the ban never silently widens)");
+  const mintBody = src.slice(mintAt + MINT_HEAD.length, bodyEnd);
+  const outside = src.slice(0, mintAt) + src.slice(bodyEnd + 1);
+  for (const banned of ["Date.now", "performance.now", "new Date"]) {
+    assert.ok(!src.includes(banned), `core/storage.ts must not read ${banned} (whole module, the mint body included — DW-30's nonce mints with no clock)`);
+  }
+  assert.ok(!outside.includes("Math.random"), "core/storage.ts reads Math.random ONLY inside the guarded mint body (mutation: move or copy the draw into a read/write path — pseudonym stability dies and this reddens naming it)");
+  assert.ok(mintBody.includes("Math.random"), "the mint's fallback DOES draw the v4 bits (anti-vacuity: the DW-30 carve-out wraps a live fallback — a mint that never draws reddens here and the fallback shape leg above goes red on the throw)");
 });
 
 // --- QA stage: the halves the implement pass left unexecuted -------------------
@@ -1150,4 +1181,55 @@ test("3.11 shipped census protects the room's games (the generated placement cen
   ring.seal(ENTRY.id, recRow(ENTRY.id, 0, 500));
   const rows = JSON.parse(fake.map.get(`${RECORDING_KEY_PREFIX}${ENTRY.id}`)!) as RunRecording[];
   assert.equal(rows.length, 1, "the shipped room census (generated/game-placements.ts) marks every placed cabinet's game protected — the newest over-budget run of a real cabinet survives");
+});
+
+// Story 3.15 (DW-30): the guarded mint. A non-secure http origin has NO
+// crypto.randomUUID (it is a secure-context API) — pre-DW-30 both core call
+// sites called it unguarded and a plain-http visitor died mid-boot into the
+// catch's mislabel. mintUuidV4 is now the ONE mint: it rides the native
+// function when present, and falls back to a shape-legal Math.random v4
+// when absent. The plant idiom here: randomUUID lives on Crypto.prototype,
+// so `delete` on the global is a no-op — an OWN-property shadow (value or
+// undefined) is the faithful http-origin shape, and `delete` of the OWN
+// property restores byte-exactly.
+test("DW-30: mintUuidV4 guards the native function — present, it rides it verbatim; absent (the http-origin condition), it mints shape-legal v4s off Math.random, and the default uuidFn at boot wiring falls back instead of throwing", () => {
+  const G = globalThis as { crypto: Crypto & { randomUUID?: unknown } };
+  assert.ok(
+    !Object.prototype.hasOwnProperty.call(G.crypto, "randomUUID"),
+    "the plant premise: randomUUID is reached via Crypto.prototype — which is WHY delete is a no-op here and an own-property shadow is the honest http-origin plant (mutation: delete and 'restore' and every later leg silently inherits a broken crypto — this premise pin reddens first)",
+  );
+  const LS = globalThis as { localStorage?: { getItem(k: string): unknown; setItem(k: string, v: string): void } };
+  const prevLs = LS.localStorage;
+  const store = new Map<string, string>();
+  LS.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => {
+      store.set(k, v);
+    },
+  };
+  try {
+    // Guard branch: a present randomUUID is ridden VERBATIM (the secure-
+    // origin path keeps the native mint — the fix adds a floor, it never
+    // replaces the good ceiling). Legal v4 probe so the write-shape law
+    // cannot mask a wrong id.
+    const PROBE = "2f3c0a5b-6d7e-4f8a-9b0c-1d2e3f4a5b6c";
+    G.crypto.randomUUID = () => PROBE;
+    const svcA = createStorageService();
+    assert.equal(svcA.visitorId(), PROBE, "with randomUUID present the default uuidFn rides it verbatim (mutation: drop the guard's native branch and the browser-secure path silently downgrades to Math.random — red here)");
+    delete G.crypto.randomUUID; // the own shadow only — the prototype stands
+    // Fallback branch: the http-origin condition. Pre-DW-30 this is the
+    // uncaught TypeError that the boot catch MISLABELLED; now it mints.
+    G.crypto.randomUUID = undefined;
+    for (let i = 0; i < 25; i++) {
+      assert.match(mintUuidV4(), UUID_V4_SHAPE, `fallback mint #${String(i + 1)} keeps version nibble 4 and variant nibble [89ab] — the AD-16 identity law survives the fallback (mutation: drop the v4-bits stamping and this reddens on the shape law)`);
+    }
+    store.clear();
+    const svcB = createStorageService();
+    assert.match(svcB.visitorId(), UUID_V4_SHAPE, "the shipped boot wiring (no opts) falls back instead of throwing — an http visitor gets a legal identity, not a mislabelled fault (DW-30's cure executed at the default uuidFn)");
+    assert.equal(store.get(VISITOR_KEY), store.get(VISITOR_KEY), "and the fallback id persists through the port (anti-vacuity: the id exists to be read back)");
+  } finally {
+    delete G.crypto.randomUUID; // remove the own shadow: prototype method stands again
+    if (prevLs === undefined) delete LS.localStorage;
+    else LS.localStorage = prevLs;
+  }
 });

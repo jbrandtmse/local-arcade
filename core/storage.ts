@@ -308,9 +308,41 @@ export function browserStoragePort(): StoragePort {
   return localStoragePort();
 }
 
+// DW-30 (Story 3.15, the http-origin mislabel class): crypto.randomUUID is a
+// SECURE-CONTEXT API — on an http origin the call TypeErrors, and pre-DW-30
+// that TypeError minted mid-boot (main.ts's bootEpoch sat outside every
+// guard), so bootArcade's catch mislabelled a HEALTHY room as "the arcade
+// didn't open". The whole Core mints through this ONE guarded function —
+// core/main-glue.test.ts's single-site scan pins that law; do not add a
+// second .randomUUID call site. It rides the native function when the
+// context offers it (the deployed posture is https, AD-20), and otherwise —
+// absent property, shadowed property, or an engine that exposes it and still
+// throws — mints a shape-legal v4 off Math.random with the version nibble
+// stamped 4 and the variant nibble inside [89ab] (the UUID_V4_SHAPE law
+// above, which every caller re-reads). Not a security-grade id: the room
+// needs uniqueness, not secrecy — the same posture FNV ids already take.
+export function mintUuidV4(): string {
+  const holder = (globalThis as { crypto?: Crypto }).crypto;
+  const native = holder?.randomUUID;
+  if (typeof native === "function") {
+    try {
+      return native.call(holder);
+    } catch {
+      // fall through to the fallback mint (the DW-30 condition, executed)
+    }
+  }
+  const hex = (n: number): string => {
+    let s = "";
+    for (let i = 0; i < n; i += 1) s += Math.floor(Math.random() * 16).toString(16);
+    return s;
+  };
+  const variant = "89ab"[Math.floor(Math.random() * 4)]!;
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-${variant}${hex(3)}-${hex(12)}`;
+}
+
 export function createStorageService(opts: StorageServiceOptions = {}): StorageService {
   const port = opts.storage ?? localStoragePort();
-  const uuidFn = opts.uuidFn ?? ((): string => (globalThis as { crypto: Crypto }).crypto.randomUUID());
+  const uuidFn = opts.uuidFn ?? mintUuidV4;
   const higherIsBetter = opts.higherIsBetter ?? true;
 
   // The live direction for one game (Story 3.8): the per-game resolver (the

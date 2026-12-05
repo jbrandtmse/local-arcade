@@ -89,6 +89,10 @@ import { browserStoragePort, createStorageService, type StorageService } from ".
 // one module); a SEPARATE import line keeps the 1.8 import string the
 // main-glue tier pins byte-identical.
 import { createRecordingRing } from "./storage.ts";
+// DW-30 (Story 3.15): the bootEpoch nonce mints through storage's guarded
+// mint (the http-origin condition must not kill the boot) — a SEPARATE
+// import line again, the same idiom that keeps the 1.8 pin byte-exact.
+import { mintUuidV4 } from "./storage.ts";
 import { createRunRecorder, type RunRecorder } from "./recorder.ts";
 import { createReplayService, type ReplayService } from "./replay.ts";
 // Story 3.14 (AD-27): the wake core — one awake predicate (imported from
@@ -468,7 +472,7 @@ function bootArcade(): void {
   // longer overwrite boot-1's sealed tick-0 row. Stamped verbatim on every
   // recording; it never crosses the sim/seed seam (the wrapper never sees
   // it — determinism untouched) and re-drive ignores it.
-  const bootEpoch = crypto.randomUUID();
+  const bootEpoch = mintUuidV4();
   const recordingRing = createRecordingRing(browserStoragePort(), { bootEpoch });
   const recorder = createRunRecorder({
     ring: recordingRing,

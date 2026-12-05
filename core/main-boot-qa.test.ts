@@ -1542,7 +1542,7 @@ test("Story 3.11 boot tier (AC1 census + AC4 device witness): a fresh boot opens
   assert.ok(marked.seed === REC311.seed && marked.mode === "attract", "the sealed row carries the run identity pair (gameId, openTick) + the recorded seed");
 });
 
-import { PB_KEY_PREFIX, RECORDING_KEY_PREFIX, VISITOR_KEY } from "./storage.ts";
+import { PB_KEY_PREFIX, RECORDING_KEY_PREFIX, UUID_V4_SHAPE, VISITOR_KEY } from "./storage.ts";
 
 // Story 3.11 QA (lead probe 2026-12-04, AC6/NFR-5 at the DEVICE tier): the
 // unit-tier AC6 leg scans the in-memory sink; this leg scans the SHIPPED
@@ -1749,4 +1749,55 @@ test("Story 3.14 boot tier (DW-35, executed): a render throw AFTER the first mar
   assert.equal((b.debug.loop.supervisor.faults as Array<{ hook: string }>).filter((f) => f.hook === "render").length, 1, "no SECOND receipt over 12 further pumps (the one-shot latch: never a per-frame fault flood into the 64-record ring)");
   assert.equal(b.appended().length, appended.length, "no second mount (the workbenchMounted guard owns the once-posture across both arms)");
   assert.equal(b.debug.entry.state().framesRendered, framesA, "framesRendered freezes at the last successful render — the ready-gate stamp rides ONLY a returned render call (1.9's law, executed: a throwing render never marks)");
+});
+
+// Story 3.15 (DW-30) boot tier — the mislabel class the spec names, EXECUTED
+// at the page tier. crypto.randomUUID is a SECURE-CONTEXT API: on an http
+// origin the property is still there but the CALL TypeErrors. The faithful
+// plant is the own-property SHADOW (`= undefined`), not `delete` — randomUUID
+// rides Crypto.prototype, so delete is a no-op (premise pin below).
+// Pre-DW-30 the boot minted at TWO sites: storage's default uuidFn (behind
+// the service's own try/catch) AND main.ts's bootEpoch OUTSIDE any guard —
+// so an http-origin visitor met a bare TypeError mid-boot, bootArcade's
+// catch mislabelled a HEALTHY room as "the arcade didn't open", and
+// visitorId/bootEpoch died mid-entry. DW-30 folds both sites into
+// core/storage.ts's guarded mint (native ride when present, Math.random
+// v4-bits fallback otherwise). mutation: re-add a direct crypto.randomUUID()
+// for bootEpoch in main.ts and THIS leg lands on the failure panel — the
+// repo-side scan in main-glue pins the one-site law statically; this tier
+// witnesses the room actually surviving the http-origin condition.
+test("Story 3.15 DW-30 boot tier: shadowing crypto.randomUUID (the http-origin condition) does not stop the room from BOOTING — the canvas mounts and stays, the failure panel never appears, and visitorId + the fault-sealed bootEpoch are legal v4s", async () => {
+  const G = globalThis as { crypto: Crypto & { randomUUID?: unknown } };
+  assert.ok(
+    !Object.prototype.hasOwnProperty.call(G.crypto, "randomUUID"),
+    "premise: randomUUID rides Crypto.prototype, NOT an own property — a `delete` plant would be a silent no-op; the own-property shadow below is the faithful http-origin condition",
+  );
+  // Clean device slate (3.11 QA idiom): the visitor id asserted below is
+  // THIS boot's fresh mint, not a leftover from an earlier leg's boot.
+  for (const k of [...storeMap.keys()]) if (k.startsWith("arcade.")) storeMap.delete(k);
+  const b = await bootWith("dw30-no-random-uuid", {
+    arm: () => { G.crypto.randomUUID = undefined; },
+    clean: () => { delete G.crypto.randomUUID; },
+  });
+  assert.ok(
+    b.debug && b.debug !== b.debugBefore,
+    "the boot COMPLETED with randomUUID shadowed (mutation: mint bootEpoch with a direct crypto.randomUUID() again — the TypeError lands in bootArcade's catch, arcadeDebug stays its pre-boot value, and this reddens naming DW-30's mislabel)",
+  );
+  const added = b.appended();
+  const canvases = added.filter((n) => n.tag === "canvas");
+  assert.equal(canvases.length, 1, "exactly one renderer canvas appended on this boot");
+  assert.equal(canvases.filter((n) => b.removed().includes(n)).length, 0, "the canvas was NEVER removed — the catch's removeCanvas handoff never ran, the room lives (contrast the 2.5 throw-after-append legs above, where it always does)");
+  const page = added.find((n) => n.attrs?.get("data-page") === "site");
+  assert.ok(page, "the site page mounted on this boot");
+  const texts = [page!, ...collectTree(page!)].map((n) => n.textContent);
+  assert.ok(!texts.includes("The arcade didn't open."), "no WORKBENCH_HEADING failure panel — a healthy room is not mislabelled (DW-30's law, executed at the page tier)");
+  assert.ok(storeMap.has(VISITOR_KEY), "the identity service minted a visitor id on this boot (clean slate + boot = fresh mint)");
+  assert.match(storeMap.get(VISITOR_KEY)!, UUID_V4_SHAPE, "the fallback visitorId is a LEGAL v4 (version nibble 4, variant nibble [89ab]) — pinned against storage.ts's OWN UUID_V4_SHAPE law, the same shape the pre-boot native mint produced");
+  b.debug.containment.injectFault(REC311.id, "dw30 boot witness");
+  const rows = [...storeMap.entries()]
+    .filter(([k]) => k.startsWith("arcade.rec."))
+    .flatMap(([, v]) => JSON.parse(v) as Array<Record<string, any>>)
+    .filter((r) => r.gameId === REC311.id && r.fault);
+  assert.ok(rows.length >= 1, "the boot-attach attract run fault-sealed into the device store (the 3.11 recorder path stays intact under the guard)");
+  assert.match(rows[rows.length - 1]!.bootEpoch, UUID_V4_SHAPE, "the bootEpoch SEALED INTO the recording rode the guarded mint too — the second pre-DW-30 site, witnessed end to end through the recorder (mutation: mint bootEpoch directly and catch-fallback to any non-v4 string: the boot still stands, THIS pin reddens)");
 });
