@@ -57,8 +57,9 @@ export interface ClaimCheckSheetRecord {
   width: number;
   height: number;
   capHeight: number;
-  /** The static sheet lettering — a member of CLAIM_CHECK_TEXTS. The
-   * middle dots are U+00B7 written as escapes (Rule 14). */
+  /** The static sheet lettering — a member of CLAIM_CHECK_TEXTS. Pure
+   * ASCII like every authored string here (Rule 14): the apostrophe is
+   * the plain ASCII one, no escapes in play. */
   text: string;
 }
 

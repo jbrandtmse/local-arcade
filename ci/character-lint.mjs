@@ -277,6 +277,20 @@ async function main() {
           errors.push(`${cite("generated/game-card-content.ts", `${String(sh?.volumeId ?? "?")} claim-check sheet`)} sheet record has no placement — the sheet census rides placements (AD-25); the generated censuses drifted (run tools/gen-placements.mjs)`);
         }
       }
+      // EXACTLY ONE stub per placement (AC1 witness v; gate ruling 8) — the
+      // set-based join is blind to a duplicate (the second stub shares the
+      // first's volumeId), so the family leg counts. gen-cards emits one
+      // per placement: a duplicate is hand-edit drift of the generated file.
+      const sheetCounts = new Map();
+      for (const sh of claimSheets) {
+        const vid = String(sh?.volumeId ?? "");
+        sheetCounts.set(vid, (sheetCounts.get(vid) ?? 0) + 1);
+      }
+      for (const [vid, n] of sheetCounts) {
+        if (n > 1) {
+          errors.push(`${cite("generated/game-card-content.ts", `${vid} claim-check sheet`)} ${String(n)} claim-check sheets for one placement — exactly ONE stub per placed Cabinet (AC1 witness v; gate ruling 8); run tools/gen-cards.mjs — the generator emits one per placement, a duplicate is hand-edit drift of the generated census`);
+        }
+      }
     }
   }
 

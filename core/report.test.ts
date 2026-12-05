@@ -85,18 +85,28 @@ test("census: exactly ONE fetch site across core/**+games/**, in core/report.ts,
   const sources = shippedSources();
   assert.ok(sources.length > 20, "the census walk saw a plausible shipped tree (anti-vacuous)");
   const sites: { rel: string; at: number }[] = [];
+  const mentions: string[] = [];
   let beacon = 0;
   let ws = 0;
   let xhr = 0;
   let es = 0;
   for (const { rel, stripped } of sources) {
     for (const m of stripped.matchAll(/\bfetch\s*\(/g)) sites.push({ rel, at: m.index ?? 0 });
+    if (rel !== "core/report.ts" && /\bfetch\b/.test(stripped)) mentions.push(rel);
     beacon += (stripped.match(/\bsendBeacon\b/g) ?? []).length;
     ws += (stripped.match(/\bWebSocket\b/g) ?? []).length;
     xhr += (stripped.match(/\bXMLHttpRequest\b/g) ?? []).length;
     es += (stripped.match(/\bEventSource\b/g) ?? []).length;
   }
   assert.deepEqual(sites.map((s) => s.rel), ["core/report.ts"], `the bundle's ONE standing outbound site must be core/report.ts — found ${String(sites.length)}: ${String(sites.map((s) => s.rel).join(", "))}`);
+  // Token-level leg (CR F2): the call-form census above is BLIND to an
+  // alias — `const smuggle = fetch; smuggle("/api/report", ...)` never
+  // matches /\bfetch\s*\(/, and window["fetch"] evades it the same way, at
+  // BOTH the source census and the dist recognizer. The standing exception
+  // is one site in core/report.ts: NO other shipped file may even mention
+  // the fetch global. (Tripwire against accident, not against an
+  // adversarial kernel edit — same posture as every text gate here.)
+  assert.deepEqual(mentions, [], `shipped files outside core/report.ts must never mention the fetch global — found: ${String(mentions.join(", "))} (mutation witness: \`const smuggle = fetch;\` in core/claim-check.ts reddens THIS leg while the call-form census stays GREEN)`);
   assert.deepEqual([beacon, ws, xhr, es], [0, 0, 0, 0], "the other enumerated primitives have NO exception (sealed-check.mjs:57–59 law) — none may occur in shipped sources at all");
   const reportSrc = sources.find((s) => s.rel === "core/report.ts")!.stripped;
   assert.ok(REPORT_SLOT_FETCH.test(reportSrc), "the shipped source site sits in the recognizer's measured shape — the sealed scan's window sees the same text it scans after minify (a shape drift reddens HERE at test time, not only at build)");

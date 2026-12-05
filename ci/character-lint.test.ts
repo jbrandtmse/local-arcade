@@ -183,6 +183,21 @@ test("3.13 claim-check family leg: one-to-one placement join, room-sign/paper-ca
   assert.equal(res6.status, 1);
   assert.match(res6.stderr, /cabinet-B0 claim-check sheet: sheet record has no placement/, "the same drift from the paper side (mutation: check only placements->sheets and an orphan stub greens, red here):\n" + res6.stderr);
 
+  // 3.13 CR (F1): the AC1-witness law is EXACTLY ONE record per placement —
+  // the set-based join cannot see a duplicate (the second stub shares the
+  // first's volumeId and passes both directions), so the family leg counts.
+  // Plant (CR-observed before the fix): two stubs for cabinet-B0 greened
+  // the whole gate — the duplicate law was narrated, not enforced.
+  const dupSheet = censusFixture({
+    surfaces: CLEAN_SURFACES,
+    placements: CLEAN_PLACEMENTS,
+    cards: CLEAN_CARDS + 'export const claimCheckSheets = [{ volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.1, height: 0.08, capHeight: 0.06, text: "SOMETHING\'S WRONG WITH THIS MACHINE" }, { volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.1, height: 0.08, capHeight: 0.06, text: "SOMETHING\'S WRONG WITH THIS MACHINE" }];\n',
+    claimLaw: CLEAN_CLAIM_LAW,
+  });
+  const resDup = spawnGate(TOOL, ["--root", dupSheet]);
+  assert.equal(resDup.status, 1, "EXACTLY one claim-check record per placement (AC1 witness v / gate ruling 8) — a second stub for the same volumeId passes the set-based join and must die at a count");
+  assert.match(resDup.stderr, /cabinet-B0 claim-check sheet: 2 claim-check sheets for one placement — exactly ONE/, "the count leg names the duplicate (mutation: keep only the set-based join and a hand-duplicated stub greens, red here):\n" + resDup.stderr);
+
   const noCensus = censusFixture({ surfaces: CLEAN_SURFACES, placements: CLEAN_PLACEMENTS, cards: CLEAN_CARDS, claimLaw: CLEAN_CLAIM_LAW });
   const res7 = spawnGate(TOOL, ["--root", noCensus]);
   assert.equal(res7.status, 1, "with the law present the census is MANDATORY — a hand-stripped export must not green-pass as an empty family");

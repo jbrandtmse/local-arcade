@@ -381,7 +381,16 @@ test("CLI usage + tamper posture: flag-without-value and bad --port exit 2; an u
   const badPort = await run(["--port", "banana"]);
   assert.equal(badPort.code, 2);
   assert.match(badPort.err, /--port must be an integer/);
-  const missingLedger = await run(["--port", "0", "--store", mkdtempSync(path.join(os.tmpdir(), "report-ingest-store-")), "--ledger", path.join(ROOT, "tools", "fixtures", "no-such-ledger.json")]);
-  assert.equal(missingLedger.code, 1);
-  assert.match(missingLedger.err, /arcade-ledger\.json unreadable/, "known revisions derive from the ledger — a missing one is loud, never an empty green list");
+  // The store dir for this leg is TRACKED and removed (the harness at the
+  // top of this file removes its own; an inline mkdtemp here leaked one
+  // temp dir per run): the CLI dies at the ledger read BEFORE mkdir-ing
+  // the store, but the temp root is still ours to clean.
+  const tmpStore = mkdtempSync(path.join(os.tmpdir(), "report-ingest-store-"));
+  try {
+    const missingLedger = await run(["--port", "0", "--store", tmpStore, "--ledger", path.join(ROOT, "tools", "fixtures", "no-such-ledger.json")]);
+    assert.equal(missingLedger.code, 1);
+    assert.match(missingLedger.err, /arcade-ledger\.json unreadable/, "known revisions derive from the ledger — a missing one is loud, never an empty green list");
+  } finally {
+    rmSync(tmpStore, { recursive: true, force: true });
+  }
 });

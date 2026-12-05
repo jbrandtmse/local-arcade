@@ -428,19 +428,40 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     await new Promise((r) => setTimeout(r, 250));
     const reachTarget = await cdp.evaluate("window.arcadeDebug.player.state.targetId", s);
     assert.equal(reachTarget, vid, `the E-target probe resolves the placed Cabinet's volume from the TARGET_REACH stance (expected ${String(vid)}, got ${String(reachTarget)})`);
-    await cdp.keyTap("e", "KeyE", 69, s);
-    await new Promise((r) => setTimeout(r, 250));
-    assert.equal(await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s), false, "E#1 falls through to the 1.4 coin-door law — the sheet is NOT yet mounted (the door was closed)");
-    await cdp.keyTap("e", "KeyE", 69, s);
-    await new Promise((r) => setTimeout(r, 250));
-    assert.equal(await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s), true, "E#2 at the FAULTED Cabinet with the door open MOUNTS the sheet — main's 3.13 composite ran in the live room");
+    // CR flake hardening (3.13 CR): a trusted E TAP is not a delivered
+    // PRESS. The edge latches in the input layer (core/input/index.ts:156)
+    // but delivery needs the take-frame to pass the look-gate
+    // (player.ts:255 `view.interact.pressed && state.targetId !== null`) —
+    // a flicker on that tick SWALLOWS the press (observed pre-hardening:
+    // posture identical around E#3, the tap simply never reached the
+    // handler). So each step taps until its POSTURE is reached, bounded —
+    // the final-state asserts below stay byte-identical witnesses, and a
+    // neutered composite can never reach the posture at ANY tap count (the
+    // plant stays RED), the bound just converts an infinite stall into a
+    // named failure.
+    const doorOpenNow = async () => (await cdp.evaluate(`window.arcadeDebug.cabinets.coinDoors[${JSON.stringify(vid)}] === true`, s)) === true;
+    const sheetOpen = async () => (await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s)) === true;
+    const tapUntil = async (done: () => Promise<boolean>, maxTaps: number) => {
+      let taps = 0;
+      for (let i = 0; i < maxTaps; i++) {
+        await cdp.keyTap("e", "KeyE", 69, s);
+        taps += 1;
+        await new Promise((r) => setTimeout(r, 250));
+        if (await done()) break;
+      }
+      return taps;
+    };
+    await tapUntil(async () => (await doorOpenNow()) && !(await sheetOpen()), 4);
+    assert.equal(await doorOpenNow(), true, "E#1's delivered press opened the 1.4 coin door (bounded trusted taps — a swallowed edge retries, a real regression names)");
+    assert.equal(await sheetOpen(), false, "E#1 falls through to the 1.4 coin-door law — the sheet is NOT yet mounted (the door was closed)");
+    await tapUntil(async () => await sheetOpen(), 4);
+    assert.equal(await sheetOpen(), true, "E#2 at the FAULTED Cabinet with the door open MOUNTS the sheet — main's 3.13 composite ran in the live room");
     const reachOffer = (await cdp.evaluate(`(() => { const rows = JSON.parse(window.localStorage.getItem("arcade.rec.moon-patrol") || "[]"); return { offered: window.arcadeDebug.claimCheck.view(${vg}).row, newest: rows[rows.length - 1] ?? null }; })()`, s, { awaitPromise: true })) as { offered: unknown; newest: unknown };
     assert.notEqual(reachOffer.offered, null, "the offer set reads the ring at the moment of reachability (a sealed fault row is offered)");
     assert.deepEqual(reachOffer.offered, reachOffer.newest, "the reachable card's offer is the newest SEALED row — the offer law holds at the volume, not just in the service");
     assert.equal((reachOffer.offered as RunRecording).fault !== undefined, true, "the reachable offer IS the fault-sealed row — the misbehaving-Cabinet affordance, live");
-    await cdp.keyTap("e", "KeyE", 69, s);
-    await new Promise((r) => setTimeout(r, 250));
-    assert.equal(await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s), false, "E#3 dismisses through the same single verb (UX-DR18)");
+    await tapUntil(async () => !(await sheetOpen()), 4);
+    assert.equal(await sheetOpen(), false, "E#3 dismisses through the same single verb (UX-DR18)");
     await cdp.evaluate("window.arcadeDebug.player.teleport({ x: 0, z: 5, yaw: 0, pitch: 0 })", s);
   } finally {
     for (const f of tempFiles) rmSync(path.dirname(f), { recursive: true, force: true });
