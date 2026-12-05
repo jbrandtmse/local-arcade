@@ -3,8 +3,8 @@ title: 'Liveness tiers — the room scales while the law holds'
 type: 'feature'
 created: '2026-12-04'
 status: 'draft'
-baseline_revision: ''
-baseline_commit: ''
+baseline_revision: '0a98333'
+baseline_commit: '0a98333'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
