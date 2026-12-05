@@ -55,6 +55,7 @@ import { discoverBrowser, launch } from "./browser/chrome.mjs";
 import { CdpClient } from "./browser/cdp.mjs";
 import { loadRecording, replayRecording } from "../core/contract/index.ts";
 import { buildReportPayload, submitReport } from "../core/report.ts";
+import { cabinetPlacements, placementGeometry } from "../core/room/cabinets.ts";
 import { BUNDLE_REF } from "../generated/build-identity.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
 import type { RunRecording } from "../core/recorder.ts";
@@ -91,8 +92,14 @@ async function spawnIngest(): Promise<{ base: string; storeDir: string; close: (
     base,
     storeDir,
     async close() {
-      if (child.exitCode == null && child.signalCode == null) child.kill("SIGKILL");
-      await new Promise((r) => child.once("exit", r));
+      // QA fix (3.13 witness runs): close() must be IDEMPOTENT — a witness
+      // plant that kills the ingest mid-test must not hang the finally-block
+      // close on an already-exited child (the exit event fired once; a second
+      // once("exit") await never settles, and the hang MASKS the plant's RED).
+      if (child.exitCode == null && child.signalCode == null) {
+        child.kill("SIGKILL");
+        await new Promise((r) => child.once("exit", r));
+      }
       rmSync(storeDir, { recursive: true, force: true });
     },
   };
@@ -352,6 +359,20 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     const fault = injectDoc.recording.fault!;
     assert.match(fault.errorId, /^moon-patrol\.inject#\d+$/, "the room's fault law marked the row at hook \"inject\" (containment.ts:166) — the two-tier physics of Decided 6 start here");
 
+    // QA provenance (V3-iii): the PULLED rows are THIS session's rows, not
+    // fixture copies — their boot nonce is the live offer's boot (a fresh
+    // nonce per boot), and it is provably NOT the committed fixtures' boot.
+    // A plant that seeds the store with fixture copies instead of pulling
+    // the submitted rows REDs here as well as the note/errorId legs.
+    const sessionBoot = (offer1.offered as RunRecording).bootEpoch;
+    assert.equal(cleanDoc.recording.bootEpoch, sessionBoot, "the pulled clean row shares the live boot nonce the card offered");
+    assert.equal(injectDoc.recording.bootEpoch, sessionBoot, "the pulled fault row shares the same boot nonce");
+    assert.notEqual(
+      sessionBoot,
+      (JSON.parse(readFileSync(FIX_CLEAN, "utf8")) as RunRecording).bootEpoch,
+      "the same-session boot ≠ the committed fixture's boot — pulled bytes cannot be fixture copies (AC9 anti-copy provenance)",
+    );
+
     // The SHIPPED CLI by path (spawn-with-hard-timeout idiom; replacing the
     // spawn with an in-process replayer reddens the "replay: " prefix parse —
     // AC9 witness iii). Clean same-session row first (Decided 6d): browser-
@@ -385,6 +406,42 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     assert.equal(res.endTick, fault.tick, "the re-drive DOES fire at the recorded tick — byte-SAME tick…");
     assert.equal(res.fault?.match, false, "…but not byte-IDENTICAL: hook-shaped ids decide, and a synthetic inject marker is not seed+inputs-derivable (CAP-13:76 read honestly)");
     assert.equal(res.fault?.fired?.errorId, `moon-patrol.tick#${fault.errorId.match(/#(\d+)$/)?.[1] ?? "1"}`, "the pre-seed law (supervisor.ts:65–71) still names the recorded COUNTER — the hook segment is the only difference");
+
+    // GAP-C (QA reachability, AC1/UX-DR18's E law at the ROOM volume): no
+    // shipped leg presses E at a faulted Cabinet THROUGH main's 3.13
+    // composite in the live room — the l2 wait-claim/replay-live presses
+    // ride the seat and coin-door consumers only. This block proves the
+    // CARD's consumer resolves at the placed Cabinet's volume: trusted
+    // presses, the l2 wait-claim approach pose (l2-audit.mjs:574–578), zero
+    // synthetic opens. E#1 falls through to the untouched 1.4 coin-door law
+    // (door closed -> it opens, NO sheet); E#2 at the faulted Cabinet with
+    // the door now open MOUNTS the sheet (main.ts's 3.13 re-registration
+    // ran); the offer set still reads the ring at that moment; E#3 dismisses
+    // through the same single verb. Plant: strip main's composite
+    // re-registration to seat/toggle only -> E#2 never mounts -> RED.
+    await cdp.evaluate("window.arcadeDebug.sitePage.close()", s); // the page owns the keyboard while open (2.5 law)
+    const reachPlacement = cabinetPlacements.find((c) => c.volumeId === vid)!;
+    const reachGeom = placementGeometry(reachPlacement.slotId, reachPlacement.cabinetType);
+    const near = { x: reachGeom.front.x + reachGeom.facing.x * 0.55, z: reachGeom.front.z + reachGeom.facing.z * 0.55 };
+    const yaw = Math.atan2(-(reachGeom.center.x - near.x), -(reachGeom.center.z - near.z));
+    await cdp.evaluate(`window.arcadeDebug.player.teleport({ x: ${String(near.x)}, z: ${String(near.z)}, yaw: ${String(yaw)}, pitch: 0 })`, s);
+    await new Promise((r) => setTimeout(r, 250));
+    const reachTarget = await cdp.evaluate("window.arcadeDebug.player.state.targetId", s);
+    assert.equal(reachTarget, vid, `the E-target probe resolves the placed Cabinet's volume from the TARGET_REACH stance (expected ${String(vid)}, got ${String(reachTarget)})`);
+    await cdp.keyTap("e", "KeyE", 69, s);
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s), false, "E#1 falls through to the 1.4 coin-door law — the sheet is NOT yet mounted (the door was closed)");
+    await cdp.keyTap("e", "KeyE", 69, s);
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s), true, "E#2 at the FAULTED Cabinet with the door open MOUNTS the sheet — main's 3.13 composite ran in the live room");
+    const reachOffer = (await cdp.evaluate(`(() => { const rows = JSON.parse(window.localStorage.getItem("arcade.rec.moon-patrol") || "[]"); return { offered: window.arcadeDebug.claimCheck.view(${vg}).row, newest: rows[rows.length - 1] ?? null }; })()`, s, { awaitPromise: true })) as { offered: unknown; newest: unknown };
+    assert.notEqual(reachOffer.offered, null, "the offer set reads the ring at the moment of reachability (a sealed fault row is offered)");
+    assert.deepEqual(reachOffer.offered, reachOffer.newest, "the reachable card's offer is the newest SEALED row — the offer law holds at the volume, not just in the service");
+    assert.equal((reachOffer.offered as RunRecording).fault !== undefined, true, "the reachable offer IS the fault-sealed row — the misbehaving-Cabinet affordance, live");
+    await cdp.keyTap("e", "KeyE", 69, s);
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(await cdp.evaluate(`window.arcadeDebug.claimCheck.isOpenFor(${vg})`, s), false, "E#3 dismisses through the same single verb (UX-DR18)");
+    await cdp.evaluate("window.arcadeDebug.player.teleport({ x: 0, z: 5, yaw: 0, pitch: 0 })", s);
   } finally {
     for (const f of tempFiles) rmSync(path.dirname(f), { recursive: true, force: true });
     await b.close().catch(() => undefined);

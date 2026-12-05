@@ -175,6 +175,13 @@ test("named constants: the cap DERIVES from the tuning row; window/rate/note-cap
   const tuning = readText(path.join(ROOT, "core", "tuning.ts"));
   assert.match(tuning, /export const RECORDING_BYTE_BUDGET_BYTES = 1048576;/, "the single tuning row exists as cited (gate ruling 11 correction: tuning.ts:147)");
   assert.equal(MAX_BODY_BYTES, 2 * 1_048_576, "MAX_BODY_BYTES = 2 x RECORDING_BYTE_BUDGET_BYTES — derived, never a second literal");
+  // QA anti-vacuity (3.13 QA / V6): the VALUE pin alone passes a LOCAL duplicate of
+  // the budget constant (same number, no derivation, tuning row untouched). The cap
+  // must ride the IMPORTED tuning row IN SOURCE: the comment-stripped ingest text is
+  // scanned both ways — the derivation form must be present, no bare budget literal.
+  const srv = stripComments(readText(path.join(ROOT, "services", "report-ingest", "server.mjs")));
+  assert.match(srv, /export const MAX_BODY_BYTES = 2 \* RECORDING_BYTE_BUDGET_BYTES;/, "the cap is DERIVED in source from the imported tuning row — never re-typed as a number (plant: a local duplicate constant REDs this)");
+  assert.ok(!srv.includes("1048576"), "no bare byte-budget literal inside the ingest — the 2x is anchored to the single config row (core/tuning.ts:147, gate ruling 11)");
   assert.ok(Number.isInteger(REPORT_WINDOW_MS) && REPORT_WINDOW_MS > 0);
   assert.ok(Number.isInteger(REPORT_MAX_PER_WINDOW) && REPORT_MAX_PER_WINDOW > 0);
   assert.ok(Number.isInteger(REPORT_NOTE_MAX_CHARS) && REPORT_NOTE_MAX_CHARS > 0);
