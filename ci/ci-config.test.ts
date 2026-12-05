@@ -426,7 +426,12 @@ test("deploy.yml: Node == engines major, every npm/node invocation resolves to a
   for (const m of text.matchAll(/\bnpm (ci|run [a-z-]+|test)\b/g)) {
     const phrase = m[1]!;
     if (phrase === "ci") continue; // npm ci is the installer verb, not a script
-    const verb = phrase.slice(4);
+    // `npm run <verb>` names the script after "run "; `npm test` IS the
+    // script name (CR 3.15 fix: the old slice(4) mapped "test" to "" and
+    // reddened a legitimate npm test — planted witness: add `run: npm test`
+    // to deploy.yml, it passed the script-name leg before the fix and reds
+    // as a ghost).
+    const verb = phrase.startsWith("run ") ? phrase.slice(4) : phrase;
     assert.ok(pkg.scripts[verb], `deploy.yml invokes npm ${phrase}, which is not a package.json script (mutation: rename a script in one file only and the YAML calls a ghost, red here)`);
   }
   for (const m of text.matchAll(/\bnode (ci\/[A-Za-z0-9._-]+\.mjs)/g)) {

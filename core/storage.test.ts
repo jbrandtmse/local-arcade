@@ -1216,6 +1216,13 @@ test("DW-30: mintUuidV4 guards the native function — present, it rides it verb
     G.crypto.randomUUID = () => PROBE;
     const svcA = createStorageService();
     assert.equal(svcA.visitorId(), PROBE, "with randomUUID present the default uuidFn rides it verbatim (mutation: drop the guard's native branch and the browser-secure path silently downgrades to Math.random — red here)");
+    // CR 3.15: present-but-THROWING engine (an exposed property that
+    // TypeErrors on call — the http-origin condition on some engines).
+    // The mint's try/catch must fall through, never propagate.
+    G.crypto.randomUUID = () => {
+      throw new TypeError("crypto.randomUUID is not available in insecure contexts");
+    };
+    assert.match(mintUuidV4(), UUID_V4_SHAPE, "randomUUID PRESENT but THROWING falls through to the fallback mint (mutation: delete the try/catch around native.call and the TypeError escapes mintUuidV4 — this leg reddens, the source comment's engine claim stops being witnessed)");
     delete G.crypto.randomUUID; // the own shadow only — the prototype stands
     // Fallback branch: the http-origin condition. Pre-DW-30 this is the
     // uncaught TypeError that the boot catch MISLABELLED; now it mints.

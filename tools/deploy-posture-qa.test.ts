@@ -242,7 +242,11 @@ test("AC6 no secrets literals or key material in deploy/** (the named-secret ind
 
 test("AC9 authority scan over the workflows: every workflow except deploy.yml holds zero secrets references and zero deploy verbs; deploy.yml names ONLY the four named secrets; ci.yml's gate job stays secret-free (the AC9(i)/(ii) planted witnesses redden here)", () => {
   const wfDir = path.join(REPO, ".github", "workflows");
-  const files = readdirSync(wfDir).filter((f) => f.endsWith(".yml")).sort();
+  // .yaml workflows fire on GitHub exactly like .yml ones — the walk takes
+  // both extensions (CR 3.15 fix: the .yml-only filter let a planted
+  // ci-evil.yaml carrying secrets.DROPLET_HOST stay GREEN — the authority
+  // scan's own vacuity shape).
+  const files = readdirSync(wfDir).filter((f) => /\.(?:ya?ml)$/i.test(f)).sort();
   assert.ok(files.includes("ci.yml") && files.includes("room-regression-scheduled.yml") && files.includes("deploy.yml"), `the three workflows exist (${files.join(", ")})`);
   const named = new Set(["DROPLET_HOST", "DROPLET_USER", "DROPLET_SSH_KEY", "DROPLET_KNOWN_HOSTS"]);
   for (const f of files) {
