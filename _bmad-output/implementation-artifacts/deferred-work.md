@@ -232,6 +232,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 1-9-the-street-door-beat-loading-as-fiction-s-first-shot | severity: medium | fix-risk: low | footprint: core
 - evidence: core/main.ts frame(): the renderer.render leg unwrapped since 1.1 (1.7 supervisor hook draw wraps the game draw legs); core/entry.ts stall arms only while framesRendered===0 so any rendered frame cancels the self-heal — pre-existing posture surfaced by the 1.9 review pass
 - 2026-11-25T06:52:46Z status=routed owner=3-14-liveness-tiers-the-room-scales-while-the-law-holds by=lead note=harvested from spec 1-9 frontmatter deferred; pre-existing since 1.1 not a 1.9 regression; underpowered-device tiers are 3-14's own ground; adjudicate at that story's smoke tier
+- 2026-12-05T11:28:49Z status=resolved-by:3-14-cr by=adjudication note=cured at Story 3.14 AC8: boot-qa behavioral plant (post-first-frame shim render throw -> exactly one receipt hook render + one-shot workbench reason render-fault, no flood) + room-tier EXECUTED webglcontextlost arm (live fired event; receipts/mount censuses: 1 receipt 1 mount single event, 2 receipts 1 mount double event; canvas-out panel-in identity; loop keeps ticking); tripwire listener never cancels the event; three.js own context machinery may request a restore, the terminal posture ignores it
 
 ### DW-36: workbench panel paints at 1x device pixels — soft text on HiDPI displays
 - source: spec-1-9-the-street-door-beat-loading-as-fiction-s-first-shot.md | severity: low | fix-risk: med | footprint: in-story
