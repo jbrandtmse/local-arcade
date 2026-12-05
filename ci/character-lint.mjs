@@ -23,6 +23,16 @@
 //   "NEXT"), and UX-DR19's banned non-diegetic UI marker tokens are absent
 //   from every room lettering value — authored room-text records,
 //   placements, and card content alike (paper must stay diegetic too).
+// Family leg (Story 3.13, gate ruling 8) — claim-check sheets: GATED on
+//   the root carrying core/room/claim-check.ts (the sheet-text law home; a
+//   pre-3.13 tree — the 3.5 fixture censuses — has no law and no sheets,
+//   and its verdicts stay byte-identical). Judged when gated: kind is the
+//   already-declared room-sign print kind (no fifth family), stock is
+//   paper-card, text is a MEMBER of the law module's CLAIM_CHECK_TEXTS
+//   (AC2(iii) at L0: a non-authored sheet string is RED), the census joins
+//   placements by volumeId BOTH directions (AD-25: the fixture rides
+//   placements), and the sheet is NOT card content — attribution markers
+//   and banned UI markers are refused on it like any room lettering.
 //
 // Postures (the ci/gate sibling law — depcheck/layout-lint conventions):
 // - `--root` points at a repo root; a flag without its value exits 2.
@@ -136,6 +146,7 @@ async function main() {
     placements = mod.gamePlacements;
   }
   let cards;
+  let claimSheetsRaw;
   {
     const mod = await importFromRoot(root, "generated/game-card-content.ts");
     if (mod === undefined) {
@@ -147,6 +158,37 @@ async function main() {
       process.exit(1);
     }
     cards = mod.gameCardContent;
+    claimSheetsRaw = mod.claimCheckSheets;
+  }
+
+  // Story 3.13 family leg gate (see the header): a root WITHOUT the sheet
+  // law has no claim-check lettering to judge — every pre-3.13 verdict is
+  // byte-identical. WITH the law, the census is mandatory: the law module
+  // imports its own chain (cabinets.ts reaches the placement census), so
+  // a failing import is a loud death, never a silently skipped family —
+  // and a generated module without claimCheckSheets is drift (the join
+  // law below would green-pass on an empty census, so it dies here).
+  let claimSheets = [];
+  let claimLaw = [];
+  const hasClaimLaw = existsSync(path.join(root, "core", "room", "claim-check.ts"));
+  if (hasClaimLaw) {
+    let lawMod;
+    try {
+      lawMod = await importFromRoot(root, "core/room/claim-check.ts");
+    } catch (err) {
+      console.error(`${MARK} core/room/claim-check.ts import failed: ${String(err)} — the sheet-text law must import for the family leg (its chain reaches cabinets.ts and the placement census)`);
+      process.exit(1);
+    }
+    if (lawMod === undefined || !Array.isArray(lawMod.CLAIM_CHECK_TEXTS)) {
+      console.error(`${MARK} core/room/claim-check.ts: exports no CLAIM_CHECK_TEXTS list — the authored sheet-text census has no membership source (AC2(iii))`);
+      process.exit(1);
+    }
+    if (!Array.isArray(claimSheetsRaw)) {
+      console.error(`${MARK} generated/game-card-content.ts: exports no claimCheckSheets list — the sheet census rides the generated card module (AD-25); run tools/gen-cards.mjs (mutation: hand-edit the census module to drop the export and the join below would green-pass on emptiness — it dies here instead)`);
+      process.exit(1);
+    }
+    claimLaw = lawMod.CLAIM_CHECK_TEXTS;
+    claimSheets = claimSheetsRaw;
   }
 
   const errors = [];
@@ -203,6 +245,41 @@ async function main() {
     }
   }
 
+  // ---- Family leg: claim-check sheets (Story 3.13; gated — see above) ----
+  if (hasClaimLaw) {
+    for (const sh of claimSheets) {
+      inventory += 1;
+      const sid = String(sh?.volumeId ?? "?");
+      if (sh?.kind !== "room-sign") {
+        errors.push(`${cite("generated/game-card-content.ts", `${sid} claim-check sheet`)} sheet record kind ${JSON.stringify(sh?.kind)} maps to no declared family — the claim-check stub is the "room-sign" print kind (AD-26:235; room-sign was ALREADY in the AD-24 quartet — 3.13 added no fifth family)`);
+      }
+      if (sh?.stock !== "paper-card") {
+        errors.push(`${cite("generated/game-card-content.ts", `${sid} claim-check sheet`)} sheet stock ${JSON.stringify(sh?.stock)} is not "paper-card" — the claim check is paper (UX-DR11)`);
+      }
+      if (!claimLaw.includes(sh?.text)) {
+        errors.push(`${cite("generated/game-card-content.ts", `${sid} claim-check sheet`)} sheet text ${JSON.stringify(sh?.text)} is NOT a member of the authored CLAIM_CHECK_TEXTS set — the sheet renders authored lettering ONLY (AC2(iii): rendering any non-authored string on the sheet is RED; the visitor note is never among them)`);
+      }
+    }
+    // AD-25 cross-join: the sheet census rides PLACEMENTS (the fixture is
+    // placement-ridden — zero per-game authoring), joined by volumeId in
+    // BOTH directions: a placed Cabinet without a stub is a cabinet the
+    // card law forgot; an orphan stub is the same drift from the paper side.
+    {
+      const sheetVids = new Set(claimSheets.map((sh) => String(sh?.volumeId ?? "")));
+      const placementVids = new Set(placements.map((p) => String(p?.volumeId ?? "")));
+      for (const p of placements) {
+        if (!sheetVids.has(String(p?.volumeId ?? ""))) {
+          errors.push(`${cite("generated/game-placements.ts", String(p?.volumeId ?? "?"))} placement has no claim-check sheet — the claim-check fixture rides placements: EVERY placed Cabinet carries a stub (AD-25); run tools/gen-cards.mjs`);
+        }
+      }
+      for (const sh of claimSheets) {
+        if (!placementVids.has(String(sh?.volumeId ?? ""))) {
+          errors.push(`${cite("generated/game-card-content.ts", `${String(sh?.volumeId ?? "?")} claim-check sheet`)} sheet record has no placement — the sheet census rides placements (AD-25); the generated censuses drifted (run tools/gen-placements.mjs)`);
+        }
+      }
+    }
+  }
+
   // Anti-vacuous green: an empty inventory verified nothing. Collected Leg
   // A citations print FIRST — a shape-violated census is empty BY
   // DEFINITION (no title/screenZones records count toward the inventory),
@@ -240,6 +317,14 @@ async function main() {
     // (intentionally no marker scan here: AD-24 allows markers inside
     // card content; the shipped attribution proves the allowlist green.)
     void c;
+  }
+  // The claim-check sheet is NOT card content — the marker ban applies in
+  // full (the stub sits on the Cabinet, in the fiction, and never
+  // announces machine authorship; AD-24's allowlist is card bodies only).
+  if (hasClaimLaw) {
+    for (const sh of claimSheets) {
+      scanForMarker(sh?.text, "generated/game-card-content.ts", `${String(sh?.volumeId ?? "?")} claim-check sheet`, false);
+    }
   }
 
   // ---- Leg C: screen-zone family laws + UX-DR19 banned markers ----------
@@ -289,14 +374,20 @@ async function main() {
     }
     scanBanned(c?.attribution, "generated/game-card-content.ts", `${cid} attribution`);
   }
+  if (hasClaimLaw) {
+    for (const sh of claimSheets) {
+      scanBanned(sh?.text, "generated/game-card-content.ts", `${String(sh?.volumeId ?? "?")} claim-check sheet`);
+    }
+  }
 
   if (errors.length > 0) {
     for (const e of errors) console.error(`${MARK} ${e}`);
     console.error(`${MARK} ${errors.length} character violation(s) — the room's lettering is off-character (AD-24/DW-21/UX-DR19)`);
     process.exit(1);
   }
+  const claimPart = hasClaimLaw ? ` + ${String(claimSheets.length)} claim-check sheet(s)` : "";
   console.log(
-    `${MARK} ${root}: ${String(inventory)} lettering item(s) across ${String(roomSurfaces.length)} room-text record(s), ${String(placements.length)} placement(s) (${String(placements.length * 2)} marquee/screen-zone records), ${String(cards.length)} instruction card(s) — families declared, attribution confined to cards, screen-zone laws hold, no banned UI markers (GREEN)`,
+    `${MARK} ${root}: ${String(inventory)} lettering item(s) across ${String(roomSurfaces.length)} room-text record(s), ${String(placements.length)} placement(s) (${String(placements.length * 2)} marquee/screen-zone records), ${String(cards.length)} instruction card(s)${claimPart} — families declared, attribution confined to cards, screen-zone laws hold, no banned UI markers (GREEN)`,
   );
 }
 

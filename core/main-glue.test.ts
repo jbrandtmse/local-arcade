@@ -215,9 +215,9 @@ test("1.4 cabinet wiring: the phase advances as a kernel system, coin doors togg
   // order, nothing re-typed.
   assert.ok(
     MAIN.includes(
-      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    recorder,\n    replay,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
+      "window.arcadeDebug = {\n    player,\n    loop,\n    cabinets,\n    seat,\n    scheduler,\n    presenter,\n    containment,\n    storage,\n    recorder,\n    replay,\n    claimCheck,\n    entry,\n    audio,\n    atmosphere: atmosphereLegs,\n    settings,\n    instances,\n    sitePage: sitePage!,\n    renderer: {",
     ),
-    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), the site-page controller (2.5 — state() open/closed/failed), the renderer posture row (3.7/DW-44 — tone curve name, exposure, colour space, anisotropy cap, read live), and the run recorder (3.11/AD-26 — the open-run census and fault-closed list, state() read-back only; the sealed bytes live in the device store) — console-only, zero UI (AD-24)",
+    "the console smoke can read the cabinet runtime, the seat cycle (1.5), the Patron scheduler + figure presenter (1.6), the containment handle with injectFault (1.7 — the smoke drives a REAL fault chain), the storage/identity service (1.8 — the smoke reads visitorId + rowsFor), the entry sequence (1.9 — phase, the timeToPlayableMs measurement, and failNow to drive the workbench swap through the real law), the atmosphere leg (2.3 — per-cabinet distanceM / hazeFactor / pulseApplied / glowIntensity), the settings service (2.4 — the effective device rows, device-layer only), the live game instances (2.4 — the identity pin's read side), the site-page controller (2.5 — state() open/closed/failed), the renderer posture row (3.7/DW-44 — tone curve name, exposure, colour space, anisotropy cap, read live), the run recorder (3.11/AD-26 — the open-run census and fault-closed list, state() read-back only; the sealed bytes live in the device store), and the claim-check fixture (3.13/FR-18/AD-25 — the offer-set view/state read-backs and the fixture's actions for the loop QA; the POST itself fires only through core/report.ts, never from the console row) — console-only, zero UI (AD-24)",
   );
   for (const banned of ["performance.now", "Date.now", "Math.random", "tickCount"]) {
     assert.ok(!body.includes(banned), `the 1.4 frame legs must not read ${banned} either (liveness derives from tick state)`);
@@ -656,7 +656,10 @@ test("2.4 settings/exit boot block: eager service before consumers, scalars ride
   assert.ok(MAIN.includes("new THREE.PerspectiveCamera(fov(settings.rows())"), "the camera opens at the stored FOV (defaults = 60 = the 1.x construction, byte-identical)");
   assert.ok(MAIN.includes("bindingTable: () => bindingTable(settings.rows()),"), "the remap table rides the input service as a live getter (no service rebuild — AD-7)");
   assert.ok(MAIN.includes("lookSource: () => settings.rows().lookSource,"), "the look-source gate rides live too");
-  assert.ok(MAIN.includes("lookEnabled: () => !exitViewOpen,"), "the settings page owns the keyboard while it is up: the LOOK channel is gated (arrows navigate the page, stray drags turn nothing) while MOVEMENT stays live — the walk-back law, AC7 (mutation: drop the wiring -> the boot tier's gate leg is red)");
+  // 3.13 re-anchor (additive term): the claim-check sheet joins the settings
+  // page in owning the keyboard while it is up (the note input needs real
+  // keys, UX-DR23) — the exit-view term survives byte-unchanged inside.
+  assert.ok(MAIN.includes("lookEnabled: () => !exitViewOpen && !claimCheckMounted(),"), "the settings page AND the claim-check sheet own the keyboard while up: the LOOK channel is gated (arrows navigate the page, stray drags turn nothing) while MOVEMENT stays live — the walk-back law, AC7, extended to the sheet (mutation: drop either term -> the boot tier's gate leg is red)");
   assert.ok(MAIN.includes("aimMultiplier: () => aimMultiplier(settings.rows()),"), "the sensitivity multiplier rides live too (50 -> 1.0 = the 1.2 law byte-unchanged)");
   assert.ok(MAIN.includes("focusStrength: () => focusStrength(settings.rows()),"), "the focus-mix strength rides the audio manager as a live getter into mix.ts");
   assert.ok(MAIN.includes("audio.setMasterGain(masterGain(settings.rows()));"), "the master gain boots at the row's gain (100 -> 1.0 = the 2.1 graph unchanged at defaults)");
@@ -673,9 +676,12 @@ test("2.4 settings/exit boot block: eager service before consumers, scalars ride
   assert.ok(MAIN.includes("mountSettingsPanel({"), "the panel is BUILT by core/settings-ui.ts (the injected-doc module); main.ts itself grows no markup");
   assert.ok(MAIN.includes("vignetteOverlay = mountVignetteOverlay(document);"), "the vignette overlay is created ONCE at boot, by settings-ui (off at rest, display-only toggle)");
   assert.ok(MAIN.includes('if (location.hash === "#settings") openExitView();'), "the deep link boots straight into the exit view over the street/entry context (matrix #settings row; 2.5's skip-link hook)");
+  // 3.13 additive re-anchor: the claim-check E-composite adds the FIFTH site
+  // (mount/dismiss of the sheet rides the same buffer-drop idiom — no held
+  // key walks through the staging); the four existing sites stay byte-green.
   assert.ok(
-    (MAIN.match(/input\.visibilityChanged\(\)/g) ?? []).length === 4,
-    "exactly four call sites: the two 1.2 listener sites (visibilitychange, blur) stay, plus panel open + close (the buffer-drop idiom — no held key walks through the panel)",
+    (MAIN.match(/input\.visibilityChanged\(\)/g) ?? []).length === 5,
+    "exactly five call sites: the two 1.2 listener sites (visibilitychange, blur) stay, plus panel open + close (the buffer-drop idiom — no held key walks through the panel) plus the 3.13 claim-check sheet mount/dismiss in the E composite (the same idiom, the note input needs a clean buffer)",
   );
   assert.ok(MAIN.includes("settings: SettingsService;") && MAIN.includes("instances: Map<string, GameInstance>;"), "the arcadeDebug TYPE carries the additive 2.4 legs (the boot tier's stateHash-identity read side)");
 });
@@ -833,4 +839,15 @@ test("3.11 recorder wiring (AD-26): the recorder system registers FIRST, main.ts
   assert.ok(MAIN.includes('import { createRecordingRing } from "./storage.ts";'), "the ring is the SECOND service in the one storage module, reached through a second import line (the 1.8 import string above stays byte-unchanged — moved-pin posture; the single-owner scan still sees one module naming the store)");
   assert.ok(creationBlock(MAIN, "seat").includes("recorder,"), "the seat takes the recorder handle — its four visitor-side run boundaries (sit, Enter-restart, stand, not-busy gameEnded flip) seal-then-open through it");
   assert.ok(creationBlock(MAIN, "scheduler").includes("recorder,"), "the scheduler takes the recorder handle — launch and the busy gameEnded flip seal-then-open through it");
+});
+
+test("3.13 AC8 stay-assert: the repo's new-issue anchor REMAINS top-level navigation on the mounted page (FR-18:68) — site-page.test.ts:140/:180 own the two anchors' shape; this leg names their CONTINUED PRESENCE in the shipped sources so a deletion or retarget cannot pass silently (the l2 trusted-click leg at l2-audit.mjs:325/:408 stays the executed twin — Fetch-intercepted-aborted, sealed posture: top-level navigation, never a bundle outbound call)", () => {
+  const SITE = readFileSync(path.join(REPO, "core", "site-page.ts"), "utf8");
+  assert.ok(SITE.includes("export const ISSUES_URL ="), "the issues URL keeps its one labelled constant (owner-repointable, Decided-in-stage 3)");
+  assert.ok(SITE.includes("export const ISSUES_LABEL ="), "the anchor keeps its labelled constant (same-tab <a>, no target attribute)");
+  assert.ok(SITE.includes('const issues = doc.createElement("a");'), "the issues anchor is still built (deleting it reddens HERE before the site-page pins even run their click legs)");
+  assert.ok(SITE.includes('issues.setAttribute("href", ISSUES_URL);'), "the anchor still points at the labelled constant (a retarget off the constant reddens)");
+  assert.ok(SITE.includes("content.appendChild(issues);"), "the anchor is still mounted INTO the page");
+  assert.ok(SITE.includes('const skip = doc.createElement("a");'), "the skip anchor stands beside it (the two-anchor posture, site-page.test.ts:181)");
+  assert.ok(MAIN.includes("mountSitePage(document,"), "the glue still mounts the site page at top level — and the claim-check sheet (core/claim-check.ts) is room-tier staging, never a navigation surface: the two DOM families stay lawfully separate (the new fixture adds NO second outbound path, AC4/AC8)");
 });

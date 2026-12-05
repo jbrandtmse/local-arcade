@@ -31,6 +31,19 @@
 //   <root>/core/input/seat-keys.ts): the generator writes nothing under
 //   core/ — a fixture second winner changes only that fixture's own table
 //   row, never the repo's Core (FR-8 posture + the 3.9 deferred tension).
+// - Story 3.13 (gate ruling 8: exactly +1 record family): claim-check
+//   sheets, one per PLACED Cabinet (AD-25: the fixture rides placements).
+//   The whole family is GATED on the root carrying BOTH the sheet law
+//   (<root>/core/room/claim-check.ts) and the placement census
+//   (<root>/generated/game-placements.ts — the law module's import chain
+//   pulls cabinets.ts, which imports that census; the gates precede the
+//   import). A root predating either (the 3.5 fixture trees) emits the
+//   empty family — existing emissions stay byte-green. The pose/text/
+//   dimension law is read from the ROOT (one source, the seat-keys
+//   posture); stockHex rides the PAPER_CARD token from <root>/core/room/
+//   tokens.ts at generation time. ci/character-lint.mjs judges the join
+//   (volumeId, both directions), the room-sign kind, the paper-card
+//   stock, and text membership in CLAIM_CHECK_TEXTS.
 // Conventions (the ci/gate sibling law): `--root`/`--out`, flag-without-value
 // exits 2, citations `path: id: message` (generator posture), anti-vacuous-
 // green (a root with neither arcade-ledger.json nor games/ verifies nothing
@@ -190,6 +203,64 @@ async function main() {
     }
     records.push(record);
   }
+
+  // Claim-check sheets (Story 3.13/FR-18/AD-25/AD-26:235) — see the header
+  // law: GATED family, one record per placement, volumeId order for byte
+  // stability. The law, the pose, the text, the dimensions, and the stock
+  // hex all come from the ROOT (one source law; the generator hand-copies
+  // no coordinate).
+  const claimSheets = [];
+  let claimGateOn = false;
+  {
+    const lawPath = path.join(root, "core", "room", "claim-check.ts");
+    const placementsPath = path.join(root, "generated", "game-placements.ts");
+    if (existsSync(lawPath) && existsSync(placementsPath)) {
+      claimGateOn = true;
+      let law;
+      let placementsMod;
+      let tokens;
+      try {
+        law = await import(pathToFileURL(lawPath).href);
+        placementsMod = await import(pathToFileURL(placementsPath).href);
+        tokens = await import(pathToFileURL(path.join(root, "core", "room", "tokens.ts")).href);
+      } catch (err) {
+        fatal.push(`gen-cards: claim-check family unreadable: ${String(err)} — core/room/claim-check.ts, generated/game-placements.ts, and core/room/tokens.ts must all import for the sheet family (AD-25/AD-26:235)`);
+      }
+      if (law !== undefined && placementsMod !== undefined && tokens !== undefined) {
+        if (typeof law.claimCheckSheetPose !== "function" || typeof law.CLAIM_CHECK_SHEET_TEXT !== "string" ||
+            typeof law.CLAIM_CHECK_SHEET_WIDTH_M !== "number" || typeof law.CLAIM_CHECK_SHEET_HEIGHT_M !== "number" ||
+            typeof law.CLAIM_CHECK_CAP_HEIGHT_M !== "number") {
+          fatal.push(`gen-cards: core/room/claim-check.ts: exports no readable sheet law (claimCheckSheetPose / CLAIM_CHECK_SHEET_TEXT / the dimension floors) — the sheet family has no single source (AD-26:235)`);
+        } else if (!Array.isArray(placementsMod.gamePlacements)) {
+          fatal.push(`gen-cards: generated/game-placements.ts: exports no gamePlacements list — the sheet census rides placements (AD-25; run tools/gen-placements.mjs)`);
+        } else if (typeof tokens.PAPER_CARD !== "number") {
+          fatal.push(`gen-cards: core/room/tokens.ts: exports no PAPER_CARD token — the sheet stock hex has no source (UX-DR11)`);
+        } else {
+          const placed = [...placementsMod.gamePlacements].sort((a, b) => String(a?.volumeId ?? "").localeCompare(String(b?.volumeId ?? "")));
+          for (const p of placed) {
+            if (typeof p?.volumeId !== "string" || typeof p?.slotId !== "string") {
+              fatal.push(`generated/game-placements.ts: ${String(p?.volumeId ?? "?")}: placement carries no volumeId/slotId — the claim-check sheet record joins on volumeId and poses from slotId (AD-25)`);
+              continue;
+            }
+            const pose = law.claimCheckSheetPose(p.slotId, p.cabinetType);
+            claimSheets.push({
+              volumeId: p.volumeId,
+              slotId: p.slotId,
+              kind: "room-sign",
+              stock: "paper-card",
+              stockHex: tokens.PAPER_CARD,
+              position: pose.position,
+              facing: pose.facing,
+              width: law.CLAIM_CHECK_SHEET_WIDTH_M,
+              height: law.CLAIM_CHECK_SHEET_HEIGHT_M,
+              capHeight: law.CLAIM_CHECK_CAP_HEIGHT_M,
+              text: law.CLAIM_CHECK_SHEET_TEXT,
+            });
+          }
+        }
+      }
+    }
+  }
   if (fatal.length > 0) {
     for (const e of fatal) console.error(`gen-cards: ${e}`);
     console.error(`gen-cards: ${fatal.length} card violation(s) — no bytes emitted (pre-emission death posture)`);
@@ -216,6 +287,7 @@ async function main() {
 // Ledger winners provenance (live winners, gameId order — regenerate to refresh):
 ${provenance.length > 0 ? provenance.join("\n") : "//   (no live winners — zero cards)"}
 import type { CardContentRecord } from "../core/room/cards.ts";
+import type { ClaimCheckSheetRecord } from "../core/room/claim-check.ts";
 
 export const gameCardContent: readonly CardContentRecord[] = [
 ${records
@@ -225,12 +297,40 @@ ${records
   )
   .join("\n")}
 ];
+
+// Claim-check sheets (Story 3.13/FR-18/AD-25/AD-26:235): one stub per
+// placed Cabinet, volumeId order — the pose derived through the ROOT's own
+// sheet law (core/room/claim-check.ts claimCheckSheetPose; the generator
+// hand-copies no coordinate), the text a member of the authored
+// CLAIM_CHECK_TEXTS set, paper-card stock (UX-DR11; stockHex rides the
+// PAPER_CARD token at generation time). The census joins
+// generated/game-placements.ts by volumeId (AD-25: the fixture rides
+// placements); ci/character-lint.mjs judges the join both directions, the
+// room-sign kind, the paper-card stock, and text membership. Gated family:
+// a root without the sheet law or the placement census emits the empty
+// array. The mesh leg that CONSUMES these records rides scene.ts (deferred
+// past this story — the record is the contract).
+export const claimCheckSheets: readonly ClaimCheckSheetRecord[] = [
+${claimSheets
+  .map(
+    (s) =>
+      `  { volumeId: ${JSON.stringify(s.volumeId)}, slotId: ${JSON.stringify(s.slotId)}, kind: ${JSON.stringify(s.kind)}, stock: ${JSON.stringify(s.stock)}, stockHex: ${String(s.stockHex)}, position: { x: ${String(s.position.x)}, y: ${String(s.position.y)}, z: ${String(s.position.z)} }, facing: { x: ${String(s.facing.x)}, z: ${String(s.facing.z)} }, width: ${String(s.width)}, height: ${String(s.height)}, capHeight: ${String(s.capHeight)}, text: ${JSON.stringify(s.text)} },`,
+  )
+  .join("\n")}
+];
 `;
 
   mkdirSync(path.dirname(outPath), { recursive: true });
   writeFileSync(outPath, emitted, "utf8");
+  // The sheet census clause prints ONLY when the family gate was active,
+  // and lands at the END of the line — the clone-QA pins in card-e2e
+  // (:312)/sitdown-e2e (:334) anchor the contiguous 3.5-era substring
+  // "emitted N instruction card(s) from N live winner(s)", and a root
+  // without the sheet law keeps that whole line byte-identical (ruling 8
+  // gate law: the clone at 3.5-era HEAD never sees this clause).
+  const sheetPart = claimGateOn ? ` + ${String(claimSheets.length)} claim-check sheet(s) joined to placements by volumeId` : "";
   console.log(
-    `gen-cards: emitted ${String(records.length)} instruction card(s) from ${String(live.length)} live winner(s) to ${path.relative(root, outPath).replace(/\\/g, "/")} — budgets ${String(CARD_RULE_LINES_MAX)} lines x ${String(CARD_RULE_LINE_MAX_CHARS)} chars, fit at the floors proved pre-emission`,
+    `gen-cards: emitted ${String(records.length)} instruction card(s) from ${String(live.length)} live winner(s) to ${path.relative(root, outPath).replace(/\\/g, "/")} — budgets ${String(CARD_RULE_LINES_MAX)} lines x ${String(CARD_RULE_LINE_MAX_CHARS)} chars, fit at the floors proved pre-emission${sheetPart}`,
   );
 }
 

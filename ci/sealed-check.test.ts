@@ -91,6 +91,35 @@ test("a non-POST call to the /api/report slot is red — the exception is the PO
   assert.match(res.stderr, /assets\/chunk-get\.js:2:\d+: outbound primitive fetch/);
 });
 
+// Story 3.13 (the recognizer's own :65–67 law, executed): the FIRST real
+// POST reddened the gate because the rolldown/oxc minifier re-encodes
+// unambiguous string VALUES as template literals — measured verbatim at
+// the built site (see the comment in ci/sealed-check.mjs). The deliberate
+// update widened ONLY the quote-delimiter class; these two legs pin the
+// backtick shape in BOTH directions so the falsifiability is measured, not
+// assumed: the real shipped shape takes the standing exception, and a
+// backtick GET still crosses the line.
+test("3.13 recognizer update, green half: the MEASURED minified backtick POST shape takes the standing exception (this is the 3.13 bundle's actual site, re-quoted verbatim)", () => {
+  const root = fixtureDist({
+    "assets/index-abc123.js":
+      VITE_SHIM + "async function submitReport(e){let n=JSON.stringify(e);let r=await fetch(`/api/report`,{method:`POST`,headers:{\"content-type\":`application/json`},body:n});return{ok:r.ok}}\n",
+  });
+  const res = runAt(root);
+  assert.equal(res.status, 0, `the shipped POST must be consumed by the recognizer (mutation: revert the quote class to ["'] and the REAL 3.13 build reddens — that is the loud-red the gate law predicted; mutation the other way: drop the method clause entirely and the backtick GET below greens — red there):\n${res.stderr}`);
+  const report = JSON.parse(readFileSync(path.join(root, "dist", "sealed-report.json"), "utf8")) as { exceptions: { exception: string }[] };
+  assert.deepEqual(report.exceptions.map((e) => e.exception), ["vite-modulepreload-shim", "standing-exception:/api/report"]);
+});
+
+test("3.13 recognizer update, red half: a backtick GET to the /api/report slot stays RED — method-awareness survives the delimiter class", () => {
+  const root = fixtureDist({
+    "assets/chunk-get-tick.js":
+      VITE_SHIM + "function pingReport(){return fetch(`/api/report`,{method:`GET`})}\n",
+  });
+  const res = runAt(root);
+  assert.equal(res.status, 1, `backticks must not launder the method law (mutation: relax the method clause to match any method and this leg greens — red here):\n${res.stdout + res.stderr}`);
+  assert.match(res.stderr, /assets\/chunk-get-tick\.js:2:\d+: outbound primitive fetch/);
+});
+
 // I/O matrix row: a dist built from app source planted with a fetch( call
 // is red citing the chunk + site (file:line:col).
 test("a planted app fetch goes red citing chunk + site; a fetch(x.href,y) WITHOUT the shim's .ep guard reds too", () => {

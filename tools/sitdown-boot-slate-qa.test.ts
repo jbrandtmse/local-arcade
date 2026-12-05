@@ -314,6 +314,12 @@ const LAW_OVERLAYS = [
   "core/replay.ts",
   "core/contract/index.ts",
   "core/contract/replayer.ts",
+  // Story 3.13: main.ts boots the claim-check fixture (its AD-25 service +
+  // room law) and the report client — three NEW files join the overlay per
+  // the list's own law (:23–25).
+  "core/report.ts",
+  "core/claim-check.ts",
+  "core/room/claim-check.ts",
   "core/seat.ts",
   "core/patrons/scheduler.ts",
   "core/room/cabinets.ts",

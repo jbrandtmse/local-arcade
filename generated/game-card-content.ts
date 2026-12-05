@@ -13,7 +13,24 @@
 // Ledger winners provenance (live winners, gameId order — regenerate to refresh):
 //   winner moon-patrol rev 2 refurbished ref bf66b547a49c87450ad3058cbd835f2e0bef2b26206a96333d971ef20585136e
 import type { CardContentRecord } from "../core/room/cards.ts";
+import type { ClaimCheckSheetRecord } from "../core/room/claim-check.ts";
 
 export const gameCardContent: readonly CardContentRecord[] = [
   { gameId: "moon-patrol", kind: "instruction-card", heading: "MOON PATROL", rulesLines: ["Drive the buggy from A to Z across the lunar course - it never stops.", "Jump craters, rocks and minefields; a fall into a hole costs a life.", "Fire forward at tanks, boulders and saucers; fire up at flying things.", "Shoot the bonus plants hidden in craters for a score bonus.", "Never let a lander touch down - its landing ends the run outright.", "Fuel drains as you drive; major checkpoints judge your time and refill the tank.", "Clear all 26 letters and the champion course starts, harder.", "Three lives, extra lives at 10000, 30000 and 50000 points."], controlsLines: ["move: LEFT ARROW or A / RIGHT ARROW or D", "start: ENTER", "jump: X or K", "fire: Z or J"], attribution: "code authored with Claude Code for Story 3.10 to docs/game-authoring.md (the Story 1.5 vendored provisional wrap was retired; no vendored code remains); design after the 1982 Irem arcade classic" },
+];
+
+// Claim-check sheets (Story 3.13/FR-18/AD-25/AD-26:235): one stub per
+// placed Cabinet, volumeId order — the pose derived through the ROOT's own
+// sheet law (core/room/claim-check.ts claimCheckSheetPose; the generator
+// hand-copies no coordinate), the text a member of the authored
+// CLAIM_CHECK_TEXTS set, paper-card stock (UX-DR11; stockHex rides the
+// PAPER_CARD token at generation time). The census joins
+// generated/game-placements.ts by volumeId (AD-25: the fixture rides
+// placements); ci/character-lint.mjs judges the join both directions, the
+// room-sign kind, the paper-card stock, and text membership. Gated family:
+// a root without the sheet law or the placement census emits the empty
+// array. The mesh leg that CONSUMES these records rides scene.ts (deferred
+// past this story — the record is the contract).
+export const claimCheckSheets: readonly ClaimCheckSheetRecord[] = [
+  { volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15919316, position: { x: -4.01, y: 0.67, z: -5.5360000000000005 }, facing: { x: 0, z: 1 }, width: 0.1, height: 0.08, capHeight: 0.06, text: "SOMETHING'S WRONG WITH THIS MACHINE" },
 ];

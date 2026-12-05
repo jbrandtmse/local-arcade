@@ -113,7 +113,7 @@ test("1.9 entry.ts is DOM-free; workbench.ts's DOM surface is exactly the narrow
   const wb = readFileSync(path.join(REPO, "core", "workbench.ts"), "utf8");
   // Call sites are pinned by their dotted call form (the injected-doc
   // interface declarations name the methods without a receiver dot).
-  assert.equal((wb.match(/\.createElement\(/g) ?? []).length, 1, "exactly one createElement call in core/workbench.ts (the boot-failure panel's one element; THREE element modules are allowed in the core tree — this one, 2.4's settings-ui.ts, and 2.5's site-page.ts, each with its own pinned narrow leg below — everything else stays createElement-banned)");
+  assert.equal((wb.match(/\.createElement\(/g) ?? []).length, 1, "exactly one createElement call in core/workbench.ts (the boot-failure panel's one element; FOUR element modules are allowed in the core tree — this one, 2.4's settings-ui.ts, 2.5's site-page.ts, and 3.13's claim-check.ts, each with its own pinned narrow leg below — everything else stays createElement-banned)");
   assert.ok(wb.includes('createElement("canvas")'), "and it creates only ever a canvas");
   assert.equal((wb.match(/\.body\.appendChild\(/g) ?? []).length, 1, "exactly one append call");
   assert.equal((wb.match(/\.body\.removeChild\(/g) ?? []).length, 1, "exactly one remove call");
@@ -188,6 +188,42 @@ test("2.5 site-page.ts's DOM surface is exactly the pinned allowlist: per-tag cr
   assert.equal((sp.match(/\.textContent/g) ?? []).length, 12, "every text write goes through textContent — never innerHTML — and the count makes a new text-bearing node a census edit");
   for (const banned of ["document", "window", "location", "localStorage", "navigator", "innerHTML", "insertAdjacentHTML", "querySelector", "classList", "cssText", "insertRule", "Date.now", "performance.now", "matchMedia", "fetch"]) {
     assert.ok(!sp.includes(banned), `site-page.ts code must not name ${banned} — the injected doc slice is the WHOLE DOM surface, the page reads NO storage (AD-16), never navigates (the skip link's reload/hook seam lives in the glue), and never reads wall-clock (AD-3: the probe is synchronous)`);
+  }
+});
+
+// Story 3.13 (Rule 2, FOURTH allowed element module — modelled on the
+// settings-ui/site-page legs above): the claim-check sheet's staging panel
+// is the element module the WCAG posture (UX-DR23) forces real elements for
+// — a labelled text input and button targets are unservable on workbench's
+// painted canvas. The allowance is pinned exactly as narrow on stripped
+// code: a per-tag createElement census summing to every call (TWO "a" sites
+// — the mounted download label, whose click rides the download seam, and
+// the blob anchor that carries the only href), the sheet mounts the body
+// exactly ONCE and dismisses with the ONE removal (same-document, never a
+// reload — the AC8 stay-assert's anchor never moves), four listeners total
+// (download, send, watch, close), and NO host global, device store,
+// navigation primitive, wall-clock, Blob/URL global (the download seams are
+// injected), or fetch in the code at all — the bundle's ONE POST site lives
+// in core/report.ts (the sealed census stays at 1; witness: planting fetch
+// here reds the ban leg, and the sealed-check exception count would grow).
+test("3.13 claim-check.ts's DOM surface is exactly the pinned allowlist: per-tag createElement census (two a-sites, one href), one body mount + one removal, four listeners, and no host global/store/navigation/wall-clock/blob-global/fetch in code", () => {
+  const cc = strip(readFileSync(path.join(REPO, "core", "claim-check.ts"), "utf8"));
+  const census: Record<string, number> = {};
+  for (const m of cc.matchAll(/\.createElement\("([a-z0-9]+)"\)/g)) census[m[1]] = (census[m[1]] ?? 0) + 1;
+  assert.deepEqual(
+    census,
+    { div: 2, h2: 1, p: 2, a: 2, label: 1, input: 1, button: 3 },
+    "the element families the sheet may grow, exactly — divs are the root + the actions row, h2 is the panel heading, p is the static stub + the staged line, anchors are the download label + the blob anchor (the one href), the label/input pair is the optional note, buttons are send/watch/close (a new tag family is a loud census edit)",
+  );
+  assert.equal((cc.match(/\.createElement\(/g) ?? []).length, 12, "the per-tag census sums to EVERY createElement call — no variable/dynamic tag smuggles a family past the census");
+  assert.equal((cc.match(/\.appendChild\(/g) ?? []).length, 11, "every tree edge is counted (an extra append is a new surface node — census edit or red)");
+  assert.equal((cc.match(/\.body\.appendChild\(/g) ?? []).length, 1, "exactly ONE page mount ever: the sheet root (a re-open rebuilds inside the one mount law — the sheet never stacks)");
+  assert.equal((cc.match(/\.body\.removeChild\(/g) ?? []).length, 1, "close() is the single page-level removal — same-document dismissal, never a reload (AC8: the page never navigates)");
+  assert.equal((cc.match(/\.addEventListener\(/g) ?? []).length, 4, "listener census: download, send, watch, close — the whole DOM interaction surface of the sheet (the E verb is consumed in the SERVICE, never by a fifth listener)");
+  assert.equal((cc.match(/\.style\./g) ?? []).length, 29, "styling is per-element style writes ONLY — no class/stylesheet surface (what those writes SAY is bound by claim-check.test.ts: the toCss token colour law and the authored-membership law)");
+  assert.equal((cc.match(/\.textContent/g) ?? []).length, 9, "every text write is a CLAIM_CHECK_* constant or stagedText() — never innerHTML, never the note (the AC2(iii)/AC3(ii) source-pins live in claim-check.test.ts)");
+  for (const banned of ["document", "window", "location", "localStorage", "navigator", "innerHTML", "insertAdjacentHTML", "querySelector", "classList", "cssText", "insertRule", "Date.now", "performance.now", "matchMedia", "fetch", "new Blob", "URL."]) {
+    assert.ok(!cc.includes(banned), `claim-check.ts code must not name ${banned} — the injected doc slice is the WHOLE DOM surface, the fixture reads NO device store (the ring handle is injected, AD-16), never navigates, never reads wall-clock, and owns NO fetch/Blob/URL global (the ONE POST site is core/report.ts; the blob/object-URL seams are injected)`);
   }
 });
 
@@ -413,6 +449,12 @@ test("dev serve (real HTTP): the served body is unchanged, the 1.2 shell modules
       "/core/entry.ts",
       "/core/workbench.ts",
       "/core/room/door.ts",
+      // 3.13 additive: the claim-check pair and the ONE report client
+      // resolve in the dev graph (the sheet module is the FOURTH element
+      // module; report.ts owns the bundle's single fetch site).
+      "/core/room/claim-check.ts",
+      "/core/claim-check.ts",
+      "/core/report.ts",
       "/generated/game-registry.ts",
       "/games/moon-patrol/presentation/adapter.js",
     ]) {

@@ -376,7 +376,10 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   //    attribution sits inside ITS card).
   const lint = runNode(CHARACTER_LINT, ["--root", scratch]);
   assert.equal(lint.status, 0, `the two-shell census must green at L0:\n${lint.stderr}`);
-  assert.match(lint.stdout, /2 instruction card\(s\) — families declared, attribution confined to cards/, "the lint's own count relays the two-cabinet room:\n" + lint.stdout);
+  // Story 3.13 re-anchor: the clone at 3.13 HEAD carries the claim-check
+  // sheet law, so the lint's count clause gains its sheet count (ruling 8)
+  // — the relay law itself is unchanged, two cards AND two sheets counted.
+  assert.match(lint.stdout, /2 instruction card\(s\) \+ 2 claim-check sheet\(s\) — families declared, attribution confined to cards/, "the lint's own count relays the two-cabinet room:\n" + lint.stdout);
 
   // 5. The scene tier over the CLONE: the sit-down shell stands. A THROW
   //    from drawScreen's fit law on the two-word attract would kill THIS

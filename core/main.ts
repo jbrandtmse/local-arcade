@@ -78,6 +78,7 @@ import {
   probe3d,
   type SitePage,
 } from "./site-page.ts";
+import { createClaimCheckService, type ClaimCheckService } from "./claim-check.ts";
 import { createPlayerController, EYE_HEIGHT, type PlayerController } from "./player.ts";
 import { createSeatService, type BusyGate, type SeatService } from "./seat.ts";
 import { createPatronScheduler, type PatronScheduler } from "./patrons/scheduler.ts";
@@ -175,6 +176,11 @@ declare global {
        * (visitor-driven), busyFor, step, drainPending, state() (the debug
        * view of active replay sessions). */
       replay: ReplayService;
+      /** Story 3.13 (FR-18/AD-25): the claim-check fixture — view/state
+       * read-backs for the loop QA, the offer set the card stages, and the
+       * download/submit/watch-here actions (state() only; the POST itself
+       * fires only from the room's own submit path, core/report.ts). */
+      claimCheck: ClaimCheckService;
       entry: EntrySequence;
       audio: AudioManager;
       atmosphere: AtmosphereDebug[];
@@ -532,7 +538,7 @@ function bootArcade(): void {
     // Review law: the page owns the keyboard/pointer while it is up —
     // radiogroup arrows and stray drags must not steer the room camera;
     // movement stays live so crossing back still closes the panel (AC7).
-    lookEnabled: () => !exitViewOpen,
+    lookEnabled: () => !exitViewOpen && !claimCheckMounted(),
       aimMultiplier: () => aimMultiplier(settings.rows()),
     },
   );
@@ -667,6 +673,45 @@ function bootArcade(): void {
       (scheduler.state().cabinets.find((c) => c.volumeId === volumeId)?.queue.length ?? 0) > 0,
     takeOver: (volumeId) => seat.takeOver(volumeId),
   });
+
+  // Story 3.13 (FR-18/CAP-13/AD-25@221/AD-26:235): the claim-check fixture —
+  // the AD-25 tip-jar law in room action: a Core-owned, placement-ridden
+  // fixture standing at every Cabinet, owning its staging state with no
+  // manifest and no game cooperation. Built AFTER the replay service because
+  // watch-here rides that service's enter seam (3.12 ruling 7's deferred
+  // diegetic affordance lands here; replay.enter is the ONLY entry — ruling
+  // 2) and the ring's currentRecording read feeds the offer set (AD-16: the
+  // fixture sees an injected predicate, never the device store). faultedFor
+  // / doorOpenFor are the containment and coin-door reads behind the E-law
+  // composite below (the story's Given: the misbehaving Cabinet offers the
+  // report at its open coin door, epics.md:759-761). The doc slice + blob
+  // seams are the browser edge (mountSettingsPanel's `doc: document` idiom —
+  // this file still grows no markup, the no-ui-dom four-module census binds
+  // the DOM to core/claim-check.ts; the cast is the SettingsDoc-family shape
+  // widening this module's own slice needs — settings-ui.ts and its style
+  // family stay byte-untouched). The POST lives in core/report.ts ONLY;
+  // this wiring names no fetch.
+  const claimCheck = createClaimCheckService({
+    doc: document,
+    offerOf: (gameId) => recordingRing.currentRecording(gameId),
+    enterReplay: (gameId) => replay.enter(gameId),
+    replayBusyFor: (gameId) => replay.busyFor(gameId),
+    faultedFor: (gameId) => containment.faultedFor(gameId),
+    doorOpenFor: (volumeId) => coinDoorOpen(cabinets, volumeId),
+    makeBlob: (text) => new Blob([text], { type: "application/json" }),
+    objectUrlFor: (blob) => URL.createObjectURL(blob as Blob),
+    revokeObjectUrl: (url) => URL.revokeObjectURL(url),
+  });
+  // The sheet-mount read for the look gate below (the settings-page review
+  // law: the page owns the keyboard while it is up — the note input needs
+  // real keys, so look is gated while ANY claim-check sheet is mounted;
+  // movement stays live, the visitor can walk away and E/Leave dismiss).
+  function claimCheckMounted(): boolean {
+    for (const p of cabinetPlacements) {
+      if (claimCheck.isOpenFor(p.volumeId)) return true;
+    }
+    return false;
+  }
 
   // Story 1.8 (AD-16): the storage/identity service — the spine's SVC box,
   // created beside seat/scheduler with the same options-injection posture
@@ -893,6 +938,35 @@ function bootArcade(): void {
     } else {
       player.registerInteractable(p.volumeId, (id) => toggleCoinDoor(cabinets, id));
     }
+  }
+  // Story 3.13 (FR-18/UX-DR18: the single E verb gains "offer the report"):
+  // the composite re-registration. player.ts:260-262 registerInteractable is
+  // the interactables Map's LAST-WINS law, so this loop MUST come after the
+  // 1.4/1.5 registrations above — those two lines stay byte-green as the
+  // FALL-THROUGH bodies (the main-glue pins ride them untouched). The card
+  // CONSUMES a press only (a) to dismiss an open sheet, and (b) at a
+  // FAULTED Cabinet whose coin door is already OPEN — the misbehaving
+  // Cabinet's fiction (Story 3.13's own Given, epics.md:759-761; the first
+  // press at a faulted Cabinet is still the untouched 1.4 coin-door law via
+  // seat.ts:402-408). Every other press falls through to the seat/toggle
+  // law verbatim (l2's wait-claim presses and the slate-qa boot presses
+  // keep their behavior). Mounting or dismissing the staging releases the
+  // pointer lock SILENTLY and drops the device buffer (the exit-view
+  // idiom — the note input needs the cursor; no held key walks through the
+  // sheet).
+  for (const p of cabinetPlacements) {
+    player.registerInteractable(p.volumeId, (id) => {
+      if (claimCheck.interact(id)) {
+        document.exitPointerLock();
+        input.visibilityChanged();
+        return;
+      }
+      if (seatTrackVolumeIds.has(id)) {
+        seat.handleInteract(id);
+      } else {
+        toggleCoinDoor(cabinets, id);
+      }
+    });
   }
   // Story 1.6 (AD-23 phase order realized as registration order): the
   // patrons system sits BETWEEN "cabinets" and "seat". It drains this tick's
@@ -1392,6 +1466,7 @@ function bootArcade(): void {
     storage,
     recorder,
     replay,
+    claimCheck,
     entry,
     audio,
     atmosphere: atmosphereLegs,

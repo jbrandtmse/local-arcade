@@ -65,7 +65,18 @@ const VITE_PRELOAD_FETCH = /\bfetch\(\s*[A-Za-z_$][\w$]*\.href\s*,/;
 // minified shape `fetch("/api/report",{method:"POST",...})`). If AD-26's
 // kernel POST lands in a shape this literal window cannot see, the gate
 // reddens LOUD and the recognizer updates then — never a silent widening.
-const REPORT_SLOT_FETCH = /\bfetch\(\s*["']\/api\/report["']\s*,\s*\{[^}]*method:\s*["']POST["']/;
+// DELIBERATE UPDATE, executed at 3.13 exactly per this law: the FIRST real
+// POST reddened the gate LOUD, and the measured minified site names why —
+// the rolldown/oxc minifier re-encodes UNAMBIGUOUS string VALUES as
+// template literals (measured 3.13 build: ``fetch(`/api/report`,{method:
+// `POST`,headers:{"content-type":`application/json`},...})``; a whole-bundle
+// survey counts 2553 backtick values vs 18 double-quoted ones, the latter
+// only quote-bearing JSON payloads). The update widens ONLY the quote
+// DELIMITER class at the same two slots (URL, method) — the slot stays the
+// /api/report literal, `method:` still sits before the first nested brace
+// in the [^}]* window, and method-awareness is PINNED under backticks by
+// sealed-check.test.ts (a planted backtick GET stays red).
+const REPORT_SLOT_FETCH = /\bfetch\(\s*["'`]\/api\/report["'`]\s*,\s*\{[^}]*method:\s*["'`]POST["'`]/;
 function classifyFetch(text, at) {
   if (VITE_PRELOAD_FETCH.test(text.slice(at, at + 64))) {
     // The shim's own guard flag sits beside the call: `if (e.ep) return;

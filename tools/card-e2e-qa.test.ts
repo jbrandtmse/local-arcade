@@ -335,7 +335,10 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
   //    attributions pass because both sit INSIDE their cards.
   const lint = runNode(CHARACTER_LINT, ["--root", scratch]);
   assert.equal(lint.status, 0, `the two-card census must green (mutation: delete the card allowlist from leg B and the second card's honest 'not model-authored' reddens here — the same law, second card):\n${lint.stderr}`);
-  assert.match(lint.stdout, /2 instruction card\(s\) — families declared, attribution confined to cards/, "the lint's own count relays the two-card room:\n" + lint.stdout);
+  // Story 3.13 re-anchor: the clone at 3.13 HEAD carries the claim-check
+  // sheet law, so the lint's count clause gains its sheet count (ruling 8)
+  // — the relay law itself is unchanged, two cards AND two sheets counted.
+  assert.match(lint.stdout, /2 instruction card\(s\) \+ 2 claim-check sheet\(s\) — families declared, attribution confined to cards/, "the lint's own count relays the two-card room:\n" + lint.stdout);
 
   // 4. The scene tier over the CLONE: the only census where two DISTINCT
   //    card records meet two cabinets. Card content must ride the placement
