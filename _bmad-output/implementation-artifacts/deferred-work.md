@@ -673,3 +673,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: 3.12 CR triage item 4 | severity: low | fix-risk: low | footprint: tools/tests
 - evidence: spec-3-12 Review Triage Log item 4; tools/replay-browser-qa.test.ts :58/:91 carriers; AD-4 hand-written-math law makes it claim-scope not determinism
 - 2026-12-04T20:39:25Z status=routed owner=burndown by=cr note=reopen_if: non-V8 browser family enters deployment scope; 3.13 claim card unaffected
+
+### DW-109: deploy-time re-read of the ingest rate limiter: per-socket-IP fixed window collapses to one nginx proxy IP once 3.15 puts nginx in front
+- source: 3.13 CR triage | severity: medium | fix-risk: low | footprint: services/report-ingest + deploy docs
+- evidence: spec-3.13 Review Triage Log; services/report-ingest/server.mjs per-IP limiter; epics.md:798 nginx rate limiting is 3.15's own AC — the ingest-side law needs an explicit X-Forwarded/trusted-proxy re-read at deploy time
+- 2026-12-05T05:20:53Z status=routed owner=3-15-the-public-posture-one-sealed-bundle-to-one-droplet by=cr note=reopened posture only beyond loopback: loopback deploy keeps per-socket semantics correct
+
+### DW-110: report store retention: the ingest writes one file per accepted report forever — no prune/retention law or leg
+- source: 3.13 CR triage | severity: medium | fix-risk: low | footprint: services/report-ingest
+- evidence: spec-3.13 Review Triage Log; --store grows unbounded; droplet is disposable per NFR-6 but disk hygiene needs an explicit policy (prune leg or documented retention)
+- 2026-12-05T05:20:53Z status=routed owner=burndown by=cr note=reopen_if first production report traffic or a 3.15 deploy decision adopts it
