@@ -266,3 +266,56 @@ test("sim time = tick count: sim's own tick count always equals loop.tickCount",
   assert.equal(h.sim.simTicks, h.loop.tickCount);
   assert.equal(h.dts.length, h.loop.tickCount);
 });
+
+// --- Story 3.14 (AD-27): the per-instance advance latch ---------------------
+
+test("3.14 advance latch: the default TRUE keeps every pre-3.14 instance byte-identical; setAdvance(false) skips ONLY that instance's tick+events legs; kernel systems keep EVERY tick (AC7(v))", () => {
+  let wall = 0;
+  const loop = createKernelLoop({ now: () => wall });
+  const a = { ticks: 0, events: 0 };
+  const b = { ticks: 0, events: 0 };
+  const mk = (c: { ticks: number; events: number }): GameInstance => ({
+    tick() {
+      c.ticks += 1;
+    },
+    events: () => {
+      c.events += 1;
+      return [];
+    },
+    snapshot: () => ({}),
+    stateHash: () => "0".repeat(16),
+    attract: () => {},
+    autoplay: () => {},
+    mode: () => "attract" as const,
+  });
+  loop.addInstance("sleeper", mk(a));
+  loop.addInstance("awake-game", mk(b));
+  let sys = 0;
+  loop.addSystem("watcher", () => {
+    sys += 1;
+  });
+  loop.setAdvance("sleeper", false);
+  for (let i = 0; i < 7; i++) {
+    wall += 17;
+    loop.step();
+  }
+  assert.equal(a.ticks, 0, "the gated instance's tick leg never ran (the loop is policy-free — only the flag moved; the wake suite owns WHEN)");
+  assert.equal(a.events, 0, "nor its events leg — the queue never drains for a sleeper (AC2: exactly one tick()+events() per pulse window, ZERO per sleep window)");
+  assert.equal(b.ticks, 7, "the untouched instance keeps its default advance TRUE (mutation: flip the addInstance default and the shipped room boots frozen — this leg and the boot tier red together)");
+  assert.equal(b.events, 7);
+  assert.equal(sys, 7, "the systems block ran every tick — the latch NEVER gates systems (AC7(v): recorder capture, the replay step, the scheduler stay at system tier while Cabinets sleep)");
+  loop.setAdvance("sleeper", true);
+  wall += 17;
+  loop.step();
+  assert.equal(a.ticks, 1, "waking resumes on the very next tick");
+  assert.equal(a.events, 1, "and its queue drains again (both legs come back together)");
+});
+
+test("3.14 setAdvance on an unknown id is a no-op, not a fault: the wake placement table can name a gameId whose attach faulted (no registration to gate)", () => {
+  const h = harness();
+  h.loop.setAdvance("never-registered", false);
+  h.advance(17);
+  h.loop.step();
+  assert.equal(h.sim.simTicks, 1, "the known instance kept ticking");
+  assert.equal(h.loop.supervisor.faults.length, 0, "no fault record for the unknown id (the latch is a flag write, not a call site)");
+});

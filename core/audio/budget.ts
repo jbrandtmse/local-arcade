@@ -6,6 +6,12 @@
 // reuses/extends this predicate instead of re-deriving it (spec Design
 // Notes 3, the hand-off record).
 //
+// Story 3.14 (AD-27, AC1(v)): the hand-off landed. The awake pass is
+// EXTRACTED below as the exported awakeIdsOf — core/wake.ts imports it and
+// no second copy of the predicate exists anywhere (one awake predicate is
+// the story's law; the wake suite scans for exactly that). The extraction
+// is behavior byte-identical: the budget suites stay green on the old pins.
+//
 // awake = visitor-occupied  ∪  planar distance within NEAR_RADIUS_M  ∪
 // inside the authored frustum cone (cos(bearing, facing) >=
 // AWAKE_FRUSTUM_COS_MIN). The facing basis mirrors player.ts's basis (yaw 0
@@ -93,13 +99,29 @@ export interface BudgetDecision {
   inBudgetIds: string[];
 }
 
-/** One tick's channel budget, pure over tick state (AD-27): the awake set
- * first, the cull + nearest-N selection computed FROM it. */
-export function computeBudget(listener: BudgetListener, targets: readonly BudgetTarget[]): BudgetDecision {
+/** One awake candidate with its measured planar distance — the awake pass
+ * result. Story 3.14's extraction: computeBudget below and core/wake.ts
+ * share this single pass (AC1(v): one awake predicate, one home). */
+export interface AwakeEntry {
+  volumeId: string;
+  dist: number;
+  hasRecipe: boolean;
+  visitorOccupied: boolean;
+}
+
+/** THE awake predicate (AD-27), input order, pure over tick state:
+ * visitor-occupied ∪ planar distance within NEAR_RADIUS_M ∪ forward cosine
+ * within the authored frustum cone (cosBearing >= AWAKE_FRUSTUM_COS_MIN).
+ * The facing basis mirrors player.ts (yaw 0 -> -Z, positive yaw turns
+ * left); the test is a forward cosine — no inverse trig — riding the Core
+ * deterministic math module (AD-4). Extracted verbatim from computeBudget
+ * for Story 3.14's wake core — a second copy of these three legs anywhere
+ * in core is AC1(v) RED. */
+export function awakeIdsOf(listener: BudgetListener, targets: readonly BudgetTarget[]): AwakeEntry[] {
   // Facing basis mirrors player.ts (yaw 0 -> -Z, positive yaw turns left).
   const fx = -math.sin(listener.yaw);
   const fz = -math.cos(listener.yaw);
-  const awake: Array<{ volumeId: string; dist: number; hasRecipe: boolean; visitorOccupied: boolean }> = [];
+  const awake: AwakeEntry[] = [];
   for (const t of targets) {
     const dx = t.x - listener.x;
     const dz = t.z - listener.z;
@@ -111,6 +133,14 @@ export function computeBudget(listener: BudgetListener, targets: readonly Budget
       awake.push({ volumeId: t.volumeId, dist, hasRecipe: t.hasRecipe, visitorOccupied: t.visitorOccupied });
     }
   }
+  return awake;
+}
+
+/** One tick's channel budget, pure over tick state (AD-27): the awake set
+ * first (the shared awakeIdsOf pass), the cull + nearest-N selection
+ * computed FROM it. */
+export function computeBudget(listener: BudgetListener, targets: readonly BudgetTarget[]): BudgetDecision {
+  const awake = awakeIdsOf(listener, targets);
   // Budget FROM the awake list: audible ⇒ awake holds by construction
   // (AD-27 — a sleeping machine can never win a budget slot). DW-53: the
   // seat pool narrows to recipe-bearing chains (a silent machine holds no

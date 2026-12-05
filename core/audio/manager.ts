@@ -36,6 +36,7 @@ import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
 import { PANNER_TUNING, SPEAKER_HEIGHT_M as SPEAKER_HEIGHT_TUNING, SMOOTHING_S as SMOOTHING_TUNING, WAIT_CUE_GAIN as WAIT_CUE_GAIN_TUNING, WAIT_CUE_WINDOW_TICKS as WAIT_CUE_WINDOW_TUNING } from "../tuning.ts";
 import { occlusionIds, type RayPoint } from "./occlusion.ts";
 import { computeBudget } from "./budget.ts";
+import { earOf } from "../wake.ts";
 import {
   FOCUS_STRENGTH_NEUTRAL,
   INITIAL_DWELL,
@@ -567,15 +568,13 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
 
   /** Whose ear the ray starts from, this tick — planar pose + yaw (the
    * budget's frustum leg rides the same handover as the ray origin; both
-   * poses carry yaw: EntryPose and PlayerState). */
+   * poses carry yaw: EntryPose and PlayerState). Story 3.14 (ruling 2):
+   * the ear law is EXTRACTED into core/wake.ts's shared earOf — the wake
+   * system measures the same listener; re-anchored behavior
+   * byte-identical (entry pose before control, player pose at EYE_HEIGHT
+   * at control/workbench). */
   function ear(): RayPoint & { yaw: number } {
-    const entryState = opts.entry.state();
-    if (entryState.phase === "control" || entryState.phase === "workbench") {
-      const p = opts.player.state;
-      return { x: p.x, y: EYE_HEIGHT, z: p.z, yaw: p.yaw };
-    }
-    const pose = opts.entry.pose();
-    return { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw };
+    return earOf(opts.entry, opts.player, EYE_HEIGHT);
   }
 
   function tick(): void {

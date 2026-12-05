@@ -196,6 +196,7 @@ const FIXED_LEGS = [
   "character-lint",
   "webgl-less",
   "reduced-motion-boot",
+  "liveness-audit",
   "replay-live",
 ];
 const QUICK_LEGS = ["boot", "renderer-posture", "framerate", "screenshot-proxy", "ax-canvas-label"];
@@ -224,7 +225,14 @@ if (doorFront == null || streetVolume == null) {
 const streetEdgeZ = streetVolume.min.z;
 
 const run = await serveDist(distDir);
-const base = `http://127.0.0.1:${String(run.port)}/`;
+// Story 3.14 (ruling 5): the L2 audit runs the whole suite over the AUDIT
+// posture — ?audit=1 forces every Cabinet awake, so every pre-3.14 leg keeps
+// the all-advance room it was witnessed against (the latch never sleeps a
+// game under audit) while the liveness-audit leg reads the wake core's own
+// state() read-back. serveDist strips the query (pathname only); the
+// webgl-less / reduced-motion second-instance navs carry the same suffix —
+// harmless, that page never boots the room.
+const base = `http://127.0.0.1:${String(run.port)}/?audit=1`;
 const sessions = [];
 let env = `${browserKind} (${browserPath})`;
 let red = null;
@@ -945,6 +953,30 @@ try {
       throw new AuditRed("reduced-motion-boot", `the reduced-motion first-visit seed read preset "${String(rm.preset)}", not PRESET_SEED_REDUCED "${String(PRESET_SEED_REDUCED)}" — the seed mapping regressed under the REAL matchMedia (mutation witness: the seed law regressing away from PRESET_SEED_REDUCED reddens here)`);
     }
     return `emulated prefers-reduced-motion reaches the REAL window.matchMedia at boot (matches=true); the first-visit seed law (settings.ts PRESET_SEED_REDUCED: reduced -> full) seeded preset "${String(rm.preset)}" (its felt comfort is the L3 seat)`;
+  });
+
+  // ---- liveness-audit (Story 3.14, ruling 5 + Decided 5, executed) ---------
+  // The wake core read through the BUILT bundle: the suite boots over
+  // `?audit=1` (the base above), so arcadeDebug.wake.state() must report the
+  // audit posture — every placement awake, every advance flag true, and a
+  // MOVING tick: the system still runs under audit (the read-back is live-
+  // and-open evidence, never a frozen constant). mutation: drop the wake
+  // wiring in core/main.ts and `wake` is absent on the built page (the state
+  // read throws -> harness error -> this leg reds); regress the audit force
+  // to a dead snapshot and the tick compare reds; strip the flag from `base`
+  // and the audit read reds.
+  await leg("liveness-audit", async () => {
+    const st1 = await evalIn("window.arcadeDebug.wake.state()");
+    if (st1 == null) throw new AuditRed("liveness-audit", "arcadeDebug.wake.state() is null on the built page — the wake system is not wired into the shipped boot (Story 3.14)");
+    if (st1.audit !== true) throw new AuditRed("liveness-audit", `the built page reports audit=${String(st1.audit)} — the L2 suite must boot over the ?audit=1 posture (ruling 5)`);
+    await sleep(400);
+    const st2 = await evalIn("window.arcadeDebug.wake.state()");
+    if (!(st2.tick > st1.tick)) throw new AuditRed("liveness-audit", `the wake system is NOT stepping under audit (tick ${String(st1.tick)} -> ${String(st2.tick)}) — Decided 5: the audit posture forces the awake SET, it never freezes the system`);
+    for (const p of gamePlacements) {
+      if (!st2.awakeIds.includes(p.volumeId)) throw new AuditRed("liveness-audit", `${p.volumeId} is not in the audit awakeIds [${st2.awakeIds.join(", ")}] — the force does not reach every placement of the built room`);
+      if (st2.advance[p.volumeId] !== true) throw new AuditRed("liveness-audit", `${p.volumeId} advance flag is ${String(st2.advance[p.volumeId])} under audit — the loop latch would gate a game the audit says is awake`);
+    }
+    return `wake read-back over ${base}: audit=true, ${String(st2.awakeIds.length)} placement(s) all awake and advancing (${st2.awakeIds.join(", ")}), state().tick moving ${String(st1.tick)} -> ${String(st2.tick)} across 400 ms — the wake core runs in the sealed bundle, and the audit posture is the all-awake forcing, not a frozen read-back`;
   });
 
   // ---- replay-live (Story 3.12 GAP-C closure: the spec I/O row "L2 whole-

@@ -291,9 +291,14 @@ const storeMap = new Map<string, string>();
 // 2.5: the location stub grows a reload recorder (the failure block's
 // injected onReload reaches it through main.ts glue; the page module
 // itself never names the primitive).
-function setLocationStub(hash: string): void {
+// Story 3.14 (ruling 5): the stub grows a `search` row (default "" keeps
+// every existing call site byte-equivalent) — the `?audit=1` wake posture
+// reads location.search exactly once at boot, and the audit leg below
+// plants it.
+function setLocationStub(hash: string, search = ""): void {
   (globalThis as Record<string, unknown>).location = {
     hash,
+    search,
     reload: () => {
       reloadCalls += 1;
     },
@@ -1589,4 +1594,159 @@ test("Story 3.11 QA boot tier (AC6 at the device): a planted visitor id + plante
   }
   // Cleanup: the planted device state leaves with the leg.
   for (const k of [...storeMap.keys()]) if (k.startsWith("arcade.")) storeMap.delete(k);
+});
+
+import { IDLE_PULSE_PERIOD_TICKS } from "./tuning.ts";
+// (cabinetPlacements + placementGeometry ride the 3.6 import at :419.)
+
+// Story 3.14 boot tier (ruling 2 + ruling 5, executed): the SHIPPED boot
+// runs the wake core in its DEFAULT posture — a far, blind pose sleeps the
+// Cabinet (advance false at a non-pulse tick) — and the `?audit=1` boot
+// forces every placement awake at the SAME pose (the forcing IS the
+// difference; the contrast pair inside one leg kills any vacuity on either
+// side). arcadeDebug.wake.state() is the read-back: audit flag, moving
+// tick, full id list. mutation: delete the wake wiring in core/main.ts and
+// BOTH halves red (the default sleep leg loses its seam; the audit boot
+// reports no posture at all).
+
+// Rig clock hygiene for the appended 3.14 legs: fakeMs accumulates across
+// EVERY leg in this file, so by boot #8 the fake wall clock sits past
+// ENTRY_TIMEOUT_MS and createEntrySequence's slow-load init check
+// (entry.ts:121 — a tab older than 90 s never opens the door) lands a fresh
+// boot straight in "workbench" at tick 0. The 3.14 legs measure the shipped
+// walk-in beat's PLAYER ear, so the clock is rewound to page-load for their
+// boots. loop.step clamps a negative delta (loop.ts:146), so every older
+// still-live boot just sees one zero-delta frame and resumes ticking — the
+// rewind disturbs no other boot's cadence. entry.test.ts owns the slow-init
+// row itself; this is rig plumbing, not a second witness of that law.
+function rewindBootClock(): void {
+  fakeMs = 0;
+}
+
+function toControl(b: { debug: Record<string, any> }, budget = 1200): void {
+  let guard = 0;
+  while (b.debug.entry.phase() !== "control" && guard < budget) {
+    pump(1);
+    guard += 1;
+  }
+  assert.ok(guard < budget, "the entry beat handed over (the wake legs measure the PLAYER ear, which earOf only takes at control)");
+}
+
+function nonPulseRead(wake: { state(): { tick: number } }): void {
+  // The pulse decision is evaluated against the tick that will RUN next
+  // (wake.ts systems-tail law), so a reading is a clean non-pulse window
+  // unless tick+1 is a pulse — then pump once and re-read.
+  let guard = 0;
+  while ((wake.state().tick + 1) % IDLE_PULSE_PERIOD_TICKS === 0 && guard < IDLE_PULSE_PERIOD_TICKS + 10) {
+    pump(1);
+    guard += 1;
+  }
+  assert.ok(guard < IDLE_PULSE_PERIOD_TICKS + 10, "a non-pulse window is reachable inside one period (the shared phase has no gaps)");
+}
+
+test("Story 3.14 boot tier (default posture sleeps, ?audit=1 forces awake): the SAME far+blind control pose sleeps the shipped Cabinet at a non-pulse tick, while the audit boot keeps EVERY placement awake and advancing with a live state() read-back (Decided 5 non-vacuity, ruling 5)", async () => {
+  // --- default posture first ---
+  setLocationStub("");
+  rewindBootClock();
+  const b = await bootWith("wake-314");
+  assert.ok(b.debug, "the default boot reached arcadeDebug");
+  const wake = b.debug.wake;
+  assert.ok(wake && typeof wake.state === "function", "arcadeDebug.wake is the 3.14 additive read-back (state() only — zero control surface)");
+  toControl(b);
+  const b0 = cabinetPlacements.find((p) => p.gameId === REC311.id)!;
+  const geom = placementGeometry(b0.slotId);
+  // Stand 10 m BEHIND the cabinet, looking 180° away from it: planar
+  // distance 10 > 6 AND cosBearing = -1 < 0.5 — asleep by the ONE
+  // predicate. (The boot spawn sits inside the near radius, which is why
+  // every pre-3.14 leg stayed green untouched: nothing slept at boot.)
+  const far = { x: geom.center.x - geom.facing.x * 10, z: geom.center.z - geom.facing.z * 10 };
+  b.debug.player.teleport({ x: far.x, z: far.z, yaw: Math.atan2(geom.facing.x, geom.facing.z), pitch: 0 });
+  pump(2);
+  nonPulseRead(wake);
+  const st = wake.state();
+  assert.equal(st.audit, false, "the default boot reads no audit flag");
+  assert.ok(!st.awakeIds.includes(b0.volumeId), "far + blind + unseated: the shipped posture SLEEPS the Cabinet (the default-posture sleep is real at boot tier — the whole story exists for this row)");
+  assert.equal(st.advance[b0.volumeId], false, "advance FALSE at a non-pulse tail — the loop latch gates its tick+events legs next tick");
+  const tickAtSleep = wake.state().tick;
+  pump(2);
+  assert.ok(wake.state().tick > tickAtSleep, "the wake system keeps stepping while the Cabinet sleeps (the sleeper never freezes the room's bookkeeping)");
+  // Turn it back around: rotating into the cone wakes it (the same tick
+  // the pose says so — the room-tier leg re-witnesses this live).
+  b.debug.player.teleport({ x: far.x, z: far.z, yaw: Math.atan2(-geom.facing.x, -geom.facing.z), pitch: 0 });
+  pump(1);
+  assert.ok(wake.state().awakeIds.includes(b0.volumeId), "rotate 180° and the cone leg fires at 10 m — awake again (AC1's legs, executed on the shipped ear)");
+  // --- audit posture: the SAME pose forces awake ---
+  setLocationStub("", "?audit=1");
+  rewindBootClock();
+  const ba = await bootWith("audit-314");
+  setLocationStub("", ""); // the stub stays clean for any later boot
+  assert.ok(ba.debug, "the audit boot reached arcadeDebug with the flag");
+  const wakeA = ba.debug.wake;
+  toControl(ba);
+  ba.debug.player.teleport({ x: far.x, z: far.z, yaw: Math.atan2(geom.facing.x, geom.facing.z), pitch: 0 });
+  pump(2);
+  const stA = wakeA.state();
+  assert.equal(stA.audit, true, "the audit boot REPORTS its posture through state() (the l2 liveness leg reads the same row)");
+  for (const p of cabinetPlacements) {
+    assert.ok(stA.awakeIds.includes(p.volumeId), `audit forces ${p.volumeId} awake regardless of pose (ruling 5: constant-true)`);
+    assert.equal(stA.advance[p.volumeId], true, `audit advances ${p.volumeId} at a non-pulse tail too — the SAME pose that slept on the default boot`);
+  }
+  const tickA0 = wakeA.state().tick;
+  pump(2);
+  assert.ok(wakeA.state().tick > tickA0, "the wake system STILL RUNS under audit — the read-back is live-and-open, never a frozen constant (Decided 5)");
+});
+
+test("Story 3.14 boot tier (DW-35, executed): a render throw AFTER the first marked frame records exactly ONE receipt at hook \"render\" (errorId core.render.render#1) and mounts the workbench panel exactly ONCE — room canvas out, panel canvas in, the loop keeps ticking, no second receipt and no second mount over 12 further pumps. The plant is test-side (the DW-76 precedent): the shim stays law-neutral, its render() a no-op", async () => {
+  // Identify THIS boot's renderer: bootArcade calls setClearColor exactly
+  // once per boot (main.ts:349) — a prototype recording wrapper catches
+  // the instance, then restores itself. (The shim file itself is NOT
+  // touched: the throw rides the boot's own instance as an own-property.)
+  const shimProto = (shim as unknown as { WebGLRenderer: { prototype: Record<string, (...args: unknown[]) => unknown> } }).WebGLRenderer.prototype;
+  const built: Array<Record<string, unknown>> = [];
+  const origSetClearColor = shimProto.setClearColor;
+  shimProto.setClearColor = function (this: Record<string, unknown>, ...args: unknown[]) {
+    built.push(this);
+    return origSetClearColor?.apply(this, args);
+  };
+  setLocationStub("");
+  rewindBootClock();
+  const b = await bootWith("render-314");
+  shimProto.setClearColor = origSetClearColor;
+  assert.equal(built.length, 1, "the boot built exactly one WebGLRenderer through the recording seam");
+  const target = built[0]!;
+  assert.ok(b.debug, "the boot reached arcadeDebug");
+  toControl(b);
+  const frames0 = b.debug.entry.state().framesRendered;
+  assert.ok(frames0 >= 1, "frames are marked BEFORE the arm — the pre-first-frame wedge is the entry STALL law's (entry.ts byte-untouched); this leg witnesses the OTHER cell: the wedge after the first marked frame");
+  const appended0 = b.appended().length;
+  const roomCanvas = target.domElement as object;
+  // Arm: THIS renderer's render throws (own property shadows the shim's
+  // prototype no-op; every other boot's renderer is untouched).
+  target.render = () => {
+    throw new Error("boot-qa DW-35 render plant");
+  };
+  pump(2); // pump 1: frame() -> invoke -> the throw lands ONE receipt +
+  // the one-shot mount; pump 2: frame() returns at the workbenchMounted
+  // guard — never a second render attempt.
+  const faults = (b.debug.loop.supervisor.faults as Array<{ hook: string; errorId: string; message: string }>).filter((f) => f.hook === "render");
+  assert.equal(faults.length, 1, "exactly ONE fault receipt at hook render (mutation: strip the supervisor.invoke wrap in frame() and the throw escapes into the rAF pump — the pump batch dies mid-callback and this leg reddens at the NEXT assertion, not silently)");
+  assert.equal(faults[0]!.errorId, "core.render.render#1", "the receipt carries the whole-scene gameId (the loop-systems idiom — the fault family lands on the ROOM ledger, no game run matches \"core.render\")");
+  assert.match(faults[0]!.message, /boot-qa DW-35 render plant/, "the plant's message rides the receipt verbatim");
+  // The one-shot swap, executed: the room canvas OUT, exactly one panel
+  // canvas IN, nothing else appended.
+  const appended = b.appended();
+  assert.equal(appended.length, appended0 + 1, "exactly ONE new body element after the fault — the workbench panel canvas (the <=1-canvas law at the boot tier)");
+  const panel = appended[appended.length - 1] as { tag?: string };
+  assert.equal(panel.tag, "canvas", "the appended element is the panel's canvas (workbench.ts mounts markup; the glue grows none)");
+  const removed = b.removed();
+  assert.equal(removed.filter((n: object) => n === roomCanvas).length, 1, "the live 3D canvas was removed EXACTLY once (mountWorkbench's remove-first law, executed against a render fault)");
+  // The loop keeps ticking through the frozen room (AD-15 posture: the
+  // room never crashes; the panel's Reload is the user's way back).
+  const tick0 = b.debug.loop.tickCount;
+  const framesA = b.debug.entry.state().framesRendered;
+  pump(12);
+  assert.ok(b.debug.loop.tickCount > tick0, "the kernel loop advances past the render fault — containment is the whole point (AD-15)");
+  assert.equal((b.debug.loop.supervisor.faults as Array<{ hook: string }>).filter((f) => f.hook === "render").length, 1, "no SECOND receipt over 12 further pumps (the one-shot latch: never a per-frame fault flood into the 64-record ring)");
+  assert.equal(b.appended().length, appended.length, "no second mount (the workbenchMounted guard owns the once-posture across both arms)");
+  assert.equal(b.debug.entry.state().framesRendered, framesA, "framesRendered freezes at the last successful render — the ready-gate stamp rides ONLY a returned render call (1.9's law, executed: a throwing render never marks)");
 });

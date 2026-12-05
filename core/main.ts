@@ -91,6 +91,10 @@ import { browserStoragePort, createStorageService, type StorageService } from ".
 import { createRecordingRing } from "./storage.ts";
 import { createRunRecorder, type RunRecorder } from "./recorder.ts";
 import { createReplayService, type ReplayService } from "./replay.ts";
+// Story 3.14 (AD-27): the wake core — one awake predicate (imported from
+// the budget's), the shared ear, the advance schedule, and the kernel
+// system that writes the loop's per-instance advance flags.
+import { createWakeSystem, type WakeSystem } from "./wake.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
 import { buildRoomScene, type CabinetLightHandle, type Three } from "./room/scene.ts";
 import { frontDoorHandleYaw, frontDoorOpenPose, frontDoorRamp } from "./room/door.ts";
@@ -193,6 +197,11 @@ declare global {
        * space, and the anisotropy cap the canvas-texture seam clamps
        * every painted texture against. State only — zero control surface. */
       renderer: ArcadeRendererPosture;
+      /** Story 3.14 (AD-27): the wake system's read-back — state() =
+       * {audit, tick, awakeIds, advance}. The room-tier legs and the l2
+       * liveness leg poll it; the advance decisions stay inside the wake
+       * core (state only, zero control surface). */
+      wake: WakeSystem;
     };
   }
 }
@@ -1077,6 +1086,32 @@ function bootArcade(): void {
     for (const cue of scheduler.drainWaitCues()) audio.waitCue(cue.volumeId);
     audio.tick();
   });
+  // Story 3.14 (AD-27): the wake core runs as a kernel SYSTEM (systems
+  // run last and are never gated — recorder capture, the replay step, and
+  // the scheduler stay at system tier while Cabinets sleep, AC7(v)). It
+  // measures the SAME shared ear the Audio Manager uses (core/wake.ts
+  // earOf, ruling 2), over the placement table (authored speaker points,
+  // Decided 6), with the CHAIR law (seat.seatedAt — Decided 1: never a
+  // scheduler row) as the occupancy truth, and writes the loop's
+  // per-instance advance flags (the loop latch is policy-free; this is
+  // the policy). Flags land after the tick's instances, governing the
+  // NEXT tick — the unit suite pins the cadence exactly. The `?audit=1`
+  // posture (ruling 5) forces every placement awake for the l2 legs while
+  // the system still runs — state() stays a live, open read-back.
+  const wakeAudit = new URLSearchParams(location.search).get("audit") === "1";
+  const wake = createWakeSystem({
+    placements: cabinetPlacements.map((p) => {
+      const geom = placementGeometry(p.slotId);
+      return { volumeId: p.volumeId, gameId: p.gameId ?? null, x: geom.center.x, z: geom.center.z };
+    }),
+    entry,
+    player,
+    eyeHeight: EYE_HEIGHT,
+    occupiedAt: (volumeId) => seat.seatedAt(volumeId),
+    audit: wakeAudit,
+    onAdvance: (gameId, advance) => loop.setAdvance(gameId, advance),
+  });
+  loop.addSystem("wake", () => wake.step(loop.tickCount));
 
   // Story 2.4 (AC1/AC3): the vignette overlay + live-apply seam. The node
   // is created ONCE by core/settings-ui.ts (this file grows no markup —
@@ -1106,6 +1141,49 @@ function bootArcade(): void {
   // no prompt, no style change, no message anywhere on lock denial/loss.
   const canvas = renderer.domElement;
   canvas.addEventListener("click", () => input.canvasClick());
+  // DW-35 (Story 3.14): the ONE mountWorkbench call site (the 2.5 law the
+  // main-glue tier pins) stays exactly one — the entry stall swap below
+  // and the DW-35 render-fault latch (render throw / webglcontextlost)
+  // all ride it through this helper, each behind the one-shot
+  // workbenchMounted guard. The workbench phase stays TERMINAL on every
+  // path (the painted Reload line is the user's only way back).
+  function mountTerminalWorkbench(reason: string): void {
+    try {
+      mountWorkbench({
+        reason,
+        removeCanvas: canvas,
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    } catch (err) {
+      console.error("[workbench] the panel could not mount:", err);
+    }
+  }
+  // DW-35 (Story 3.14): the context-loss tripwire. A lost GL context
+  // wedges renderer.render WITHOUT any throw reaching frame() — the
+  // renderer just stops painting and the room silently freezes. Arm the
+  // SAME one-shot latch with one synthesized receipt through
+  // supervisor.invoke (the containment stall/inject synthesis idiom,
+  // containment.ts:137-146 — invoke a throwing call; the supervisor
+  // records the fault, nothing rethrows). No preventDefault: context
+  // restore is not a supported recovery (terminal Reload posture). A loss
+  // BEFORE the first marked frame stays the entry stall law's (entry.ts
+  // untouched) — the latch fires only once frames are marked, and the
+  // :1236-era guard keeps it once.
+  canvas.addEventListener("webglcontextlost", () => {
+    supervisor.invoke({
+      tick: drawTick,
+      gameId: "core.render",
+      hook: "render",
+      call: () => {
+        throw new Error("webglcontextlost: the GL context is gone (DW-35 tripwire)");
+      },
+    });
+    if (entry.state().framesRendered > 0 && !workbenchMounted) {
+      workbenchMounted = true;
+      mountTerminalWorkbench("render-fault");
+    }
+  });
   document.addEventListener("pointerlockchange", () =>
     input.pointerLockChanged(document.pointerLockElement === canvas),
   );
@@ -1222,16 +1300,7 @@ function bootArcade(): void {
     // canvas (review pass 1: they used to, every frame, for nothing).
     if (front.phase === "workbench" && !workbenchMounted) {
       workbenchMounted = true;
-      try {
-        mountWorkbench({
-          reason: "asset-timeout",
-          removeCanvas: canvas,
-          width: window.innerWidth,
-          height: window.innerHeight,
-        });
-      } catch (err) {
-        console.error("[workbench] the panel could not mount:", err);
-      }
+      mountTerminalWorkbench("asset-timeout");
     }
     if (workbenchMounted) return;
     for (const d of handles.doors) {
@@ -1416,12 +1485,34 @@ function bootArcade(): void {
       });
       if (!draw.ok) drawFaulted.add(placement.gameId);
     }
-    renderer.render(scene, camera);
-    // 1.9 (AC2): a frame only counts as rendered once the render call
-    // actually returned — the ready gate's evidence, stamped from the frame
-    // side (the entry itself never renders). A throwing render never marks;
-    // the stall law then drives the workbench.
-    entry.markFrameRendered();
+    // DW-35 (Story 3.14): the ONE whole-scene render call, now
+    // supervisor-wrapped (gameId "core.render", hook "render" — the loop-
+    // systems idiom: a Core call site, never a game's). A throwing render
+    // records exactly ONE receipt; the ready-gate stamp below still rides
+    // only a render that RETURNED (1.9's law, byte-kept — the literal call
+    // stays inside the invoke argument). Once frames are already marked,
+    // the throw arms the same one-shot workbench latch the entry stall
+    // uses: the next frame returns at the guard above, so the ring never
+    // sees a per-frame fault flood. A throw BEFORE the first marked frame
+    // stays the entry stall law's (entry.ts untouched).
+    const render = supervisor.invoke({
+      tick: drawTick,
+      gameId: "core.render",
+      hook: "render",
+      call: () => {
+        renderer.render(scene, camera);
+      },
+    });
+    if (render.ok) {
+      // 1.9 (AC2): a frame only counts as rendered once the render call
+      // actually returned — the ready gate's evidence, stamped from the
+      // frame side (the entry itself never renders). A throwing render
+      // never marks; the stall law then drives the workbench.
+      entry.markFrameRendered();
+    } else if (entry.state().framesRendered > 0 && !workbenchMounted) {
+      workbenchMounted = true;
+      mountTerminalWorkbench("render-fault");
+    }
   }
   requestAnimationFrame(frame);
 
@@ -1479,5 +1570,6 @@ function bootArcade(): void {
       outputColorSpace: renderer.outputColorSpace,
       maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
     },
+    wake,
   };
 }

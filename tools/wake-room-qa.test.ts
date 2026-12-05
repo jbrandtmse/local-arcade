@@ -1,0 +1,348 @@
+// Story 3.14 (AD-27, AC5/AC6/AC4): the wake law in the LIVE room, DEFAULT
+// posture — no `?audit=1`, culling live. The GAP-C reachability pattern
+// (report-loop-qa's app-serve + CDP harness, l2-audit's teleport idiom)
+// re-paid on the wake law: a far+blind pose really sleeps the shipped
+// Cabinet, its face hash really freezes except at the shared pulse, the
+// approach really wakes it the SAME tick, the chair law really keeps a
+// seated Visitor's machine un-gated, and the replay face really advances
+// at system tier THROUGH culling (3.13's GAP-C legs keep their bite).
+//
+// Two tests, two boots:
+//  TEST 1 (the culled room): sleep/pulse/approach/cone/audio-interlock/sit/
+//  replay-through-culling, all against one boot the visitor teleports
+//  through.
+//  TEST 2 (replay purity, AC4(i)/AC3(ii) at the room tier): a boot where
+//  the visitor NEVER teleports — spawn sits inside the near radius, so
+//  every run in it is continuously-awake — the card's first sealed CLEAN
+//  row is exported through the sanctioned claimCheck read, written to a
+//  temp file, and re-driven by the SHIPPED CLI: exit 0, "reproduced — N
+//  recorded hashes matched". This is CAP-18's scoped guarantee executed on
+//  live bytes (the slept-through superset stays the spec's STATED matrix
+//  row — no fake green here; a run that DID sleep is exactly the test-1
+//  session, and its rows are never claimed to reproduce).
+//
+// Loud-skip without Chrome (the replay-browser-qa idiom). Mutation bite
+// (pre-named, spec witness 6): neuter the approach gate (advance never
+// re-true at near) -> the hash-resume leg REDS; plant the audit flag into
+// these boots -> the sleep legs REDS (the default posture IS the witness).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createServer } from "vite";
+
+import { discoverBrowser, launch } from "./browser/chrome.mjs";
+import { CdpClient } from "./browser/cdp.mjs";
+import { cabinetPlacements, placementGeometry } from "../core/room/cabinets.ts";
+import { IDLE_PULSE_PERIOD_TICKS, NEAR_RADIUS_M } from "../core/tuning.ts";
+import { BUNDLE_REF } from "../generated/build-identity.ts";
+import type { RunRecording } from "../core/recorder.ts";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+const CLI = path.join(REPO, "tools", "replay.mjs");
+const STUB_HASH = "08f44b07b5901a25"; // the quarantine stub's hash — containment stateHashOf({})
+const haveBrowser = discoverBrowser("chrome") != null;
+
+const placement = cabinetPlacements.find((p) => p.gameId != null)!;
+const GAME = placement.gameId!;
+const VID = placement.volumeId;
+const geom = placementGeometry(placement.slotId, placement.cabinetType);
+
+/** Far+blind pose: 10 m BEHIND the cabinet center, facing 180° away —
+ * planar distance 10 > NEAR_RADIUS_M AND cosBearing = -1 (the boot tier's
+ * exact posture, re-used so the two tiers measure the SAME pose law). */
+function farBlind(): { x: number; z: number; yaw: number } {
+  return {
+    x: geom.center.x - geom.facing.x * 10,
+    z: geom.center.z - geom.facing.z * 10,
+    yaw: Math.atan2(geom.facing.x, geom.facing.z),
+  };
+}
+function farFacing(): { x: number; z: number; yaw: number } {
+  const f = farBlind();
+  return { x: f.x, z: f.z, yaw: Math.atan2(-geom.facing.x, -geom.facing.z) };
+}
+/** The l2 wait-claim approach stance (l2-audit.mjs:574–578 via
+ * report-loop-qa:425–427): 0.55 m in front of the cabinet face, facing it
+ * — TARGET_REACH stance, inside NEAR_RADIUS_M. */
+function nearStance(): { x: number; z: number; yaw: number } {
+  const x = geom.front.x + geom.facing.x * 0.55;
+  const z = geom.front.z + geom.facing.z * 0.55;
+  return { x, z, yaw: Math.atan2(-(geom.center.x - x), -(geom.center.z - z)) };
+}
+
+async function bootRoom(): Promise<{
+  vite: Awaited<ReturnType<typeof createServer>>;
+  browser: Awaited<ReturnType<typeof launch>>;
+  cdp: CdpClient;
+  s: string;
+  base: string;
+  waitPage: (expr: string, timeoutMs: number, what: string) => Promise<void>;
+}> {
+  const vite = await createServer({
+    configFile: path.join(REPO, "vite.config.ts"),
+    root: REPO,
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0, hmr: false },
+  });
+  await vite.listen();
+  const addr = vite.httpServer?.address();
+  if (addr == null || typeof addr === "string") throw new Error("vite dev server has no TCP address");
+  const base = `http://127.0.0.1:${String(addr.port)}/`;
+  // --autoplay-policy=no-user-gesture-required: CDP-dispatched trusted
+  // input carries no sticky user activation in headless (observed: a
+  // keydown tap leaves the context suspended), so the audible half of the
+  // AC5 interlock could never be witnessed here otherwise. A TEST-TIER
+  // browser flag (the l2 --disable-3d-apis precedent) — the shipped
+  // gesture glue itself (click/mousedown/keydown -> requestResume) is
+  // source-pinned in main-glue.test.ts:586-588, and the manager's
+  // attempt law is manager.test.ts's seat.
+  const browser = await launch("chrome", { args: ["--autoplay-policy=no-user-gesture-required"] });
+  const cdp = await CdpClient.connect(browser.wsUrl);
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const s = await cdp.attachTo(targetId);
+  await cdp.pageEnable(s);
+  await cdp.runtimeEnable(s);
+  const loaded = cdp.waitFor("Page.loadEventFired", 20_000, s);
+  // DEFAULT posture: the URL carries NO ?audit=1 — culling is LIVE here
+  // (the audit posture is l2's seat, ruled 5; mixing the two here would
+  // sleep nothing and vacuate every leg below).
+  await cdp.pageNavigate(base, s);
+  await loaded;
+  const waitPage = async (expr: string, timeoutMs: number, what: string): Promise<void> => {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if ((await cdp.evaluate(expr, s, { awaitPromise: true })) === true) return;
+      if (Date.now() > deadline) throw new Error(`${what} not reached within ${String(timeoutMs)} ms`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  };
+  await waitPage("window.arcadeDebug != null", 30_000, "window.arcadeDebug (a missing surface means the boot THREW)");
+  await waitPage("window.arcadeDebug.entry.phase() === 'control'", 40_000, 'entry.phase() === "control"');
+  return { vite, browser, cdp, s, base, waitPage };
+}
+
+/** Sample the live face hash + wake tick in-page at `stepMs` cadence for
+ * `count` samples — one evaluate, one Promise, no per-sample round-trip
+ * jitter. The wake system's tick read-back is the kernel tick (systems
+ * tail), so the window (t1, t2] names EXACTLY the loop ticks the instance
+ * could have run. */
+async function hashWindow(
+  cdp: CdpClient,
+  s: string,
+  count: number,
+  stepMs: number,
+): Promise<Array<{ t: number; h: string }>> {
+  return (await cdp.evaluate(
+    `(() => new Promise((resolve) => {
+      const out = [];
+      const iv = setInterval(() => {
+        out.push({ t: window.arcadeDebug.wake.state().tick, h: window.arcadeDebug.instances.get(${JSON.stringify(GAME)}).stateHash() });
+        if (out.length >= ${String(count)}) { clearInterval(iv); resolve(out); }
+      }, ${String(stepMs)});
+    }))()`,
+    s,
+    { awaitPromise: true },
+  )) as Array<{ t: number; h: string }>;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the Cabinet — hash frozen except at the shared pulse; approach wakes the SAME tick; the cone leg wakes at 10 m; the audio chain rows ride the SAME decision; a seated machine is never gated; the replay face advances THROUGH culling at system tier", {
+  timeout: 420_000,
+  skip: haveBrowser ? false : "loud skip: no Chrome binary on the standard paths or ARCADE_CHROME — the wake law's room tier needs the live room",
+}, async () => {
+  const { vite, browser, cdp, s, waitPage } = await bootRoom();
+  const ev = (expr: string) => cdp.evaluate(expr, s, { awaitPromise: true });
+  try {
+    // --- default posture at spawn: the near leg is LIVE-awake (the spawn
+    // sits inside NEAR_RADIUS_M — the room diagonal never culls at boot,
+    // which is why every 3.13-era leg stayed green untouched). ---
+    const st0 = (await ev("window.arcadeDebug.wake.state()")) as { audit: boolean; tick: number; awakeIds: string[]; advance: Record<string, boolean> };
+    assert.equal(st0.audit, false, "NO audit flag on these boots — culling is live (the matrix row \"No flag (shipped live posture)\")");
+    assert.ok(st0.awakeIds.includes(VID), `${VID} is awake at the boot spawn (inside the near radius) — the default posture changes nothing observable at spawn (every 3.13-era leg byte-green)`);
+    assert.equal(st0.advance[VID], true, "advance TRUE at spawn — the shipped room never gates today's one-Cabinet layout at spawn");
+
+    // --- AC6(iii): a seated machine is NEVER gated (chair law) — run this
+    // FIRST, in the boot attract window: seat takeover is refused against
+    // a busy (patron-autoplay) machine, and the scheduler's dwell launch
+    // (rearmTick 600, scheduler.ts:363) is gated !seatedAt, so a seated
+    // Visitor holds the chair open before any Patron run exists. Open the
+    // coin door (E#1), sit (E#2), sample advance + hash while seated,
+    // stand (E#3). The bounded-tap posture idiom is report-loop-qa's CR
+    // hardening (a swallowed trusted tap retries; a real regression
+    // names). The E probe needs the TARGET_REACH stance (l2-audit's
+    // wait-claim pose), so the block runs from the near stance; the
+    // chair-beats-geometry row (seated at a forced-far cabinet) is
+    // wake.test.ts AC1(iii)'s unit witness, honestly not doubled here. ---
+    await ev("window.arcadeDebug.sitePage.close()"); // the page owns the keyboard while open (2.5 law)
+    const vidQ = JSON.stringify(VID);
+    const tapUntil = async (doneExpr: string, maxTaps: number) => {
+      for (let i = 0; i < maxTaps; i++) {
+        await cdp.keyTap("e", "KeyE", 69, s);
+        await sleep(250);
+        if ((await ev(doneExpr)) === true) return true;
+      }
+      return false;
+    };
+    const sit = nearStance();
+    await ev(`window.arcadeDebug.player.teleport({ x: ${String(sit.x)}, z: ${String(sit.z)}, yaw: ${String(sit.yaw)}, pitch: 0 })`);
+    await waitPage(`window.arcadeDebug.player.state.targetId === ${vidQ}`, 3_000, "the E-target probe resolves the placed Cabinet's volume from the TARGET_REACH stance");
+    assert.equal(await tapUntil(`window.arcadeDebug.cabinets.coinDoors[${vidQ}] === true`, 4), true, "E#1 opened the coin door (the 1.4 law at the reached volume)");
+    assert.equal(await tapUntil(`window.arcadeDebug.seat.seatedAt(${vidQ}) === true`, 4), true, "E#2 seated the Visitor at the Cabinet (the 1.4 seat cycle, live, in the attract window)");
+    const seatedSt = (await ev(`new Promise((resolve) => { const out = []; const iv = setInterval(() => { out.push({ a: window.arcadeDebug.wake.state().advance[${vidQ}], h: window.arcadeDebug.instances.get(${JSON.stringify(GAME)}).stateHash() }); if (out.length >= 6) { clearInterval(iv); resolve(out); } }, 120); })`)) as Array<{ a: boolean; h: string }>;
+    assert.equal(seatedSt.length, 6, "the seated sampler collected six live samples (a null result means the in-page sampler itself died — no vacuous pass over an empty set)");
+    for (const row of seatedSt) {
+      assert.equal(row.a, true, "a seated machine's advance is TRUE every sampled tick — ZERO sleep ticks (chair law; docs/game-authoring.md:112 \"never happens to a machine a visitor is playing\")");
+    }
+    for (let i = 1; i < seatedSt.length; i++) {
+      assert.notEqual(seatedSt[i]!.h, seatedSt[i - 1]!.h, "the seated run's face advances every tick (the play IS the fiction's front rank — never dilated)");
+    }
+    assert.equal(await tapUntil(`window.arcadeDebug.seat.seatedAt(${vidQ}) === false`, 4), true, "E stands the Visitor back up (the seat cycle closes cleanly)");
+
+    // The autoplay runway (l2 replay-live idiom, l2-audit.mjs:974): the
+    // fault-seal leg below needs a live OPEN autoplay row with 240 ticks
+    // of runway; the dwell launch law gives it unattended after stand-up
+    // (the seated window above held the launch gate !seatedAt open — now
+    // the Patron claims and the clock starts).
+    const runway = await ev(`new Promise((resolve) => { const deadline = Date.now() + 90000; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === ${JSON.stringify(GAME)} && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`);
+    assert.equal(runway, true, "no OPEN autoplay row reached 240 cycles of runway within 90 s — the fault law has no live row to seal");
+
+    // --- AC6(i): far+blind sleeps it. ---
+    const fb = farBlind();
+    await ev(`window.arcadeDebug.player.teleport({ x: ${String(fb.x)}, z: ${String(fb.z)}, yaw: ${String(fb.yaw)}, pitch: 0 })`);
+    await waitPage(`window.arcadeDebug.wake.state().advance[${JSON.stringify(VID)}] === false`, 3_000, "advance false after the far+blind teleport (the gate CLOSES in the live room — a boot that never gates reddens here)");
+    let st = (await ev("window.arcadeDebug.wake.state()")) as { awakeIds: string[] };
+    assert.ok(!st.awakeIds.includes(VID), `${VID} left the awake set at 10 m behind+blind (the room-tier twin of the AC1 boundary legs)`);
+
+    // The pulse law executed on the live face: across every NON-pulse
+    // sample window the hash is FROZEN; across every window containing a
+    // pulse tick it changes (exactly one tick()+events() per pulse).
+    const win = await hashWindow(cdp, s, 26, 100);
+    let pulseWindows = 0;
+    for (let i = 1; i < win.length; i++) {
+      const t1 = win[i - 1]!.t;
+      const t2 = win[i]!.t;
+      let pulsed = false;
+      for (let m = t1 + 1; m <= t2; m++) if (m % IDLE_PULSE_PERIOD_TICKS === 0) pulsed = true;
+      if (pulsed) {
+        pulseWindows += 1;
+        assert.notEqual(win[i]!.h, win[i - 1]!.h, `tick window ${String(t1)}->${String(t2)} contains a pulse tick — the sleeping face MUST change there (dilated, never starved: AC6's never-dead posture)`);
+      } else {
+        assert.equal(win[i]!.h, win[i - 1]!.h, `tick window ${String(t1)}->${String(t2)} holds NO pulse tick — a sleeping Cabinet's face hash is frozen (the mutation \"tick every tick\" reddens here)`);
+      }
+    }
+    assert.ok(pulseWindows >= 1, `the ${String(win.length * 100)} ms sleep window crossed at least one shared pulse (period ${String(IDLE_PULSE_PERIOD_TICKS)})`);
+    const sleepWin = win[win.length - 1]!.h;
+
+    // --- AC5(i)/(ii): the audio chain reads the SAME decision — far+blind
+    // means no budget seat (gain floor) AND advance false, one predicate,
+    // two consequences. The graph needs a user gesture to run (autoplay
+    // policy); the trusted Shift tap below arms it for the near leg. ---
+    const chainFar = (await ev(`window.arcadeDebug.audio.state().chains.find((c) => c.volumeId === ${JSON.stringify(VID)})`)) as { distanceM: number; gain: number; audible: boolean };
+    assert.ok(chainFar.distanceM > NEAR_RADIUS_M, `the Manager measured ${String(chainFar.distanceM)} m > NEAR_RADIUS_M at the far pose (the SAME speaker point the wake pass uses — one geometry, one ear)`);
+    assert.equal(chainFar.gain, 0, "far+blind: ZERO budget seat — gain floor (the \"one predicate, two consequences\" row: the audio budget and the kernel gate agree)");
+    assert.equal(chainFar.audible, false, "far+blind: nothing audible (AC5's sleeping-cabinet row at the room tier)");
+    // The graph runs under the launch flag above; the keydown still rides
+    // the shipped gesture glue (requestResume early-returns on a running
+    // context — manager.ts:711, pinned there) and re-witnesses the window
+    // keydown path the sit block above leaned on.
+    await cdp.keyTap("Shift", "ShiftLeft", 16, s);
+    const graphRunning = await ev(`window.arcadeDebug.audio.state().graphState === "running"`);
+    assert.equal(graphRunning, true, "the AudioContext is not running — the audible half of the interlock leg cannot be witnessed (autoplay flag not in effect?)");
+
+    // --- AC6(i): wake-on-approach, seamless (GAP-C class). ---
+    const near = nearStance();
+    await ev(`window.arcadeDebug.player.teleport({ x: ${String(near.x)}, z: ${String(near.z)}, yaw: ${String(near.yaw)}, pitch: 0 })`);
+    await waitPage(`window.arcadeDebug.wake.state().advance[${JSON.stringify(VID)}] === true`, 3_000, "advance TRUE again at the approach stance — a neutered approach gate (plant: advance never re-true at near) reddens HERE (spec witness 6)");
+    const nearWin = await hashWindow(cdp, s, 5, 150);
+    for (let i = 1; i < nearWin.length; i++) {
+      assert.notEqual(nearWin[i]!.h, nearWin[i - 1]!.h, `the awakened face advances EVERY tick after the approach (seamless — no resume seam, GAP-C re-paid on the wake law)`);
+    }
+    assert.notEqual(nearWin[0]!.h, sleepWin, "the resumed hash continues from the frozen one — the sleep window never forked the run (dilated time, AD-27c)");
+    const stNear = (await ev("window.arcadeDebug.wake.state()")) as { awakeIds: string[] };
+    assert.ok(stNear.awakeIds.includes(VID), "back inside the near radius, back in the awake set");
+    const chainNear = (await ev(`window.arcadeDebug.audio.state().chains.find((c) => c.volumeId === ${JSON.stringify(VID)})`)) as { distanceM: number; gain: number; audible: boolean };
+    assert.ok(chainNear.distanceM <= NEAR_RADIUS_M, "the Manager's chain row measures the approach inside the near radius");
+    assert.ok(chainNear.gain > 0, "the budget seat RETURNED on approach — gain off the floor");
+    assert.equal(chainNear.audible, true, "audible at the near stance with a running graph — and audible ⇒ awake end-to-end: the same sample shows the volume in the kernel awake set (AC5(i)'s interlock read at the room tier)");
+
+    // --- AC1(ii) at the room tier: the cone leg wakes at 10 m (rotate in
+    // place — geometry beyond the radius, the frustum leg carries it). ---
+    await ev(`window.arcadeDebug.player.teleport({ x: ${String(fb.x)}, z: ${String(fb.z)}, yaw: ${String(fb.yaw)}, pitch: 0 })`);
+    await waitPage(`window.arcadeDebug.wake.state().advance[${JSON.stringify(VID)}] === false`, 3_000, "asleep again at far+blind (the gate re-closes — the decision is recomputed FRESH every tick)");
+    const ff = farFacing();
+    await ev(`window.arcadeDebug.player.teleport({ x: ${String(ff.x)}, z: ${String(ff.z)}, yaw: ${String(ff.yaw)}, pitch: 0 })`);
+    await waitPage(`window.arcadeDebug.wake.state().advance[${JSON.stringify(VID)}] === true`, 3_000, "rotate-into-cone at 10 m wakes it (the cosBearing leg in the live room)");
+    const stCone = (await ev("window.arcadeDebug.wake.state()")) as { awakeIds: string[] };
+    assert.ok(stCone.awakeIds.includes(VID), "the cone leg holds it in the awake set beyond the radius");
+
+    // --- AC6(iv): the replay face advances THROUGH culling at system
+    // tier. Sleep the incumbent (far+blind again), run the l2 replay-live
+    // fault law, enter the replay, sample the swapped face. 3.13's GAP-C
+    // bite lives on even with the loop gate closed (replay.ts step is a
+    // kernel SYSTEM — AC7(v) never gates it). ---
+    await ev(`window.arcadeDebug.player.teleport({ x: ${String(fb.x)}, z: ${String(fb.z)}, yaw: ${String(fb.yaw)}, pitch: 0 })`);
+    await waitPage(`window.arcadeDebug.wake.state().advance[${vidQ}] === false`, 3_000, "the incumbent sleeps again before the replay window (the culling the replay must punch through)");
+    const gQ = JSON.stringify(GAME);
+    const rowsBefore = (await ev(`JSON.parse(window.localStorage.getItem("arcade.rec.${GAME}") || "[]").length`)) as number;
+    await ev(`window.arcadeDebug.containment.injectFault(${gQ}, "wake-room-qa scripted fault")`);
+    const rowsAfter = (await ev(`JSON.parse(window.localStorage.getItem("arcade.rec.${GAME}") || "[]").length`)) as number;
+    assert.equal(rowsAfter, rowsBefore + 1, "the scripted fault fault-sealed exactly one live row (the l2 replay-live census posture — sleep opened/sealed nothing beside it, Decided 3)");
+    const lifted = await ev(`new Promise((resolve) => { const deadline = Date.now() + 8000; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.gameId === ${gQ}) || {}; if (c.occupancy === "attract") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 100); }; poll(); })`);
+    assert.equal(lifted, true, "the fault law lifted the Cabinet back to attract within 8 s (main's occupiedFor gate keeps replay entry refused until then)");
+    assert.equal((await ev(`window.arcadeDebug.replay.enter(${gQ})`)), true, "replay.enter opened the window on the fault-sealed row (a stale refusal? the ring read? the exclusion gate?)");
+    const face1 = (await ev(`window.arcadeDebug.instances.get(${gQ}).stateHash()`)) as string;
+    await sleep(400);
+    const face2 = (await ev(`window.arcadeDebug.instances.get(${gQ}).stateHash()`)) as string;
+    await sleep(400);
+    const face3 = (await ev(`window.arcadeDebug.instances.get(${gQ}).stateHash()`)) as string;
+    const stReplay = (await ev("window.arcadeDebug.wake.state()")) as { advance: Record<string, boolean> };
+    assert.equal(stReplay.advance[VID], false, "the loop gate stayed CLOSED through the replay window (the visitor never came back) — the advance below is the SYSTEM tier, not the latch leaking");
+    assert.ok(face1 !== STUB_HASH && face2 !== STUB_HASH && face3 !== STUB_HASH, "no sample read the Dead-Machine quarantine stub — CAP-7 through culling");
+    assert.notEqual(face1, face2, "the replayed face advanced past culling (plant: gate the replay system -> the 3.13 GAP-C hash-advance leg REDS — spec witness 6)");
+    assert.notEqual(face2, face3, "…and again — every tick, system tier, while the incumbent sleeps");
+  } finally {
+    await browser.close().catch(() => undefined);
+    await vite.close();
+  }
+});
+
+test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live session (the visitor NEVER teleports — spawn sits inside the near radius, so the gate never closes) seals a CLEAN row whose bytes the SHIPPED CLI reproduces — exit 0, every recorded hash matched at its tick (CAP-18's scoped guarantee executed, not asserted)", {
+  timeout: 240_000,
+  skip: haveBrowser ? false : "loud skip: no Chrome binary — the purity leg re-drives a live sealed row through tools/replay.mjs",
+}, async () => {
+  const { vite, browser, cdp, s, waitPage } = await bootRoom();
+  const tempDirs: string[] = [];
+  try {
+    // NO teleport, NO E-press, NO gesture in this test: the whole session
+    // is continuously-awake by posture (the default-posture spawn leg
+    // above proved the near radius holds it). The row this session seals
+    // is therefore a continuously-awake run — the CAP-18 clause the
+    // bit-exact claim covers.
+    const vidQ = JSON.stringify(VID);
+    await waitPage(`window.arcadeDebug.claimCheck.view(${vidQ}).row != null`, 120_000, "the card's first sealed CLEAN offer (the boot attract/autoplay seal)");
+    const row = (await cdp.evaluate(`window.arcadeDebug.claimCheck.view(${vidQ}).row`, s, { awaitPromise: true })) as RunRecording | null;
+    assert.ok(row != null, "the offer row read back as null");
+    assert.equal(row.fault, undefined, "the purity row is CLEAN (a fault row is replay-live's seat, not this leg's)");
+    assert.equal(row.bundleRef, BUNDLE_REF, "the live row carries the CURRENT BUNDLE_REF constant (the witnesses read the imported constant, never a hardcoded ref — AC10(iii) posture at the room tier)");
+    assert.ok(row.stateHashes.length >= 1, "the row carries recorded stateHash samples (a scan/replay over an empty sample set would be vacuous)");
+    const dir = mkdtempSync(path.join(os.tmpdir(), "wake-room-qa-purity-"));
+    tempDirs.push(dir);
+    const file = path.join(dir, "awake-live-row.rec.json");
+    writeFileSync(file, JSON.stringify(row, null, 1), "utf8");
+    const cli = spawnSync(process.execPath, [CLI, file], { cwd: REPO, encoding: "utf8", timeout: 120_000 });
+    assert.equal(cli.status, 0, `the SHIPPED CLI must exit 0 on a continuously-awake live row; stdout ${cli.stdout} stderr ${cli.stderr}`);
+    assert.match(
+      cli.stdout,
+      /^replay: moon-patrol reproduced — \d+ recorded hashes matched, (final|budget) end at tick \d+$/m,
+      "the reproduced line, parsed from the SPAWNED process's own stdout (3.13's anti-bypass idiom): every recorded hash matched AT ITS TICK — the gate never suspended this run, so the 3.12 currency is byte-green THROUGH the wake story (CAP-18 scope executed)",
+    );
+  } finally {
+    for (const d of tempDirs) rmSync(d, { recursive: true, force: true });
+    await browser.close().catch(() => undefined);
+    await vite.close();
+  }
+});

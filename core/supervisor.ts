@@ -10,6 +10,13 @@
 // dead-machine predicate synthesizes its fault here), and "inject"
 // (arcadeDebug.containment.injectFault smoke trigger — the lead's
 // console exercises the SAME law path as a real fault).
+//
+// Story 3.14 (DW-35 render containment): "render" — the whole-scene
+// renderer.render call site in main.ts's frame() (gameId "core.render",
+// the loop-systems idiom) plus the webglcontextlost tripwire's synthesized
+// receipt. A throw here records ONE fault and arms the one-shot workbench
+// latch; the frame-level guard then never re-attempts the render (no per-
+// frame fault flood into the 64-record ring).
 export type HookName =
   | "tick"
   | "events"
@@ -21,7 +28,8 @@ export type HookName =
   | "boot"
   | "draw"
   | "stall"
-  | "inject";
+  | "inject"
+  | "render";
 
 /** Dev-surface ring cap for the fault record list — a LABELLED PLACEHOLDER
  * (the spine keeps numeric thresholds Deferred to M2/Epic 3, DW-3). The

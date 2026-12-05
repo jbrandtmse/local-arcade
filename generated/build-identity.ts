@@ -6,4 +6,4 @@
 // final hash. Build-side only — the bundle bakes this const, it does no
 // fs/git work and makes no outbound call (AD-18/AD-21). Regenerate with
 // `node tools/gen-registry.mjs` (the drift leg: git diff --exit-code).
-export const BUNDLE_REF = "9af3afbd9ddcc71aefce93289be30f0d39748c657e9ead9f3897db99961807c6";
+export const BUNDLE_REF = "8fc7848499398edeb4227e2d8c22fed4f2e0d0688e73e0c0022d9f8942bb9bc4";

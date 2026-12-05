@@ -28,6 +28,14 @@ interface Registered {
   id: string;
   instance: GameInstance;
   input: TickInput;
+  /** Story 3.14 (AD-27): the per-instance advance latch. POLICY-FREE —
+   * the loop never decides who sleeps; core/wake.ts writes this flag via
+   * setAdvance. Default TRUE keeps every pre-3.14 instance byte-
+   * identical; a false flag skips that instance's tick/events legs for
+   * the tick. Kernel SYSTEMS have no latch — they are never gated
+   * (AC7(v): recorder capture, the replay step, and the scheduler keep
+   * running at system tier while Cabinets sleep). */
+  advance: boolean;
 }
 
 export interface EventRecord {
@@ -38,6 +46,14 @@ export interface EventRecord {
 
 export interface KernelLoop {
   addInstance(id: string, instance: GameInstance, input?: TickInput): void;
+  /**
+   * Story 3.14 (AD-27): write one instance's advance latch (default TRUE).
+   * An unknown id is a no-op — the latch is a per-instance flag, and the
+   * wake core's placement table can name a game whose attach faulted (no
+   * registration to gate). Systems are not addressable here: they are
+   * never gated.
+   */
+  setAdvance(id: string, advance: boolean): void;
   /**
    * Register a kernel-owned system (player controller, scheduler later).
    * It runs every global tick inside supervisor.invoke as
@@ -68,7 +84,12 @@ export function createKernelLoop(config: LoopConfig): KernelLoop {
 
   function runGlobalTick(): void {
     tickCount += 1;
+    // Story 3.14 (AD-27): the advance latch gates ONLY these two per-
+    // instance legs (tick + events). A gated instance accrues no guarded
+    // ticks in containment.ts — the stall watcher counts guarded calls, so
+    // a sleeping Cabinet can never stall-fault or quarantine (AC6/AC7).
     for (const reg of registered) {
+      if (!reg.advance) continue;
       supervisor.invoke({
         tick: tickCount,
         gameId: reg.id,
@@ -77,6 +98,7 @@ export function createKernelLoop(config: LoopConfig): KernelLoop {
       });
     }
     for (const reg of registered) {
+      if (!reg.advance) continue;
       const result = supervisor.invoke({
         tick: tickCount,
         gameId: reg.id,
@@ -138,7 +160,11 @@ export function createKernelLoop(config: LoopConfig): KernelLoop {
 
   return {
     addInstance(id, instance, input) {
-      registered.push({ id, instance, input: input ?? { controls: {} } });
+      registered.push({ id, instance, input: input ?? { controls: {} }, advance: true });
+    },
+    setAdvance(id, advance) {
+      const reg = registered.find((r) => r.id === id);
+      if (reg != null) reg.advance = advance;
     },
     addSystem(id, fn) {
       systems.push({ id, fn });

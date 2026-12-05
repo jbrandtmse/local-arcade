@@ -531,7 +531,13 @@ test("1.9 entry-beat wiring (2.5-moved pins): the whole boot runs inside ONE wra
   // One-shot workbench swap with the remove-first law at the call site.
   assert.ok(MAIN.includes("let workbenchMounted = false;"), "the swap guard is persistent boot state (1.7's drawFaulted posture: never a silent per-frame try)");
   assert.ok(body.includes('if (front.phase === "workbench" && !workbenchMounted)'), "the swap is gated on the phase AND the one-shot flag");
-  assert.ok(body.includes("removeCanvas: canvas,"), "the live 3D canvas is handed to the mount (workbench.ts removes it FIRST — the <=1-canvas law); mutation: drop it and workbench.test's order pin reds");
+  // Story 3.14 re-anchor (DW-35): the ONE mountWorkbench call site moved
+  // into the bootArcade-local helper mountTerminalWorkbench — the entry
+  // stall swap AND the render-fault latch (render throw / contextlost)
+  // both ride it, each behind the same one-shot guard. The canvas handoff
+  // is pinned over MAIN now (frameBody no longer contains the mount).
+  assert.ok(MAIN.includes("removeCanvas: canvas,"), "the live 3D canvas is handed to the mount (workbench.ts removes it FIRST — the <=1-canvas law); mutation: drop it and workbench.test's order pin reds");
+  assert.ok(body.includes("mountTerminalWorkbench(\"asset-timeout\")"), "the frame's entry-stall swap calls the single mount helper (3.14 helper re-anchor; mutation: inline a second mountWorkbench and the one-site pin below reds)");
   assert.ok(body.includes("if (workbenchMounted) return;"), "the terminal phase stops the frame legs — the room's draw legs never run into the detached canvas (mutation: remove the guard and the workbench page runs the whole room pipeline every frame for nothing)");
   // The ready-gate evidence rides only a SUCCESSFUL render.
   const renderAt = body.indexOf("renderer.render(scene, camera);");
@@ -850,4 +856,28 @@ test("3.13 AC8 stay-assert: the repo's new-issue anchor REMAINS top-level naviga
   assert.ok(SITE.includes("content.appendChild(issues);"), "the anchor is still mounted INTO the page");
   assert.ok(SITE.includes('const skip = doc.createElement("a");'), "the skip anchor stands beside it (the two-anchor posture, site-page.test.ts:181)");
   assert.ok(MAIN.includes("mountSitePage(document,"), "the glue still mounts the site page at top level — and the claim-check sheet (core/claim-check.ts) is room-tier staging, never a navigation surface: the two DOM families stay lawfully separate (the new fixture adds NO second outbound path, AC4/AC8)");
+});
+
+// Story 3.14 (AD-27/DW-35): wake wiring + render containment source pins.
+// The EXECUTED wake laws live in core/wake.test.ts (predicate boundaries,
+// pulse cadence, purity, closure); the executed DW-35 behavior lives in
+// main-boot-qa.test.ts (the render-fault plant). These pins prove the
+// SHIPPED entry wires both, and keep the pre-3.14 render posture visible:
+// still exactly ONE renderer.render call (1.5's pin above), stamp after
+// return (the 1.9 pin above), one mountWorkbench site (the 2.5 pin).
+test("3.14 wake wiring + DW-35 render containment: the wake system registers as a kernel system (the 3.11 pin keeps the recorder FIRST), the occupancy truth is seat.seatedAt (the chair law, never a scheduler row), the ONE render call rides supervisor.invoke under gameId \"core.render\" hook \"render\", the render-fault latch arms the one-shot workbench only AFTER the first marked frame, the webglcontextlost tripwire synthesizes ONE receipt through the same invoke idiom, and arcadeDebug grows the wake read-back additively", () => {
+  const body = frameBody(MAIN);
+  assert.ok(MAIN.includes('loop.addSystem("wake", () => wake.step(loop.tickCount));'), "the wake core runs as a registered kernel system stamping from loop.tickCount alone (systems run LAST and are NEVER gated — AC7(v): recorder capture, the replay step, and the scheduler keep running at system tier while Cabinets sleep; the recorder-first pin above owns the ordering)");
+  assert.ok(MAIN.includes("occupiedAt: (volumeId) => seat.seatedAt(volumeId),"), "the CHAIR law is the wake occupancy truth (Decided 1 — a seat-side cabinet the scheduler never lists still wakes; mutation: read a scheduler row instead and the chair leg is gone with the suite green nowhere else)");
+  assert.ok(MAIN.includes('new URLSearchParams(location.search).get("audit") === "1"'), "the ?audit=1 posture reads location.search once at boot (ruling 5): forces every placement awake while the wake system STILL runs — state() stays the live read-back");
+  // DW-35: the single render call site, supervisor-wrapped.
+  assert.ok(body.includes('gameId: "core.render",') && body.includes('hook: "render",'), "the whole-scene render is a supervisor-wrapped Core call site (gameId \"core.render\" — the loop-systems idiom, never a game's; DW-35)");
+  const invokeAt = body.indexOf('supervisor.invoke({\n      tick: drawTick,\n      gameId: "core.render",');
+  const renderAt = body.indexOf("renderer.render(scene, camera);");
+  assert.ok(invokeAt >= 0 && invokeAt < renderAt, "the literal render call sits INSIDE the invoke argument (mutation: hoist it out of the wrap and the receipt law is gone — this pin reds; the 1.5/1.9 render-order pins above stay green either way, which is why THIS pin exists)");
+  assert.ok(body.includes('} else if (entry.state().framesRendered > 0 && !workbenchMounted) {'), "the render-fault latch arms only AFTER the first marked frame (pre-first-frame throws stay the entry stall law's — entry.ts byte-untouched) and only through the one-shot guard (never a per-frame fault flood into the 64-record ring)");
+  assert.equal((MAIN.match(/mountTerminalWorkbench\("render-fault"\)/g) ?? []).length, 2, "BOTH DW-35 arms (the render-throw latch and the contextlost tripwire) call the shared mount helper with the render-fault reason — the ONE mountWorkbench site stays single (the 2.5 pin above); the reason row distinguishes this posture from the asset-timeout swap");
+  assert.ok(MAIN.includes('canvas.addEventListener("webglcontextlost"'), "the context-loss tripwire is REGISTERED on the live canvas (the boot shim's addEventListener is a no-op — the executed arm rides the room tier/l2; this pin proves registration, containment.ts:137-146 is the synthesis idiom it copies)");
+  assert.ok(MAIN.includes("call: () => {\n        throw new Error(\"webglcontextlost: the GL context is gone (DW-35 tripwire)\");"), "the tripwire synthesizes ONE receipt through supervisor.invoke (the stall/inject idiom — a fault RECORD, nothing rethrown, no per-frame retry)");
+  assert.equal((MAIN.match(/^\s+wake,$/gm) ?? []).length, 1, "arcadeDebug grows the wake read-back ADDITIVELY — exactly one shorthand member (the 1.9 exact-block pin above stays byte-unchanged; mutation: remove `wake,` and the room-tier legs lose their seam AND this pin reds)");
 });
