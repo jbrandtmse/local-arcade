@@ -31,6 +31,9 @@ import {
   REPORT_NOTE_MAX_CHARS,
   REPORT_WINDOW_MS,
   ROUTE,
+  ipTrusted,
+  parseTrustedProxy,
+  rightmostForwarded,
 } from "./server.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -393,4 +396,114 @@ test("CLI usage + tamper posture: flag-without-value and bad --port exit 2; an u
   } finally {
     rmSync(tmpStore, { recursive: true, force: true });
   }
+});
+
+// ─── DW-109 (Story 3.15, Decided 4): the --trusted-proxy posture ─────────────
+// The one law the flag carries: a header-derived window key is honored ONLY
+// when the SOCKET PEER is inside the trusted set — and then the key is the
+// RIGHTMOST X-Forwarded-For entry, because nginx appends the true peer LAST
+// (every entry to its left is attacker-chosen). Flag absent = the 3.13
+// posture, byte-identical per socket. These legs run the LOCAL process on
+// loopback only (the outward boundary, Decided 1): the "droplet" here is a
+// spawn, and the trusted peer is the loopback socket itself.
+
+test("DW-109 default posture stays byte-identical: X-Forwarded-For is NEVER read without the flag (mutation: make the header unconditional — every spoofed chain mints a fresh window and this leg's 21st attempt turns 400, red naming the header read)", async () => {
+  await withServer(async ({ port, storeDir }) => {
+    const seen = [];
+    for (let i = 0; i <= REPORT_MAX_PER_WINDOW; i++) {
+      // A FRESH spoofed source on every attempt: if the default posture read
+      // the header, no window would ever fill and none of these would 429.
+      const r = await post(port, "{}", { "x-forwarded-for": `203.0.113.${String(i + 1)}` });
+      seen.push(r.status);
+    }
+    assert.ok(seen.slice(0, REPORT_MAX_PER_WINDOW).every((s) => s === 400), `the first ${String(REPORT_MAX_PER_WINDOW)} spoofed-source attempts pass the limiter (statuses: ${String(seen)})`);
+    assert.equal(seen[REPORT_MAX_PER_WINDOW], 429, "the 21st attempt 429s ANYWAY — the socket peer keyed the window, the header changed nothing (DW-109's default-off law)");
+    assert.equal(storeFiles(storeDir).length, 0, "junk bodies wrote nothing");
+  });
+});
+
+test("DW-109 flag + trusted peer: the RIGHTMOST forwarded entry keys the window (nginx appends the true peer last), same-rightmost shares one window, a different rightmost starts an independent one, and leftmost-keying dies here", async () => {
+  await withServer(async ({ port }) => {
+    const KEY = "203.0.113.7";
+    for (let i = 0; i < REPORT_MAX_PER_WINDOW; i++) {
+      const r = await post(port, "{}", { "x-forwarded-for": KEY });
+      assert.equal(r.status, 400, `attempt ${String(i + 1)} passes the limiter (key ${KEY})`);
+    }
+    const over = await post(port, "{}", { "x-forwarded-for": KEY });
+    assert.equal(over.status, 429, `the 21st attempt with the SAME rightmost key 429s (statuses prove one shared window, key ${KEY})`);
+    const other = await post(port, "{}", { "x-forwarded-for": "198.51.100.2" });
+    assert.equal(other.status, 400, "a DIFFERENT rightmost entry gets its own window — the key moved off the socket (the flag is doing its job)");
+    const chain = await post(port, "{}", { "x-forwarded-for": `192.0.2.9, 198.51.100.2, ${KEY}` });
+    assert.equal(chain.status, 429, "a long spoofed chain ENDING in the hot key still 429s — the RIGHTMOST entry keys, the left entries are decoration (mutation: key off the LEFTMOST entry and this attempt reads 192.0.2.9's fresh window, returns 400 — the planted-leftmost witness, red HERE)");
+    const flipped = await post(port, "{}", { "x-forwarded-for": `${KEY}, 192.0.2.5` });
+    assert.equal(flipped.status, 400, "the hot key at the LEFT with a fresh rightmost starts fresh — leftmost-keying would answer 429 here (the witness cuts both ways, red HERE under that mutation)");
+  }, ["--trusted-proxy", "127.0.0.1"]);
+});
+
+test("DW-109 flag + trusted peer + NO forwarded header: the key falls back to the socket peer (the window law never depends on a header existing)", async () => {
+  await withServer(async ({ port }) => {
+    const seen = [];
+    for (let i = 0; i <= REPORT_MAX_PER_WINDOW; i++) {
+      seen.push((await post(port, "{}")).status);
+    }
+    assert.ok(seen.slice(0, REPORT_MAX_PER_WINDOW).every((s) => s === 400), `the first ${String(REPORT_MAX_PER_WINDOW)} headerless attempts pass (statuses: ${String(seen)})`);
+    assert.equal(seen[REPORT_MAX_PER_WINDOW], 429, "the 21st headerless attempt 429s on the socket key — flag on, trusted peer, no header: same window as the default posture");
+  }, ["--trusted-proxy", "127.0.0.1"]);
+});
+
+test("DW-109 flag set but the SOCKET PEER is not in the trusted set: the forwarded header is ignored entirely (mutation: drop the trusted-peer gate and read the header whenever the flag is present — this leg's rotating spoofs keep every window fresh and the 21st turns 400, red naming the gate)", async () => {
+  // The droplet truth this models: the ingest listens on 127.0.0.1 and its
+  // ONLY trusted peer is the local nginx. A --trusted-proxy set that does
+  // not cover the actual socket (here 10.0.0.0/8 vs a loopback socket)
+  // means nobody ever forwarded this request — headers are noise.
+  await withServer(async ({ port }) => {
+    const seen = [];
+    for (let i = 0; i <= REPORT_MAX_PER_WINDOW; i++) {
+      const r = await post(port, "{}", { "x-forwarded-for": `10.7.7.${String(i + 1)}` });
+      seen.push(r.status);
+    }
+    assert.ok(seen.slice(0, REPORT_MAX_PER_WINDOW).every((s) => s === 400), `the first ${String(REPORT_MAX_PER_WINDOW)} attempts pass (statuses: ${String(seen)})`);
+    assert.equal(seen[REPORT_MAX_PER_WINDOW], 429, "the 21st 429s on the socket key — an untrusted peer's headers buy nothing, even inside a nominally-matching spoofed range");
+  }, ["--trusted-proxy", "10.0.0.0/8"]);
+});
+
+test("DW-109 CLI validation rides the house flag loop: --trusted-proxy without a value, and malformed values, exit 2 NAMED (not a silent default, not a crash)", async () => {
+  const run = async (args) => {
+    const child = spawn(process.execPath, [SERVER, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let err = "";
+    child.stderr.on("data", (c) => { err += String(c); });
+    const code = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => { child.kill(); reject(new Error(`CLI wall: ${String(args)} never exited`)); }, 10_000);
+      child.on("close", (c) => { clearTimeout(t); resolve(c); });
+    });
+    return { code, err };
+  };
+  const noValue = await run(["--trusted-proxy"]);
+  assert.equal(noValue.code, 2);
+  assert.match(noValue.err, /--trusted-proxy requires a value/, "the flag-without-value refuse lives in the SAME loop as --port/--store/--ledger (Decided 4's one-flag shape — mutation: add the flag outside the loop and its refuse goes missing, red here)");
+  for (const bad of ["banana", "10.0.0.0/33", "256.1.1.1", "10.0.0.0/", "::1"]) {
+    const r = await run(["--port", "0", "--trusted-proxy", bad]);
+    assert.equal(r.code, 2, `"${bad}" must exit 2, not start a listener with a half-parsed trust set (got ${String(r.code)})`);
+    assert.match(r.err, /--trusted-proxy must be an IPv4 address or IPv4 CIDR/, `"${bad}" is refused BY NAME`);
+  }
+});
+
+test("DW-109 helper law, in-process: parseTrustedProxy accepts exactly bare IPv4 (prefix 32) and IPv4 CIDR (0..32); rightmostForwarded trims and takes the LAST entry; ipTrusted masks CIDRs and reduces the ::ffff: IPv4-mapped form", () => {
+  assert.deepEqual(parseTrustedProxy("127.0.0.1"), { octets: [127, 0, 0, 1], prefix: 32 }, "a bare address means exactly itself");
+  assert.deepEqual(parseTrustedProxy("10.0.0.0/8"), { octets: [10, 0, 0, 0], prefix: 8 }, "a CIDR parses to octets + prefix");
+  for (const bad of ["", "banana", "1.2.3", "1.2.3.4.5", "256.1.1.1", "10.0.0.0/33", "10.0.0.0/", "::1", "0x7f.0.0.1"]) {
+    assert.equal(parseTrustedProxy(bad), null, `"${bad}" is not an IPv4/CIDR trust entry (the CLI refuses it with exit 2 above)`);
+  }
+  assert.equal(rightmostForwarded("192.0.2.1, 203.0.113.7"), "203.0.113.7", "the RIGHTMOST entry wins (nginx appends the true peer last)");
+  assert.equal(rightmostForwarded(" single "), "single", "entries trim around spaces");
+  assert.equal(rightmostForwarded(["a, b", "c , d"]), "d", "a duplicated header (array form) still keys on the last entry");
+  assert.equal(rightmostForwarded(undefined), null, "no header means no forwarded key (the socket fallback)");
+  assert.equal(rightmostForwarded(" , , "), null, "an all-empty header chain is no key either");
+  const loopback = [parseTrustedProxy("127.0.0.1")];
+  assert.equal(ipTrusted("::ffff:127.0.0.1", loopback), true, "the IPv4-mapped form a loopback socket reports (::ffff:…) IS the loopback (this is why the spawn legs' socket peer passes the 127.0.0.1 gate)");
+  assert.equal(ipTrusted("127.0.0.2", loopback), false, "a bare-IPv4 entry means exactly that address");
+  const net8 = [parseTrustedProxy("10.0.0.0/8")];
+  assert.equal(ipTrusted("10.7.7.7", net8), true, "inside the CIDR mask");
+  assert.equal(ipTrusted("11.0.0.1", net8), false, "one bit over the /8 boundary is outside");
+  assert.equal(ipTrusted("unknown", net8), false, "an unparseable socket ('unknown') is never trusted");
 });

@@ -2,3 +2,11 @@ _bmad/scripts/*.sh text eol=lf
 # TypeScript sources are LF in index and worktree: generated/game-registry.ts
 # is byte-compared by the registry drift pin, so its checkout must not convert.
 *.ts text eol=lf
+# Deploy templates reach the droplet by rsync and run under bash/nginx/
+# systemd: their bytes are the executed bytes, so LF in index AND worktree
+# on every author platform (Story 3.15 AC4(iv) — the deploy-posture-qa
+# index-blob leg witnesses a CRLF-staged script dying here: a \r after the
+# shebang is `bad interpreter` on the droplet).
+deploy/**/*.sh text eol=lf
+deploy/**/*.conf text eol=lf
+deploy/**/*.service text eol=lf

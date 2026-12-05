@@ -360,3 +360,102 @@ test("the scheduled room-regression workflow: pinned like ci.yml, full-room L1, 
   assert.ok(!/\bllm\b|anthropic|openai|api[_ -]?key/i.test(text), "zero LLM steps (AD-18)");
   assert.ok(!text.includes("secrets."), "no secrets consumed");
 });
+
+// ─── Story 3.15 (AD-20 public posture): the deploy.yml pin tier ──────────────
+// Same pinning law as ci.yml, widened ONLY where the one-artifact law needs
+// it: the two artifact Actions join the allow-list (upload in the build job,
+// download in the deploy job — the name-identity pair and the sealed-before-
+// rsync step order live in tools/deploy-posture-qa.test.ts, its companion).
+// The launch-gate if-string is byte-pinned HERE (AC5) beside deploy.sh's
+// second guard — the never-split pair: the gate dies the day one of the two
+// layers drifts alone. ci.yml's Never-list legs above stay BYTE-UNTOUCHED,
+// and they can: ci.yml earns its cleanliness by holding zero secrets, zero
+// deploy verbs — the authority scan below witnesses exactly that split.
+
+const DEPLOY_YML = path.join(REPO, ".github", "workflows", "deploy.yml");
+const SCHEDULED_YML = path.join(REPO, ".github", "workflows", "room-regression-scheduled.yml");
+
+// The gate clause, byte-exact from the spec (AC5/Decided 3): OQ-9's launch
+// gate is a GATE (SPEC.md:145, spine:374 Deferred "Marquee name") — an unset
+// vars.LAUNCH_GATE refuses by construction, so the repo ships zero
+// launch-prep work.
+const EXACT_LAUNCH_IF =
+  "(github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.LAUNCH_GATE == 'open'";
+
+test("deploy.yml: every uses: is a 40-hex commit-SHA pin from the FOUR allowed Actions, and checkout/setup-node ride the SAME commits as ci.yml (mutation: add a fifth Action or re-pin to @v4 — the mutable-footprint ban breaks, red here)", () => {
+  assert.ok(existsSync(DEPLOY_YML), "the deploy workflow exists (.github/workflows/deploy.yml) — Story 3.15 lands it (mutation: delete the file and the public posture has no CI home, red here)");
+  const text = readRepoText(DEPLOY_YML);
+  const uses = [...text.matchAll(/^\s*-?\s*uses:\s*(\S+)\s*(?:#.*)?$/gm)].map((m) => m[1]!);
+  assert.ok(uses.length >= 4, `checkout + setup-node + upload-artifact + download-artifact present (${String(uses.length)})`);
+  const seen = new Map(); // action name -> pinned commit
+  for (const u of uses) {
+    const m = /^(actions\/(checkout|setup-node|upload-artifact|download-artifact))@([0-9a-f]{40})$/.exec(u);
+    assert.ok(m, `uses: "${u}" must be one of the four allowed Actions pinned to a full 40-hex commit SHA (mutation: re-pin to a mutable tag or introduce any other Action, red here)`);
+    seen.set(m[1]!, m[3]!);
+  }
+  for (const a of ["actions/checkout", "actions/setup-node", "actions/upload-artifact", "actions/download-artifact"]) {
+    assert.ok(seen.has(a), `${a} present (mutation: drop download-artifact and the deploy job would BUILD its own dist — AC2(ii)'s one-artifact law, red at the deploy-posture companion too)`);
+  }
+  // Cross-workflow toolchain drift pin: the gate and the deploy ride ONE
+  // checkout/setup interpreter pair, byte-identical commits.
+  const ciUses = new Map();
+  for (const m of readRepoText(WORKFLOW).matchAll(/^\s*-?\s*uses:\s*(actions\/(?:checkout|setup-node))@([0-9a-f]{40})\s*(?:#.*)?$/gm)) {
+    ciUses.set(m[1]!, m[2]!);
+  }
+  for (const a of ["actions/checkout", "actions/setup-node"]) {
+    assert.equal(seen.get(a), ciUses.get(a), `deploy.yml pins ${a} at ${seen.get(a)} but ci.yml rides ${ciUses.get(a)} — one toolchain across the workflows (mutation: bump one workflow's pin alone and this reddens, red here)`);
+  }
+});
+
+test("the launch-gate if-string is byte-pinned IN the YAML, the deploy job rides the production environment, and deploy.sh guards the SAME gate a second time (the never-split pair — a single-layer gate drifts on the next YAML rewrite, Decided 3)", () => {
+  const text = readRepoText(DEPLOY_YML);
+  assert.ok(text.includes(`if: ${EXACT_LAUNCH_IF}`), `the deploy job carries \`if: ${EXACT_LAUNCH_IF}\` byte-for-byte (mutation: strip vars.LAUNCH_GATE == 'open' — AC5(i)'s planted witness: the gate silently opens for every main push, red HERE; reorder any clause and this pin reddens too)`);
+  assert.match(text, /environment: production/, "the deploy job rides environment: production (the optional owner approval layer lives THERE — owner infra, never repo logic, Decided 3)");
+  assert.ok(readRepoText(path.join(REPO, "deploy", "deploy.sh")).includes("LAUNCH_GATE"), "deploy.sh refuses on the same variable — YAML if-string and script guard are ONE pair (mutation: delete either layer and the double-guard law the spec names breaks, red here)");
+});
+
+test("deploy.yml: Node == engines major, every npm/node invocation resolves to a real script or ci/ file, and the deploy step runs an existing deploy/ script (mutation: rename sealed-check or deploy.sh in the YAML — AC1(iii) reddens here)", () => {
+  const text = readRepoText(DEPLOY_YML);
+  const pkg = JSON.parse(readRepoText(PKG_JSON)) as { engines: { node: string }; scripts: Record<string, string> };
+  const engineMajor = /\d+/.exec(pkg.engines.node)?.[0];
+  const wfNodes = [...text.matchAll(/node-version:\s*"?(\d+)/g)].map((m) => m[1]!);
+  assert.ok(wfNodes.length >= 1, "setup-node pins a node-version in BOTH jobs (mutation: parameterize it and the CI toolchain drifts from the pinned interpreter, red here)");
+  for (const n of wfNodes) {
+    assert.equal(n, engineMajor, `deploy.yml Node ${n} must equal engines major ${engineMajor} (the same cross-check the ci.yml and scheduled legs run — bump one side, all three redden)`);
+  }
+  for (const m of text.matchAll(/\bnpm (ci|run [a-z-]+|test)\b/g)) {
+    const phrase = m[1]!;
+    if (phrase === "ci") continue; // npm ci is the installer verb, not a script
+    const verb = phrase.slice(4);
+    assert.ok(pkg.scripts[verb], `deploy.yml invokes npm ${phrase}, which is not a package.json script (mutation: rename a script in one file only and the YAML calls a ghost, red here)`);
+  }
+  for (const m of text.matchAll(/\bnode (ci\/[A-Za-z0-9._-]+\.mjs)/g)) {
+    assert.ok(existsSync(path.join(REPO, m[1]!)), `deploy.yml runs ${m[1]!}, which does not exist (mutation: rename the gate script in the YAML, red here)`);
+  }
+  const dep = /bash (deploy\/[A-Za-z0-9._/-]+\.sh)/.exec(text);
+  assert.ok(dep && existsSync(path.join(REPO, dep[1]!)), "the deploy step runs an existing deploy/ script (mutation: rename deploy.sh in the YAML, red here — the script's OWN guards are pinned in tools/deploy-posture-qa.test.ts)");
+});
+
+test("AC6(ii) explicit scheduled-file legs: the scheduled workflow EXISTS on disk, keeps a numeric cron row, and stays workflow_dispatch-able (the cron-strip witness reddens HERE as well as in the 3.7 block above — two independent nets by design; content pins, never line counts)", () => {
+  assert.ok(existsSync(SCHEDULED_YML), "the scheduled full-room regression file exists (AC6(ii) file-existence leg — mutation: delete the file and the scheduled proof is gone, red here AND at the 3.7 leg)");
+  const text = readRepoText(SCHEDULED_YML);
+  assert.match(text, /- cron: "\d+ \d+ \* \* \*"/, 'the schedule carries a numeric cron row (mutation: strip the cron line — AC6(ii)\'s planted witness: the file exists but never runs, and a bare `schedule:` is not a cadence, red here)');
+  assert.match(text, /^\s+workflow_dispatch:/m, "the cadence stays owner-dispatchable (mutation: strip it and the on-demand full-room proof vanishes, red here)");
+});
+
+test("cross-workflow authority scan: deploy.yml is the ONLY workflow consuming secrets (and only the four NAMED ones); ci.yml and the scheduled file keep zero secrets and zero deploy verbs (mutation: add a `run: bash deploy/deploy.sh` step to ci.yml — AC9(ii)'s witness — and both this leg and ci.yml's Never-list leg above redden)", () => {
+  const deployText = readRepoText(DEPLOY_YML);
+  const gateText = readRepoText(WORKFLOW);
+  const scheduledText = readRepoText(SCHEDULED_YML);
+  for (const [label, text] of [["ci.yml", gateText], ["room-regression-scheduled.yml", scheduledText]] as const) {
+    assert.ok(!text.includes("secrets."), `${label} consumes secrets — deploy authority escaped the one workflow allowed to hold it (AC9(i)'s planted witness, red here)`);
+    assert.ok(!/\b(rsync|ssh|scp)\b/.test(text), `${label} names a deploy verb — the authority lives in deploy.yml invoking deploy.sh, never inline (red here)`);
+  }
+  const named = new Set(["DROPLET_HOST", "DROPLET_USER", "DROPLET_SSH_KEY", "DROPLET_KNOWN_HOSTS"]);
+  const refs = [...deployText.matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!);
+  assert.ok(refs.length > 0, "deploy.yml is the one workflow that consumes secrets (Decided 2 — ci.yml's reserved 'deploy is Story 3.15' is paid here and ONLY here)");
+  for (const r of refs) {
+    assert.ok(named.has(r), `deploy.yml consumes secrets.${r} — outside the four named droplet secrets (mutation: widen the authority, red here)`);
+  }
+  assert.match(deployText, /branches: \[main\]/, "the deploy workflow's push trigger is branch-filtered to main (mutation: strip the filter — AC9(iv)'s first net; the byte-pinned if above is the second — both must drift together for an off-main push to reach authority)");
+});

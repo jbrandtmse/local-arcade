@@ -1,0 +1,79 @@
+# Story 3.15 (AD-20 deploy posture — ci.yml:8's "deploy is Story 3.15"
+# paid in full here): one sealed bundle to one droplet. This is THE ONLY
+# workflow that consumes secrets and the only one whose jobs can reach
+# outward; ci.yml stays the sealed gate path (its Never-list legs in
+# ci/ci-config.test.ts + the authority scan in tools/deploy-posture-qa.test.ts
+# pin that split — the AC9 planted witnesses redden in lockstep).
+#
+# THE LAUNCH GATE IS A GATE, NOT LAUNCH-PREP WORK (OQ-9; SPEC.md:145,
+# spine:374 Deferred "Marquee name" — the marquee name stays un-chosen in
+# this repo, which is exactly what "gate closed" looks like): the GitHub
+# repo VARIABLE vars.LAUNCH_GATE is unset, so the deploy job refuses by
+# construction and this file ships zero launch-prep. Opening it is an
+# owner infra action (set the variable to "open"), a zero-diff act by
+# design. deploy/deploy.sh guards the same gate a SECOND time — the
+# never-split pair; a single-layer gate drifts the day someone rewrites
+# this YAML.
+#
+# One artifact, dev -> CI -> prod (NFR-6/AD-11): the build job seals and
+# UPLOADS; the deploy job DOWNLOADS the same bytes, RE-VERIFIES the seal
+# with ci/sealed-check.mjs UNTOUCHED (--root reused, AC2), and only then
+# runs deploy/deploy.sh. The deploy job has no build step by law — a
+# freshly-rebuilt dist would prove nothing about the bytes that ship.
+# Actions ride 40-hex commit-SHA pins (AD-20's mutable-footprint law);
+# the checkout/setup-node commits match ci.yml byte-for-byte.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Bundle identity (AD-11 — BUNDLE_REF is the artifact identity, never a git tag)
+        run: node --input-type=module -e "import('./generated/build-identity.ts').then((m) => console.log('sealed bundle', m.BUNDLE_REF))"
+      - name: Upload the ONE artifact the droplet will run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arcade-bundle
+          path: dist
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.LAUNCH_GATE == 'open'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+      - name: Download the sealed bundle (the deploy job re-seals, NEVER rebuilds — AC2(ii))
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: arcade-bundle
+          path: dist
+      - name: Re-verify the seal on the DOWNLOADED bytes (ci/sealed-check.mjs untouched, --root reused — AC2)
+        run: node ci/sealed-check.mjs --root .
+      - name: Sync the droplet (the gate + main-ref refuses live INSIDE the script — Decided 3's double guard)
+        run: bash deploy/deploy.sh
+        env:
+          LAUNCH_GATE: ${{ vars.LAUNCH_GATE }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}

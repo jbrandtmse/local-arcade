@@ -1,0 +1,367 @@
+// Story 3.15 (spec AC2-AC6 + AC9, Decided 1's machine tier): the deploy
+// POSTURE suite over the repo-side templates — deploy/nginx/arcade.conf,
+// deploy/provision.sh, deploy/deploy.sh,
+// deploy/systemd/arcade-report-ingest.service, deploy/README.md and the
+// deploy job's step order inside .github/workflows/deploy.yml.
+//
+// Decided 1 (the outward boundary, ratified): NOTHING here goes outward.
+// The suite parses the templates (directive inventories, guard strings,
+// systemd ExecStart tokens), compares cross-file numbers it DERIVES
+// (conf body cap vs core/tuning.ts's RECORDING_BYTE_BUDGET_BYTES; unit
+// --port vs the conf's proxy_pass port; provision's Node major vs
+// package.json engines), and reads the git INDEX blobs through the
+// hermetic executed-git idiom of ci/ci-config.test.ts (:139-169) for the
+// LF law. It never execs a deploy script, never touches ssh/rsync/scp,
+// never reaches a droplet — the scans that enforce exactly that (the
+// outward-execution scan, the rsync-single-site scan, the authority
+// scan) are legs of this file.
+//
+// The pin law is CONTENT, never line counts (lead ruling 9's nit), and
+// every checked-out repo file is read through ONE CRLF-normalizing
+// reader (the house idiom since 3.10 — the same law keeps this suite
+// honest on any checkout platform).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { RECORDING_BYTE_BUDGET_BYTES } from "../core/tuning.ts";
+import { stripComments } from "../ci/scan-support.mjs";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+
+function readRepoText(absPath: string): string {
+  return readFileSync(absPath, "utf8").replace(/\r\n/g, "\n");
+}
+
+const CONF_PATH = path.join(REPO, "deploy", "nginx", "arcade.conf");
+const PROVISION_PATH = path.join(REPO, "deploy", "provision.sh");
+const DEPLOY_SH_PATH = path.join(REPO, "deploy", "deploy.sh");
+const UNIT_PATH = path.join(REPO, "deploy", "systemd", "arcade-report-ingest.service");
+const README_PATH = path.join(REPO, "deploy", "README.md");
+const DEPLOY_YML_PATH = path.join(REPO, ".github", "workflows", "deploy.yml");
+
+const conf = () => readRepoText(CONF_PATH);
+const provision = () => readRepoText(PROVISION_PATH);
+const deploySh = () => readRepoText(DEPLOY_SH_PATH);
+const unit = () => readRepoText(UNIT_PATH);
+
+// The launch-gate if-string, byte-exact from the spec (AC5) — the pair of
+// ci/ci-config.test.ts's byte pin; this copy exists so the deploy.sh
+// double guard and the YAML clause are witnessed TOGETHER (the never-
+// split pair: a single-layer gate drifts the day someone rewrites the
+// YAML — Decided 3).
+const EXACT_IF =
+  "(github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.LAUNCH_GATE == 'open'";
+
+test("the deploy templates exist (mutation: delete any one — the public posture loses its repo-side home and its owner runbook, red here)", () => {
+  for (const [label, p] of [
+    ["deploy/nginx/arcade.conf", CONF_PATH],
+    ["deploy/provision.sh", PROVISION_PATH],
+    ["deploy/deploy.sh", DEPLOY_SH_PATH],
+    ["deploy/systemd/arcade-report-ingest.service", UNIT_PATH],
+    ["deploy/README.md", README_PATH],
+    [".github/workflows/deploy.yml", DEPLOY_YML_PATH],
+  ] as const) {
+    assert.ok(existsSync(p), `${label} exists — Story 3.15 lands it (mutation: delete it and the posture it pins is aspiration prose, red here)`);
+  }
+});
+
+test("AC3 HTTPS-only settle: 80 -> 301 https, listen 443 ssl, certbot-managed cert paths (DW-30's https settle beside the mint — mutation: remove the 301 or the 443 listen and a public http origin survives, red here)", () => {
+  const text = conf();
+  assert.match(text, /listen 80;/, "the port-80 server exists to redirect (mutation: delete it and plain http just 404s at the socket instead of settling to https, red here)");
+  assert.match(text, /return 301 https:\/\/\$host\$request_uri;/, "the redirect is a 301 to https at the SAME host (AC3's HTTPS-only; mutation: downgrade to 302 and the settle weakens — red here)");
+  assert.match(text, /listen 443 ssl;/, "the 443 ssl listen (mutation: delete it and there is no https server at all, red here)");
+  assert.match(text, /ssl_certificate \/etc\/letsencrypt\/live\/arcade\.example\/fullchain\.pem;/, "the cert path rides the certbot live dir under the PLACEHOLDER name (owner sed + certbot --nginx replace it — Decided 3)");
+  assert.match(text, /ssl_certificate_key \/etc\/letsencrypt\/live\/arcade\.example\/privkey\.pem;/, "and the key path (mutation: hand-write a self-signed path here and the certbot law breaks, red here)");
+});
+
+test("AC3 HSTS + CSP directive set (Decided 6's carve pinned to the shipped surface): the CSP is the single origin's strict set — default-src/script-src/style-src+inline-carve/img-src+data-carve/connect-src/object-src/frame-ancestors/base-uri/upgrade-insecure-requests", () => {
+  const text = conf();
+  assert.match(text, /add_header Strict-Transport-Security "max-age=\d+/, "HSTS is set with a max-age (mutation: drop the header and the https settle stops being sticky — red at AC8's settle too)");
+  const csp = /add_header Content-Security-Policy "([^"]+)"/.exec(text);
+  assert.ok(csp, "the CSP header is present (mutation: delete it and the sealed property's runtime mirror is gone, red here)");
+  const directives = csp![1]!.split(";").map((d) => d.trim());
+  for (const d of [
+    "default-src 'self'",
+    "script-src 'self'", // zero inline JS — vite injects none beyond the module tags
+    "style-src 'self' 'unsafe-inline'", // the Decided 6 carve: index.html's inline envelope style (:8-19, byte-untouched)
+    "img-src 'self' data:", // the Decided 6 carve: index.html's data: favicon (:7, byte-untouched)
+    "connect-src 'self'", // the /api/report exception is SAME-origin — 'self' covers CAP-13 without widening
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "upgrade-insecure-requests",
+  ]) {
+    assert.ok(directives.includes(d), `the CSP carries \`${d}\` (mutation: strip this directive and its planted-removal witness reddens right here)`);
+  }
+  assert.ok(!/https?:\/\//.test(csp![1]!), "no external origin appears in the CSP — single origin (NFR-4); the seal proves zero-external, this header mirrors it");
+});
+
+test("AC3 rate limiting + the /api/report proxy pair: limit_req_zone on $binary_remote_addr, limit_req on the one route, proxy_pass to the ingest on 127.0.0.1, and the XFF append the ingest's --trusted-proxy law reads RIGHTMOST (the never-split nginx<->ingest pair — DW-109)", () => {
+  const text = conf();
+  assert.match(text, /limit_req_zone \$binary_remote_addr zone=report:10m rate=\d+r\/m;/, "the coarse limiter keys the BINARY REMOTE ADDR (mutation: delete the zone and the limit_req below names a nonexistent zone — red here)");
+  assert.match(text, /location \/api\/report \{[^}]*limit_req zone=report/, "the limiter is APPLIED at /api/report (mutation: drop the limit_req line and the route is unthrottled at the edge — the ingest's last-line limiter stays alone, red here)");
+  assert.match(text, /location \/api\/report \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:8787;/, "the route proxies to the ingest's loopback port (cross-file leg below pins the equality against the systemd unit)");
+  assert.match(text, /location \/api\/report \{[^}]*proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/, "nginx APPENDS the true peer to XFF (the DW-109 pair: without this line the ingest's --trusted-proxy flag has nothing rightmost to read — shipping the forwarder without the flag-aware ingest is the pair's RED, Decided 4)");
+});
+
+test("AC3 client_max_body_size DERIVES from the tuning row: the conf cap == 2 x RECORDING_BYTE_BUDGET_BYTES (imported, never a second literal — mutation: flip the conf to 1m and nginx 413-pre-empts a valid report, red naming the conf)", () => {
+  const text = conf();
+  const size = /client_max_body_size\s+(\d+)m\s*;/.exec(text);
+  assert.ok(size, "the conf carries a client_max_body_size <N>m row (mutation: delete it and nginx's 1m default pre-empts the ingest's named 413, red here)");
+  const confBytes = Number(size![1]) * 1024 * 1024;
+  assert.equal(
+    confBytes,
+    2 * RECORDING_BYTE_BUDGET_BYTES,
+    `the nginx body cap (${size![1]}m = ${String(confBytes)} bytes) equals the ingest's MAX_BODY_BYTES = 2 x RECORDING_BYTE_BUDGET_BYTES (core/tuning.ts:147 — the imported row, this leg is the cross-file drift pin the spec names: a tuning bump or a conf flip without the other reddens HERE)`,
+  );
+});
+
+test("AC3 the nginx conf is parseable structure (balanced braces, two server blocks, exactly the placeholder server_name) and names no real arcade domain", () => {
+  const text = conf();
+  const opens = (text.match(/\{/g) ?? []).length;
+  const closes = (text.match(/\}/g) ?? []).length;
+  assert.ok(opens >= 3 && opens === closes, `braces balance (${String(opens)}/${String(closes)}) — a template that cannot parse is comment-truth in YAML-adjacent form`);
+  const names = [...text.matchAll(/^\s*server_name\s+([^;]+);/gm)].map((m) => m[1]!.trim());
+  assert.ok(names.length >= 2, "both server blocks declare a server_name (mutation: delete one and the placeholder law stops covering every block)");
+  for (const n of names) {
+    assert.equal(n, "arcade.example", "every server_name is the arcade.example PLACEHOLDER (Decided 3: the real name is OQ-9 launch-prep, sed-replaced from $ARC_DOMAIN by provision.sh — mutation: commit a real hostname here and AC5(iii) reddens)");
+  }
+});
+
+test("AC3/AC4 provision.sh: owner-executed posture, set -euo pipefail, the ARC_DOMAIN refuse, upstream NodeSource + nginx.org repo lines, the NGINX_MIN_VERSION=1.30.7 floor + dpkg --compare-versions refuse, certbot issuance + renew-dry-run", () => {
+  const text = provision();
+  assert.match(text, /^#!\/usr\/bin\/env bash/m, "the shebang lands the rsync'd bash on the droplet (the LF index leg keeps it executable bytes)");
+  assert.match(text, /set -euo pipefail/, "the house guard posture (mutation: drop it and a mid-script failure half-provisions a droplet, red here)");
+  assert.match(text, /: "\$\{ARC_DOMAIN:\?/, "the ARC_DOMAIN refuse — no silent placeholder provisioning (mutation: delete it and certbot issues for nobody, red here)");
+  assert.match(text, /https:\/\/deb\.nodesource\.com\/node_/, "Node from the upstream NodeSource repo line (mutation: delete it and the droplet drifts to distro Node, red here — NFR-6 reproducibility)");
+  assert.match(text, /https:\/\/nginx\.org\/packages/, "nginx from the UPSTREAM nginx.org packages repo, never distro backports (Decided 8; mutation: delete this line and the >=1.30.7 law becomes aspiration prose — the planted-removal witness AC3 names)");
+  assert.match(text, /NGINX_MIN_VERSION="1\.30\.7"/, "the version floor is repo-pinned verbatim (epics.md:798 falsified at the repo tier — the droplet's live nginx -v is the owner's proof, Decided 8)");
+  assert.match(text, /dpkg --compare-versions .* ge "\$NGINX_MIN_VERSION"/, "the refuse compares against the floor (mutation: drop the refuse and a distro backport nginx installs green, red here)");
+  assert.match(text, /certbot --nginx -d "\$ARC_DOMAIN"/, "certbot issuance through the installed conf (mutation: delete it and the 443 server points at certs that never exist, red here)");
+  assert.match(text, /certbot renew --dry-run/, "renewal is PROVED at provision time (mutation: drop it and the cert silently expires in 90 days — the AC3 planted-removal witness, red here)");
+});
+
+test("AC4 cross-file Node major: provision's NODE_MAJOR literal == package.json engines major (mutation: bump engines alone and the droplet provisions the wrong interpreter — the droplet leg REDs naming provision)", () => {
+  const pkg = JSON.parse(readRepoText(path.join(REPO, "package.json"))) as { engines: { node: string } };
+  const engineMajor = /\d+/.exec(pkg.engines.node)?.[1] ?? /\d+/.exec(pkg.engines.node)![0]!;
+  const provisionMajor = /NODE_MAJOR="(\d+)"/.exec(provision())?.[1];
+  assert.ok(provisionMajor, "provision.sh carries the NODE_MAJOR literal (mutation: parameterize it away and the droplet's interpreter major has no repo-side home — red here)");
+  assert.equal(provisionMajor, engineMajor, `provision NODE_MAJOR ${provisionMajor} must equal engines major ${engineMajor} (the same cross-check the ci-config workflow legs run — bump one, both droplet legs redden)`);
+});
+
+test("AC5 deploy.sh double guards: the LAUNCH_GATE refuse names OQ-9, and the main-ref guard carries the OWNER_CONFIRM escape (the never-split pair with deploy.yml's if-string — a single-layer gate drifts on the next YAML rewrite)", () => {
+  const text = deploySh();
+  assert.match(text, /set -euo pipefail/, "the same house guard posture as provision.sh");
+  for (const v of ["DROPLET_HOST", "DROPLET_USER", "DROPLET_SSH_KEY", "DROPLET_KNOWN_HOSTS"]) {
+    assert.match(text, new RegExp(`: "\\$\\{${v}:\\?`), `the ${v} refuse — the four named secrets are REQUIRED, never defaulted (mutation: default it to empty and a deploy can half-run against nobody, red here)`);
+  }
+  assert.match(text, /\$\{LAUNCH_GATE:-\}" != "open"/, "the LAUNCH_GATE refuse (gate layer two — deploy.yml's if: is layer one; Decided 3)");
+  assert.match(text, /LAUNCH_GATE[\s\S]{0,400}OQ-9/, "the refusal NAMES OQ-9 so the operator learns WHY launch is gated (SPEC.md:145, spine:374 — mutation: strip OQ-9 from the message and the refuse no longer cites the gate's source, red here)");
+  assert.match(text, /refs\/heads\/main/, "the main-ref guard (mutation: delete it and a hand-run off a feature branch can ship, red here)");
+  assert.match(text, /OWNER_CONFIRM/, "the owner-dispatch/hand-run escape is EXPLICIT (mutation: remove the escape and owner runbook deploys break — mutation: remove the guard instead and any ref ships, red here)");
+});
+
+test("AC4 deploy.sh is a droplet-disposable rsync deploy: rsync -az --delete for BOTH the web root and the service root, the named exclude list, StrictHostKeyChecking=yes, and the nginx -t gate BEFORE the reload", () => {
+  const text = deploySh();
+  const deletes = (text.match(/rsync -az --delete/g) ?? []).length;
+  assert.ok(deletes >= 2, `rsync -az --delete appears for BOTH dist/ -> web root and the repo subset -> service root (found ${String(deletes)}) — NFR-6's droppability law (mutation: strip --delete and the droplet accretes rot — the AC4(i) planted witness, red here)`);
+  for (const ex of [".git", "node_modules", "dist", "_bmad-output", "evidence", "report-store"]) {
+    assert.ok(text.includes(`--exclude ${ex}`), `the repo-subset exclude list names ${ex} (mutation: drop an exclude and the service root grows build history or store bytes it must not own, red here)`);
+  }
+  assert.match(text, /StrictHostKeyChecking=yes/, "host-key strictness — no interactive trust prompt in a script (mutation: set =no or drop it and MITM becomes the default posture, red here)");
+  const testAt = text.indexOf("nginx -t");
+  const reloadAt = text.indexOf("systemctl reload nginx");
+  assert.ok(testAt >= 0 && reloadAt >= 0 && testAt < reloadAt, "nginx -t gates the reload (mutation: swap the order and a broken conf takes the site down, red here)");
+  assert.match(text, /systemctl restart arcade-report-ingest/, "the ingest unit restarts after the sync (mutation: drop it and the running ingest serves the OLD code tree after rsync --delete replaced it, red here)");
+});
+
+test("AC4/AC7 the systemd unit starts the ingest with the DW-109 flag pair: --port 8787, --trusted-proxy 127.0.0.1, and a store OUTSIDE the rsync'd --delete scope (mutation: move the store under the code tree and reports die on the next deploy, red here)", () => {
+  const execStart = /^ExecStart=(.*)$/m.exec(unit())?.[1] ?? "";
+  assert.ok(execStart.includes("services/report-ingest/server.mjs"), "ExecStart runs THE repo's ingest file — stdlib-only means the rsync'd repo subset IS the runtime (Decided 7)");
+  assert.match(execStart, /--port\s+8787/, "the unit names the ingest port (--trusted-proxy/--store ride the house flag convention — server.mjs's exit-2 loop, Decided 4)");
+  assert.match(execStart, /--trusted-proxy\s+127\.0\.0\.1/, "the trusted peer is EXACTLY the nginx proxy on the same droplet (Decided 4: the socket-peer gate — flag present but untrusted peer = per-socket, the ingest suite witnesses)");
+  const store = /--store\s+(\S+)/.exec(execStart)?.[1];
+  assert.ok(store, "the unit names the store dir (mutation: drop --store and the default cwd store sits INSIDE the code tree — the planted store-inside-tree witness, red here)");
+  const workDir = /^WorkingDirectory=(.*)$/m.exec(unit())?.[1] ?? "";
+  assert.ok(workDir, "the unit declares its WorkingDirectory (the code root the store must sit outside)");
+  const remoteDestPaths = [...deploySh().matchAll(/"\$\{REMOTE\}:([^"]+)"/g)].map((m) => m[1]!.replace(/\/$/, ""));
+  assert.ok(remoteDestPaths.length >= 2, "both rsync remote destinations parse out of deploy.sh (the delete scope this leg keeps the store OUTSIDE of)");
+  for (const dest of remoteDestPaths) {
+    assert.ok(!store!.startsWith(`${dest}/`) && store !== dest, `the store ${store} must sit OUTSIDE every rsync'd --delete destination ${dest} (AC4(iii): reports survive the droplet-sync; retention itself is DW-110's burndown concern, untouched here)`);
+  }
+  assert.ok(!store!.startsWith("report-store"), "the store is absolute-path infra, not the excluded cwd default");
+});
+
+test("AC2 cross-file port coherence: the conf's proxy_pass port == the unit's --port (mutation: port-drift either side and the proxy talks to nothing, red naming both files)", () => {
+  const confPort = /proxy_pass http:\/\/127\.0\.0\.1:(\d+)/.exec(conf())?.[1];
+  const unitPort = /--port\s+(\d+)/.exec(/^ExecStart=(.*)$/m.exec(unit())?.[1] ?? "")?.[1];
+  assert.ok(confPort && unitPort, "both ports parse (proxy_pass and ExecStart --port)");
+  assert.equal(confPort, unitPort, `nginx proxies 127.0.0.1:${confPort} but the unit listens on ${unitPort} — drift is invisible to each file alone, which is why the cross-file leg exists (the AC4(ii) planted port-edit witness)`);
+});
+
+test("AC2 one artifact, sealed before it rsyncs: the deploy job downloads arcade-bundle, re-runs sealed-check UNTOUCHED (--root .), and only then runs deploy.sh — and the deploy job contains NO build verb", () => {
+  const text = readRepoText(DEPLOY_YML_PATH);
+  const deployAt = text.search(/^ {2}deploy:$/m);
+  assert.ok(deployAt >= 0, "the deploy.yml carries a deploy job (mutation: rename it and the needs/pin legs redden — red here first)");
+  const deployText = text.slice(deployAt);
+  const sealedAt = deployText.indexOf("node ci/sealed-check.mjs --root .");
+  const rsyncAt = deployText.indexOf("bash deploy/deploy.sh");
+  assert.ok(sealedAt >= 0, "the deploy job re-verifies the DOWNLOADED artifact with sealed-check --root (AC2: the re-verify REUSES --root — ci/sealed-check.mjs is byte-untouched)");
+  assert.ok(rsyncAt >= 0, "the deploy job runs deploy/deploy.sh (mutation: rename the script in the YAML — the exists-leg reddens, this one too)");
+  assert.ok(sealedAt < rsyncAt, "sealed-check runs BEFORE any deploy step (AC2(i): a violation must exit 1 before rsync touches the droplet — mutation: swap the steps and a dirty bundle ships, red here)");
+  assert.ok(!/\bnpm (ci|run build|install)\b|\bvite\b/.test(deployText), "the deploy job contains NO build step (AC2(ii): sealing a freshly rebuilt dist would prove NOTHING about the shipped bytes — the same-artifact law is this absence + the download, red here)");
+  assert.match(deployText, /environment: production/, "the deploy job rides the production environment (the optional owner-side approval layer, Decided 3)");
+});
+
+test("AC5 the launch gate is a GATE, not launch-prep work: the if-string byte-pinned together with deploy.sh's guards, and no real arcade domain anywhere under deploy/**", () => {
+  const yml = readRepoText(DEPLOY_YML_PATH);
+  assert.ok(yml.includes(EXACT_IF), "deploy.yml carries the EXACT launch-gate if-string (mutation: strip vars.LAUNCH_GATE or reorder the clause — the AC5(i) planted witness reddens at the byte pin, red here too)");
+  // No-real-domain scan: server_names (pinned above) + every URL host +
+  // any hostname-looking token outside the upstream-repo allow-list.
+  const infraAllow = new Set(["nginx.org", "deb.nodesource.com", "127.0.0.1"]);
+  for (const rel of ["deploy/nginx/arcade.conf", "deploy/provision.sh", "deploy/deploy.sh", "deploy/systemd/arcade-report-ingest.service", "deploy/README.md"]) {
+    const text = readRepoText(path.join(REPO, rel));
+    for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+      const host = m[1]!.toLowerCase().replace(/\.$/, "");
+      assert.ok(infraAllow.has(host) || host === "arcade.example", `${rel} names host "${host}" — the arcade's own domain/name is OQ-9 launch-prep and stays OUT of the repo (Decided 3; the AC5(iii) planted .com witness reddens right here)`);
+    }
+    assert.ok(!/server_name\s+(?!arcade\.example)[^;]+;/.test(text), `${rel} carries a non-placeholder server_name (red here)`);
+  }
+});
+
+test("AC6 no secrets literals or key material in deploy/** (the named-secret indirection is the posture): no PRIVATE KEY blocks, no long base64 runs", () => {
+  for (const rel of ["deploy/nginx/arcade.conf", "deploy/provision.sh", "deploy/deploy.sh", "deploy/systemd/arcade-report-ingest.service", "deploy/README.md"]) {
+    const text = readRepoText(path.join(REPO, rel));
+    assert.ok(!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text), `${rel} embeds a private key block — secrets live in the named GitHub secret indirection, never the repo (mutation: paste a key and this reddens)`);
+    assert.ok(!/[A-Za-z0-9+/]{80,}={0,2}/.test(text), `${rel} carries a long base64 run — key material smell (mutation: paste base64 and this reddens)`);
+  }
+});
+
+test("AC9 authority scan over the workflows: every workflow except deploy.yml holds zero secrets references and zero deploy verbs; deploy.yml names ONLY the four named secrets; ci.yml's gate job stays secret-free (the AC9(i)/(ii) planted witnesses redden here)", () => {
+  const wfDir = path.join(REPO, ".github", "workflows");
+  const files = readdirSync(wfDir).filter((f) => f.endsWith(".yml")).sort();
+  assert.ok(files.includes("ci.yml") && files.includes("room-regression-scheduled.yml") && files.includes("deploy.yml"), `the three workflows exist (${files.join(", ")})`);
+  const named = new Set(["DROPLET_HOST", "DROPLET_USER", "DROPLET_SSH_KEY", "DROPLET_KNOWN_HOSTS"]);
+  for (const f of files) {
+    const text = readRepoText(path.join(wfDir, f));
+    if (f !== "deploy.yml") {
+      assert.ok(!text.includes("secrets."), `${f} consumes secrets — deploy authority escaped into the gate path (the AC9(i) planted witness; ci-config's own ci.yml pin at its secrets leg redds in lockstep)`);
+      assert.ok(!/\b(rsync|ssh|scp)\b/.test(text), `${f} names a deploy verb — the Never-list home for this file (AC9(ii)'s planted "run: bash deploy/deploy.sh" shape; ci-config's Never-list redds with it)`);
+      continue;
+    }
+    // deploy.yml: the ONLY home for deploy authority (Decided 2) — and
+    // only the four named secrets may appear.
+    const refs = [...text.matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!);
+    assert.ok(refs.length > 0, "deploy.yml is the one workflow that consumes secrets (Decided 2 pays ci.yml's reserved '3.15 owns deploy' in exactly this file)");
+    for (const r of refs) {
+      assert.ok(named.has(r), `deploy.yml consumes secrets.${r} — outside the four named secrets (mutation: add a fifth and this reddens — the authority stays exactly scoped)`);
+    }
+    // Reachability discipline: the jobs are inert off-main by the file's
+    // own triggers + gate (the branches filter leg + the byte-pinned if
+    // live in ci/ci-config.test.ts — the two suites are the two nets).
+    assert.match(text, /branches: \[main\]/, "the push trigger is branch-filtered to main (mutation: strip the filter and the job becomes non-main-reachable WITH its secrets — both nets redden, AC9(iv) states the pair)");
+    const deployAt = text.search(/^ {2}deploy:$/m);
+    assert.match(text.slice(deployAt, deployAt + 600), /if: .*refs\/heads\/main/, "the deploy job's own if: re-gates the ref (defense-in-depth beside the trigger filter)");
+  }
+});
+
+test("Decided 1 machine check: no test under tools/** or ci/** execs a deploy script, an ssh/scp/rsync command, or any outward verb", () => {
+  const suspects: string[] = [];
+  const patterns: Array<[string, RegExp]> = [
+    // spawn/exec whose COMMAND argument names a deploy/ script
+    ["exec of a deploy/** script", /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(\s*(?:process\.execPath\s*,\s*\[?\s*)?["'`][^"'`\]]*deploy[\\/]/],
+    // spawn/exec of the ssh/scp/rsync verbs directly
+    ["exec of ssh/scp/rsync", /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(\s*["'`]?(?:ssh|scp|rsync)\s/],
+    // a quoted command string that IS an outward verb handed to any runner
+    ["quoted outward command string", /(?:run|cmd|command)[^\n]{0,40}["'`](?:ssh|scp|rsync)\s/],
+  ];
+  for (const dir of ["tools", "ci"]) {
+    const walk = (d: string): void => {
+      for (const e of readdirSync(d)) {
+        const p = path.join(d, e);
+        if (statSync(p).isDirectory()) { walk(p); continue; }
+        if (!/\.(ts|mjs)$/.test(e)) continue;
+        const code = stripComments(readRepoText(p));
+        for (const [label, re] of patterns) {
+          if (re.test(code)) suspects.push(`${path.relative(REPO, p)}: ${label}`);
+        }
+      }
+    };
+    walk(path.join(REPO, dir));
+  }
+  assert.deepEqual(suspects, [], `outward-execution scan (Decided 1): ${suspects.length ? suspects.join("; ") : "clean"} — mutation: add a spawn of deploy/deploy.sh (or an ssh command string) to ANY test under tools/**+ci/** and this leg reddens — the outward boundary is enforced, not documented`);
+});
+
+test("rsync appears ONLY in deploy/** — the single deploy verb home (mutation: put an rsync invocation into a tools/ script and this reddens while the deploy.sh legs stay green)", () => {
+  // deploy/** must ACTUALLY carry the verb (the scan bites both ways).
+  assert.match(deploySh(), /rsync -az --delete/);
+  const hits: string[] = [];
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d)) {
+      const p = path.join(d, e);
+      if (statSync(p).isDirectory()) { walk(p); continue; }
+      if (!/\.(ts|mjs)$/.test(e)) continue;
+      // COMMAND shape, not the word: a quoted rsync string within an exec
+      // call. (Prose/test-name mentions of "rsync" survive by design — the
+      // pin is "no tools/ci/core/games/services script EXECUTES rsync".)
+      const code = stripComments(readRepoText(p));
+      if (/\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\b[^;\n]{0,40}["'`]rsync/.test(code)) hits.push(path.relative(REPO, p));
+    }
+  };
+  for (const dir of ["tools", "ci", "core", "games", "services"]) walk(path.join(REPO, dir));
+  assert.deepEqual(hits, [], `rsync-as-command found under tools/ci/core/games/services: ${hits.join(", ") || "(none)"} — the deploy verb has exactly one home (deploy/deploy.sh), witnessed by the leg above`);
+});
+
+test("AC4(iv) the rsync'd scripts carry LF in the INDEX (git show :path — no \\r bytes; the .gitattributes rows below make that true on every checkout — the planted CRLF-commit witness reds here)", () => {
+  const dir = path.join(REPO, "ci");
+  const noConfig = path.join(dir, "no-such-git-config-hermetic"); // deliberately absent — the ci-config :139-169 env idiom
+  const git = (...args: string[]): string =>
+    execFileSync("git", ["-c", "core.autocrlf=false", "-C", REPO, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, GIT_CONFIG_GLOBAL: noConfig, GIT_CONFIG_SYSTEM: noConfig },
+    });
+  for (const rel of ["deploy/deploy.sh", "deploy/provision.sh", "deploy/nginx/arcade.conf", "deploy/systemd/arcade-report-ingest.service"]) {
+    let blob: string;
+    try {
+      blob = git("show", `:${rel}`);
+    } catch {
+      assert.fail(`git show :${rel} has no INDEX blob — the file is not staged (mutation witness: a CRLF-staged script without the .gitattributes row carries \\r into the index and the check below reddens — an owner rsyncing CRLF bash dies at the shebang)`);
+    }
+    assert.ok(!blob.includes("\r"), `the INDEX blob of ${rel} carries no \\r — the rsync'd bash is LF at every checkout (the .gitattributes eol=lf rows below are the mechanism)`);
+  }
+  const attrs = readRepoText(path.join(REPO, ".gitattributes"));
+  for (const row of ["deploy/**/*.sh text eol=lf", "deploy/**/*.conf text eol=lf", "deploy/**/*.service text eol=lf"]) {
+    assert.ok(attrs.includes(row), `.gitattributes carries \`${row}\` (mutation: delete the row, stage a CRLF byte, and the index-blob leg above reddens — AC4(iv))`);
+  }
+});
+
+test("AC4/AC8 the README is the owner runbook: boundary (owner-executed), the launch-open procedure naming the gate, the report pull from the store dir, and the droplet-rebuild law", () => {
+  const text = readRepoText(README_PATH);
+  assert.match(text, /provision\.sh/, "the runbook names provision.sh (NFR-6: a bare droplet reproduces from repo + this file)");
+  assert.match(text, /deploy\.sh/, "and deploy.sh");
+  assert.match(text, /LAUNCH_GATE/, "the launch-open procedure names the gate variable (Decided 3: opening it is owner infra, ZERO repo diff)");
+  assert.match(text, /OQ-9/, "and the gate's SOURCE (the marquee-name decision — launch-prep stays Deferred)");
+  assert.match(text, /arcade-reports/, "the report pull names the store dir (the scp pull is an owner read, never a repo verb)");
+  assert.match(text, /owner/i, "the owner-execution boundary is IN the file (Decided 1's boundary row verbatim where the operator reads it)");
+  assert.match(text, /nginx -v/, "the live nginx-version proof is the owner's command (Decided 8: repo floor, owner proof)");
+});
+
+test("deploy.yml trigger shape + the one artifact name identity + every invoked script exists (the ci-config suite owns the Actions pins and the if-string byte — this leg owns the artifact identity pair, AC1(ii))", () => {
+  const text = readRepoText(DEPLOY_YML_PATH);
+  assert.match(text, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:/m, "triggers: push filtered to main + workflow_dispatch (mutation: drop the branches filter and every feature push could reach the deploy job — AC1(i)'s planted witness, red here and at the authority scan)");
+  assert.match(text, /^permissions:\n {2}contents: read$/m, "least privilege at the workflow level (mutation: widen to write and this reddens — the gate's posture)");
+  const names = [...text.matchAll(/^ {6,10}name: ([A-Za-z0-9_-]+)$/gm)].map((m) => m[1]!);
+  const uploadName = /uses: actions\/upload-artifact@\S+(?:\s*#.*)?\n\s+with:\n\s+name: (\S+)/.exec(text)?.[1];
+  const downloadName = /uses: actions\/download-artifact@\S+(?:\s*#.*)?\n\s+with:\n\s+name: (\S+)/.exec(text)?.[1];
+  assert.ok(uploadName && downloadName, "both artifact steps exist with a name (mutation: rename one side and the deploy job downloads NOTHING — AC1(ii)'s planted rename, red naming the pair)");
+  assert.equal(uploadName, downloadName, "upload name == download name byte-for-byte (the ONE artifact law: arcade-bundle in, arcade-bundle out)");
+  assert.ok(names.length > 0, "the job steps carry names (anti-vacuity: the pair regexes above are anchored to real steps)");
+  for (const m of text.matchAll(/\bnode ((?:ci|tools)\/[A-Za-z0-9._-]+\.mjs)/g)) {
+    assert.ok(existsSync(path.join(REPO, m[1]!)), `deploy.yml invokes ${m[1]!}, which does not exist (mutation: rename sealed-check and AC1(iii) reddens)`);
+  }
+  const script = /bash (deploy\/[A-Za-z0-9._/-]+\.sh)/.exec(text);
+  assert.ok(script && existsSync(path.join(REPO, script[1]!)), "the deploy step runs an existing repo script (mutation: rename it in the YAML — red here)");
+});

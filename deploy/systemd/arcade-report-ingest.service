@@ -1,0 +1,33 @@
+# Story 3.15 (AD-20/AD-26): the thin ingest as a supervised service on the
+# droplet. install target + restart order are provision.sh's (this file
+# rides the repo subset rsync'd by deploy.sh — the ingest is stdlib-only,
+# so the repo IS its runtime, Decided 7). Every ExecStart token is pinned
+# by tools/deploy-posture-qa.test.ts (port, trusted-proxy, store-outside-
+# the-code-tree) and cross-checked against the nginx conf's proxy_pass —
+# drift either side reddens naming both files.
+[Unit]
+Description=local-arcade report ingest (FR-18 / AD-26) — POST /api/report only
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/arcade
+# The DW-109 pair in one line: the ingest listens on loopback, its ONLY
+# trusted forwarder is the local nginx (127.0.0.1 — the socket-peer gate;
+# XFF from anywhere else is noise), and the store sits OUTSIDE the rsync'd
+# --delete tree so deploys never destroy reports. Retention/rotation of
+# that store is DW-110's burndown concern, not this unit's.
+ExecStart=/usr/bin/node services/report-ingest/server.mjs --port 8787 --store /srv/arcade-reports --ledger /srv/arcade/arcade-ledger.json --trusted-proxy 127.0.0.1
+Restart=always
+RestartSec=2
+# The unprivileged ingest: it reads the ledger at startup and writes ONLY
+# the store dir (AD-26 — the ingest never touches the append-only ledger,
+# core/, or the web root).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/srv/arcade-reports
+
+[Install]
+WantedBy=multi-user.target

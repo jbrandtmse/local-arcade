@@ -50,7 +50,8 @@
 //
 // CLI (the ci/tools sibling conventions): --port (0 = ephemeral for tests),
 // --store <dir>, --ledger <path> (default the repo root's
-// arcade-ledger.json); flag-without-value exits 2. The co-located suite
+// arcade-ledger.json), --trusted-proxy <ip-or-cidr> (DW-109 — see the law
+// block below; default OFF); flag-without-value exits 2. The co-located suite
 // imports the named constants and SPAWNS the real node:http server on
 // port 0 (the isMain guard binds the listener only as the CLI).
 
@@ -85,6 +86,64 @@ export const REPORT_NOTE_MAX_CHARS = 2000;
 /** The one accepted route. */
 export const ROUTE = "/api/report";
 
+// --- DW-109 (Story 3.15, Decided 4): proxy trust ---------------------------------
+// One flag, --trusted-proxy <ip-or-cidr>, default OFF: absent, every window
+// keys on the socket peer exactly as shipped in 3.13 (byte-identical
+// posture). Present, a header-derived key is honored ONLY when the socket
+// peer itself is inside the trusted set — and then the key is the RIGHTMOST
+// X-Forwarded-For entry, because nginx appends the true peer LAST
+// (deploy/nginx/arcade.conf's $proxy_add_x_forwarded_for): everything to
+// the left of the rightmost entry is attacker-chosen. An untrusted socket
+// peer means nobody forwarded this request — headers are noise.
+
+/** Parse one --trusted-proxy value: a bare IPv4 (== prefix 32, exactly
+ * itself) or an IPv4 CIDR (prefix 0..32). Returns {octets, prefix} or null
+ * for anything else (the CLI exits 2, named, on null). */
+export function parseTrustedProxy(raw) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(String(raw));
+  if (m === null) return null;
+  const octets = [m[1], m[2], m[3], m[4]].map(Number);
+  if (octets.some((o) => o > 255)) return null;
+  const prefix = m[5] === undefined ? 32 : Number(m[5]);
+  if (prefix > 32) return null;
+  return { octets, prefix };
+}
+
+/** The forwarded chain's key: the LAST non-empty entry of a (possibly
+ * duplicated, possibly space-padded) X-Forwarded-For header, or null when
+ * the header carries nothing. RIGHTMOST is the entry the trusted proxy
+ * vouches for; leftmost-keying is the DW-109 mutation the suite names. */
+export function rightmostForwarded(value) {
+  if (value === undefined) return null;
+  const flat = (Array.isArray(value) ? value : [value])
+    .flatMap((v) => String(v).split(","))
+    .map((v) => v.trim())
+    .filter((v) => v !== "");
+  return flat.length === 0 ? null : flat[flat.length - 1];
+}
+
+/** True iff `addr` (socket-peer form — IPv4-mapped ::ffff:a.b.c.d reduced)
+ * is inside one of the parsed trust entries. Anything unparseable —
+ * "unknown", a raw IPv6 peer — is never trusted: the flag's whole point is
+ * that trust is a statement about the PEER, not the payload. */
+export function ipTrusted(addr, entries) {
+  const s = String(addr ?? "");
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(s);
+  const dotted = mapped !== null ? mapped[1] : s;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(dotted);
+  if (m === null) return false;
+  const octets = [m[1], m[2], m[3], m[4]].map(Number);
+  if (octets.some((o) => o > 255)) return false;
+  return entries.some((e) => {
+    for (let i = 0; i < 4; i++) {
+      const keep = Math.max(0, Math.min(8, e.prefix - i * 8));
+      const mask = keep === 0 ? 0 : (0xff << (8 - keep)) & 0xff;
+      if ((octets[i] & mask) !== (e.octets[i] & mask)) return false;
+    }
+    return true;
+  });
+}
+
 // --- ledger winners (AD-9 semantics, read at startup) -------------------------
 // Highest revision wins per gameId (the append-only ledger's winner law,
 // same semantics as tools/ledger-validate.mjs — the suite cross-checks the
@@ -110,7 +169,7 @@ const isMain =
 
 if (isMain) {
   const args = process.argv.slice(2);
-  for (const flag of ["--port", "--store", "--ledger"]) {
+  for (const flag of ["--port", "--store", "--ledger", "--trusted-proxy"]) {
     const i = args.indexOf(flag);
     if (i >= 0 && args[i + 1] === undefined) {
       console.error(`report-ingest: ${flag} requires a value (0 = ephemeral port for --port)`);
@@ -129,6 +188,20 @@ if (isMain) {
   }
   const storeDir = path.resolve(argValue("--store", path.join(process.cwd(), "report-store")));
   const ledgerPath = path.resolve(argValue("--ledger", path.join(cliRoot, "arcade-ledger.json")));
+  // DW-109 (Decided 4): ONE flag, parsed before any listener exists — a
+  // malformed trust set is a usage error (exit 2), never a half-trusted
+  // server. null (flag absent) keeps the 3.13 per-socket posture byte-
+  // identical.
+  const trustedRaw = argValue("--trusted-proxy", null);
+  let trustedEntries = null;
+  if (trustedRaw !== null) {
+    const parsed = parseTrustedProxy(trustedRaw);
+    if (parsed === null) {
+      console.error(`report-ingest: --trusted-proxy must be an IPv4 address or IPv4 CIDR (e.g. 127.0.0.1 or 127.0.0.0/8) — got "${String(trustedRaw)}"`);
+      process.exit(2);
+    }
+    trustedEntries = [parsed];
+  }
 
   // Startup reads (Decided 3): the two repo truths, no hand-maintained list.
   let winners;
@@ -155,6 +228,21 @@ if (isMain) {
     return s.count > REPORT_MAX_PER_WINDOW;
   };
 
+  // DW-109's window key. Default (flag absent): the socket peer, exactly
+  // the 3.13 bytes. Flag present AND the socket peer inside the trusted
+  // set: the RIGHTMOST forwarded entry (the one nginx appended —
+  // deploy/nginx/arcade.conf); no header or an all-empty chain falls back
+  // to the socket. Trusted set present but the socket NOT in it: header
+  // noise, socket keys. The trusted-peer gate is what makes reading the
+  // header safe at all.
+  const clientKey = (req) => {
+    const peer = req.socket.remoteAddress ?? "unknown";
+    if (trustedEntries === null) return peer;
+    if (!ipTrusted(peer, trustedEntries)) return peer;
+    const forwarded = rightmostForwarded(req.headers["x-forwarded-for"]);
+    return forwarded !== null ? forwarded : peer;
+  };
+
   const safeName = (gameId) => {
     // The stored filename rides the (shape-validated, untrusted-content)
     // gameId — one basename segment, never a path.
@@ -163,7 +251,9 @@ if (isMain) {
   };
 
   const server = createServer((req, res) => {
-    const ip = req.socket.remoteAddress ?? "unknown";
+    // DW-109: the window key (default posture byte-identical to 3.13 —
+    // with the flag absent clientKey returns the socket peer verbatim).
+    const ip = clientKey(req);
     const url = (req.url ?? "").split("?")[0];
 
     if (req.method !== "POST" || url !== ROUTE) {
