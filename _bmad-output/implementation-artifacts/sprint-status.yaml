@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-20-2026 20:55
-last_updated: '12-04-2026 13:51'
+last_updated: '12-04-2026 21:34'
 project: local-arcade
 project_key: NOKEY
 tracking_system: file-system
@@ -73,7 +73,7 @@ development_status:
   3-10-moon-patrol-reimplemented-to-the-standard: done
   3-11-run-recording-the-kernel-captures-every-run: done
   3-12-replay-headless-and-in-room-on-the-same-harness: done
-  3-13-the-claim-check-and-the-report-endpoint-a-bad-run-is-provabl: in-progress
+  3-13-the-claim-check-and-the-report-endpoint-a-bad-run-is-provabl: done
   3-14-liveness-tiers-the-room-scales-while-the-law-holds: backlog
   3-15-the-public-posture-one-sealed-bundle-to-one-droplet: backlog
   epic-3-retrospective: optional
