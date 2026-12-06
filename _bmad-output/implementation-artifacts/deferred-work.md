@@ -546,6 +546,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T19:39:02Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — sole fix edits frozen spec/AC text (Rule-5 owner path): epics.md 3.1 AC-body 3-slot wording delta + E4-rejection misquote in the spec triage log
 - 2026-12-06T14:44:38Z status=decision-pending owner=burndown by=unattended note=inbox=
 - 2026-12-06T14:45:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-22
+- 2026-12-06T21:36:41Z status=routed owner=burndown by=attended note=owner ruling via U-22: both corrections go through bmad-correct-course in one pass; never a hand edit to epics.md or the triage log
 
 ### DW-82: contract-test skill relay has no executed host - AC6 pinned by text assertions only until 3.3 Registration invokes the skill
 - source: spec-3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil | severity: med | fix-risk: med | footprint: in-story
@@ -699,6 +700,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T19:39:03Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_or_scheduled — reroll the framerate tuning row only if the scheduled/CI citation lands under 24; the scheduled workflow fires only once the repo lands on main (owner-only path)
 - 2026-12-06T14:44:39Z status=decision-pending owner=burndown by=unattended note=inbox=
 - 2026-12-06T14:45:01Z status=decision-pending owner=burndown by=unattended note=inbox=U-24
+- 2026-12-06T21:36:41Z status=routed owner=burndown by=attended note=owner ruling via U-24: take the citation from the CI/scheduled runner class first (room-regression-scheduled.yml seat), then apply this row own rule - re-roll only if it lands under 24; SwiftShader-only numbers do not certify the floor
 
 ### DW-105: pre-named clone witnesses unrun: WebGL2-less probe-removal, reduced-motion seed mutation (dead-machine frozen-sim witnessed at the lead smoke instead)
 - source: 3-7-cr | severity: low | fix-risk: low | footprint: clone staging for l2-audit legs
@@ -795,6 +797,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T14:32:27Z status=decision-pending owner=burndown by=retro note=Epic-3 retro seam-C MED. LEAD REPRODUCED: a planted guard-then-fetch pair in an unrelated dist asset gives dist GREEN with exceptions vite-modulepreload-shim x1. OWNER CALL NEEDED: tighten the recognizer to bind the guard to the call, OR amend spine AD-18 through bmad-architecture to name the accepted shape. Unattended does not edit planning artifacts, so this row waits on the decision sheet.
 - 2026-12-06T14:44:40Z status=decision-pending owner=burndown by=unattended note=inbox=
 - 2026-12-06T14:45:02Z status=decision-pending owner=burndown by=unattended note=inbox=U-25
+- 2026-12-06T21:36:41Z status=routed owner=burndown by=attended note=owner ruling via U-25: tighten the recognizer to bind the .ep guard to the call site (ci/sealed-check.mjs:60 and :80-94); AD-18 stays as written; add a witness leg for the retro reproduced bypass
 
 ### DW-122: rng-call-site laws (call rng only inside tick; the rng cursor lives inside snapshot) have no executable leg anywhere, and twin determinism is structurally blind to both
 - source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: med | footprint: in-epic
