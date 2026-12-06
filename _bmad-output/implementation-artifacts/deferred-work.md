@@ -558,6 +558,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-01T13:32:30Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=harvest note=second game never passed the real ladder end-to-end; 3.10 second consumer; followup_review_recommended=true on 3.3 points here
 - 2026-12-01T16:09:38Z occurrence=3-3-the-ledger-and-registration-a-game-joins-by-manifest-alone by=cr note=CR facets: DW-80 L1-budget pre-flight step unreachable pre-registration; post-append registry regen step unowned
 - 2026-12-05T19:39:07Z owner=4-2-batch-registration-and-the-pinball-corner-the-roster-is-a-le by=burndown note=batch admission IS second-game admission — settle the bootstrap leg or pre-registration L1 tier at batch registration (bullet added)
+- 2026-12-06T18:14:46Z owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=attended note=re-routed-from-4-2: the U-18 Galaga pick makes Story 3.9 the first second-game registration, so the ladder admission path (l1-gate needs a generated-registry entry that the ledger-only generator emits only after append) settles there; 4-2 inherits the settled path at its batch
 
 ### DW-84: layout.ts envelope()/aisleClearance() assume axis-aligned SlotFacing (Math.abs(facing.x)===1 else z); a non-axis facing silently evaluates the wrong corridor — guard or literal-union the facing when Epic 4 grows the Pinball Slot config
 - source: 3-4 spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic-next-epic
