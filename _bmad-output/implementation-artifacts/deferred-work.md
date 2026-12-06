@@ -720,3 +720,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Story 3.16 implement (spec deferred[]) | severity: low | fix-risk: low | footprint: ci/ci-config.test.ts; games/moon-patrol/presentation/adapter.test.js
 - evidence: spec-3-16 frontmatter deferred[]; both comments pre-date the DW-95 rows landed at 861bbec
 - 2026-12-05T23:25:50Z status=routed owner=burndown by=unattended note=harvested from spec deferred[] at the 3.16 dev_complete gate 2026-12-05; drains at the next epic's ledger_load or a future burndown
+
+### DW-112: DW-107 class still live in sibling test files: naive comment-strip .replace regexes (line-comment and block-comment forms) at core/audio/manager.test.ts:1234-1235, core/room/atmosphere.test.ts:318-319 and :332, core/storage.test.ts:802-803 — the stripComments fold landed only in core/main-glue.test.ts and its self-scan bans only that file
+- source: spec-3-16-epic-3-burn-down.md (CR tier) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: CR 3.16 grep confirms all three sibling files still carry the naive .replace strip (no stripComments import); DW-107's DW-66 harm class (a // or /* pair inside a string literal hides a banned pattern from a ban leg) is reachable there the same way; no wrong-strip harm observed today
+- 2026-12-06T10:18:43Z status=routed owner=burndown by=cr note=found at CR tier 2026-12-06; fix = fold the sites to ci/scan-support stripComments + extend the self-scan idiom per file; out of Story 3.16 allow-list (gate ruling 5)
