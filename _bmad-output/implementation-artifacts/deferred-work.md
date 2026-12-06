@@ -392,6 +392,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-11-28T17:18:21Z status=routed owner=3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make by=adjudication note=restated: law shapes pinned at named-constant tier (pins read the NAME, never a re-typed literal); preset bob ladder / sensitivity value-50 / arrow-look 6px-per-tick / calm tempo every-2 stay provisional until the L3 seat 3.7 documents per law (AD-8 L3) — 3.7's AC is exactly 'every deferred numeric threshold finally SET, in one config'
 - 2026-12-03T12:31:43Z owner=burndown by=lead note=law shapes + measured sensitivity rows settled at tuning.ts (labelled measured@environment); vestibular finals sit as L3 seats in docs/l3-room-walk.md (DW-99)
 - 2026-12-05T19:39:01Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_L3_pass — comfort-number finals wait the L3 vestibular seat walk (DW-99 seats); law shapes + measured sensitivity rows already landed at tuning.ts
+- 2026-12-06T14:44:37Z status=dropped by=unattended note=action_item:epic-3-ds-item-1-sit-the-l3-human-seats-record-the-verdict
 
 ### DW-61: focus-mix strength has no executed boot-tier composition pin through shipped glue: row reaches manager/mix only via live getter in main.ts, pinned by injected-getter unit tier + MAIN.includes text pin
 - source: harvest Story 2.4 (spec frontmatter deferred, review pass VG-1) | severity: medium | fix-risk: med | footprint: core
@@ -529,6 +530,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-01T20:59:21Z occurrence=loop list now also misses gen-placements drift verb + layout-lint leg (3.4 build chain grew); note=human stands
 - 2026-12-02T08:43:26Z occurrence=3-5-instruction-cards-from-the-manifest-and-the-character-lint by=cr note=loop-command row now also misses npm run cards + gen-cards drift verb + character-lint leg (build chain grew again at 3.5)
 - 2026-12-05T19:39:01Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — AGENTS.md loop-command row is owner_only (agent-instruction file); owner adds the missing gate legs or re-decides; U-19 carries the ask
+- 2026-12-06T14:44:40Z status=decision-pending owner=burndown by=unattended note=inbox=
+- 2026-12-06T14:45:02Z status=decision-pending owner=burndown by=unattended note=inbox=U-19
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
@@ -541,6 +544,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: Code-review pass (cr-1) closed these two lows at emission as rejected: the sole fix is an edit to the spec's own frozen text / AC wording; with milestones empty AC-wording moves are owner_only - route to decision sheet for the owner Rule-5 path.
 - 2026-11-30T20:48:31Z status=routed owner=burndown by=cr note=human:owner_only(AC-wording);decision_sheet:reconcile_ac_3-slot_wording_and_E4_misquote
 - 2026-12-05T19:39:02Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — sole fix edits frozen spec/AC text (Rule-5 owner path): epics.md 3.1 AC-body 3-slot wording delta + E4-rejection misquote in the spec triage log
+- 2026-12-06T14:44:38Z status=decision-pending owner=burndown by=unattended note=inbox=
+- 2026-12-06T14:45:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-22
 
 ### DW-82: contract-test skill relay has no executed host - AC6 pinned by text assertions only until 3.3 Registration invokes the skill
 - source: spec-3-2-the-gate-goes-deterministic-l0-l1-scripts-contract-test-skil | severity: med | fix-risk: med | footprint: in-story
@@ -611,12 +616,16 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-3-5 Review Findings row 11; spec-pinned posture (build chain never regenerates); QA leg 2 + mutation M-E execute that posture at repo scale
 - 2026-12-02T08:43:26Z status=routed owner=burndown by=cr note=correct-course candidate: a scratch --out gen-cards leg in the ladder edits the AC6-pinned ladder shape + the spec's Decided posture — owner/decision-sheet call, paired with the AD-11 wording row
 - 2026-12-05T19:39:02Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — a card-generability ladder leg edits the AC6-pinned ladder shape + 3.5 Decided build-never-regenerates posture; paired with DW-94 wording row (one decision)
+- 2026-12-06T14:44:39Z status=decision-pending owner=burndown by=unattended note=inbox=
+- 2026-12-06T14:45:01Z status=decision-pending owner=burndown by=unattended note=inbox=U-23
 
 ### DW-94: spine AD-11/AD-24 literal 'build ... generates ... Instruction Cards' vs the build chain that never regenerates cards (registry+placements identical posture since 3.3/3.4) (CR row 16)
 - source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint review pass 2 (iteration 2) | severity: low | fix-risk: low | footprint: planning-artifact
 - evidence: spec-3-5 Review Findings row 16 (acceptance-auditor); intent satisfied: sealed drift-gated bundle, no runtime loading
 - 2026-12-02T08:43:26Z status=routed owner=burndown by=cr note=human: spine text amend is an escalate category — via bmad-architecture or accept wording; decide alongside the ladder-leg row at the decision sheet
 - 2026-12-05T19:39:02Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — spine AD-11/AD-24 build-generates-Instruction-Cards wording vs registry+placements+cards build-chain posture: amend via bmad-architecture or accept the wording; paired with DW-93
+- 2026-12-06T14:44:39Z status=decision-pending owner=burndown by=unattended note=inbox=
+- 2026-12-06T14:45:01Z status=decision-pending owner=burndown by=unattended note=inbox=U-23
 
 ### DW-95: .gitattributes pins only *.ts text eol=lf — core.autocrlf=true smudges .mjs/.json/.yml on checkout, byte drift invisible to git diff; mutation-witness restores need the cat-file/hash-object idiom
 - source: 3-5-instruction-cards-from-the-manifest-and-the-character-lint QA stage + review pass 2 row 18 | severity: low | fix-risk: low | footprint: repo-checkout-config
@@ -639,6 +648,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-02T21:18:52Z occurrence=3-6-cr by=cr note=dominance_law_has_floor_no_ceiling;sit_down_rest_pose_dominance_1.37_overflows_viewport — attract-must-fit-at-rest is 3-7's by-eye content call (CR E13 label-check, never re-filed)
 - 2026-12-03T12:31:43Z owner=burndown by=lead note=analytic dominance fit law + QUEUED literal shipped and pinned; felt dominance + subtext-read remain L3 by-eye seats (DW-99)
 - 2026-12-05T19:39:02Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_L3_pass — analytic dominance-fit law + QUEUED literal shipped and pinned; felt dominance and first-visitor subtext reading are by-eye L3 seats (rides DW-99)
+- 2026-12-06T14:44:37Z status=dropped by=unattended note=action_item:epic-3-ds-item-1-sit-the-l3-human-seats-record-the-verdict
 
 ### DW-98: presenter.figurePose rides the shell-keyed playPoseFor: a standing Patron figure at a sit-down cabinet lands at the sitting stance
 - source: Story 3.6 code review (E2, blind-hunter+verification-gap) | severity: med | fix-risk: low | footprint: in-epic
@@ -651,6 +661,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: docs/l3-room-walk.md names each seat; automated tier settles only browser-witnessable halves
 - 2026-12-03T09:10:33Z status=routed owner=burndown by=implement note=human participants = owner-recruited; same class as U-7/U-11
 - 2026-12-05T19:39:03Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — L3 seat walks (vestibular finals, felt dominance/QUEUED read, SM-1/SM-4 named-seat walks) need owner-recruited participants; seats documented in docs/l3-room-walk.md (U-7/U-11 class)
+- 2026-12-06T14:44:38Z status=dropped by=unattended note=action_item:epic-3-ds-item-1-sit-the-l3-human-seats-record-the-verdict
 
 ### DW-100: Multi-cabinet room behavior (DW-56/57 residuals, census-2 audio budget, manager.test census==2 probe family) re-runs through the placement-driven L2 audit when census reaches 2
 - source: Story 3.7 deferred frontmatter | severity: low | fix-risk: low | footprint: in-epic
@@ -663,6 +674,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: core/tuning.ts rows name the measured environment; headless-time-to-playable 16.8s spine precedent
 - 2026-12-03T09:10:33Z status=routed owner=burndown by=implement note=L3 real-GPU seat line in docs/l3-room-walk.md
 - 2026-12-05T19:39:03Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_L3_pass — framerate floor + screenshot-proxy posture judged on headless SwiftShader only; real-GPU confirmation is the L3 seat line named in docs/l3-room-walk.md (rides DW-99)
+- 2026-12-06T14:44:38Z status=dropped by=unattended note=action_item:epic-3-ds-item-1-sit-the-l3-human-seats-record-the-verdict
 
 ### DW-102: Flash-ceiling probe bounds the animated glow-light family only (glowIntensity frame rows); emissive-face/texture strobing unprobed and no planning artifact defines aggregate flash-rate arithmetic
 - source: Story 3.7 deferred frontmatter | severity: med | fix-risk: low | footprint: planning-artifact
@@ -682,6 +694,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: CR citations x3; QA concurrent-double-audit held the floor (835/835)
 - 2026-12-03T12:31:44Z status=routed owner=burndown by=cr note=watch the first scheduled run
 - 2026-12-05T19:39:03Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_or_scheduled — reroll the framerate tuning row only if the scheduled/CI citation lands under 24; the scheduled workflow fires only once the repo lands on main (owner-only path)
+- 2026-12-06T14:44:39Z status=decision-pending owner=burndown by=unattended note=inbox=
+- 2026-12-06T14:45:01Z status=decision-pending owner=burndown by=unattended note=inbox=U-24
 
 ### DW-105: pre-named clone witnesses unrun: WebGL2-less probe-removal, reduced-motion seed mutation (dead-machine frozen-sim witnessed at the lead smoke instead)
 - source: 3-7-cr | severity: low | fix-risk: low | footprint: clone staging for l2-audit legs
@@ -776,6 +790,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: med | footprint: in-epic
 - evidence: ci/sealed-check.mjs:60 plus :80-94 (a .ep complete-token test over a 300-char lookback window, never bound to the call site); the law is ARCHITECTURE-SPINE.md:183 (exactly one named exception)
 - 2026-12-06T14:32:27Z status=decision-pending owner=burndown by=retro note=Epic-3 retro seam-C MED. LEAD REPRODUCED: a planted guard-then-fetch pair in an unrelated dist asset gives dist GREEN with exceptions vite-modulepreload-shim x1. OWNER CALL NEEDED: tighten the recognizer to bind the guard to the call, OR amend spine AD-18 through bmad-architecture to name the accepted shape. Unattended does not edit planning artifacts, so this row waits on the decision sheet.
+- 2026-12-06T14:44:40Z status=decision-pending owner=burndown by=unattended note=inbox=
+- 2026-12-06T14:45:02Z status=decision-pending owner=burndown by=unattended note=inbox=U-25
 
 ### DW-122: rng-call-site laws (call rng only inside tick; the rng cursor lives inside snapshot) have no executable leg anywhere, and twin determinism is structurally blind to both
 - source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: med | footprint: in-epic

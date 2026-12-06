@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-20-2026 20:55
-last_updated: '12-06-2026 06:39'
+last_updated: '12-06-2026 06:43'
 project: local-arcade
 project_key: NOKEY
 tracking_system: file-system
@@ -210,5 +210,17 @@ action_items:
       shape; every law carried in prose or a comment gets a leg. Rows: cross-cutting
       (DW-113, DW-115, DW-116, DW-117, DW-119, DW-120, DW-123)."
     owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-ds-item-1-sit-the-l3-human-seats-record-the-verdict"
+    epic: 3
+    action: "Sit the L3 human seats the harness cannot witness, in one walk, and record
+      the verdict per seat: vestibular comfort finals (DW-60 provisional bob ladder
+      and sensitivity law), felt screen-dominance plus the QUEUED subtext reading
+      as queue confirmation (DW-97), the SM-1 and SM-4 named-seat walks, and a real-GPU
+      confirmation of the framerate floor behind the headless-Chromium screenshot
+      proxy (DW-101). Seat list and posture in docs/l3-room-walk.md. Owner is the
+      owner: no agent can sit these."
+    owner: "user"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
