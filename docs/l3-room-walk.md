@@ -113,7 +113,7 @@ the aggregate is judged here, by eye:
 | vestibular comfort | bob/turn laws | law-shape + measured sensitivity | vestibular finals above |
 | felt dominance / QUEUED read | `PLAY_VIEW_DOMINANCE_FLOOR` fit | analytic fit law | DW-97 felt seat above |
 
-## SM-5 / OQ-11 — the visitor floor (owner-pending)
+## SM-5 / OQ-11 — the visitor floor (owner-decided 2026-12-06; landing work open)
 
 OQ-11 (SPEC.md): SM-5's falsifiable floor — "≥N fresh visitors who heard
 about the arcade and walked in unaided, counted from aggregate droplet
@@ -123,3 +123,21 @@ visitor-floor row (`core/tuning.test.ts` pins its absence), and the seat
 is recorded here as owner-pending. When the lead returns an N, it lands
 in `core/tuning.ts` as ONE named row with the counting posture restated;
 nothing else in Story 3.7 waits on it.
+
+**Decided by the owner 2026-12-06** (inbox `U-16`, answered `--by owner --via
+attended`, answer_ref `2026-12-06T18:19:04Z#53`): **N = 1 fresh unaided visitor
+within 30 days of public launch.** Measurement posture: aggregate daily distinct
+salted-source counts, no per-visitor records (NFR-5). The floor is only
+*evaluable* after the OQ-9 public-launch gate.
+
+Two rows were filed when the number came back, because deciding N did not make
+SM-5 measurable:
+
+- `DW-133` — the N is not landed yet: this section's own recipe (one named
+  `core/tuning.ts` row + the counting posture restated) is unstarted, and
+  `core/tuning.test.ts` still pins the row's **absence**, so the pin flips with it.
+- `DW-134` — no visitor-counting surface exists anywhere, and OQ-11's
+  "heard about the arcade and walked in unaided" clause is not something a log can
+  answer. Fix order is: restate the floor in measurable terms through the owning
+  spec skill (never a hand edit to `SPEC.md`), then land a leg or scheduled job
+  that produces the aggregate count with no per-visitor storage.
