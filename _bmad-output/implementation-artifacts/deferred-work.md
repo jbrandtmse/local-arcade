@@ -715,3 +715,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-3.13 Review Triage Log; --store grows unbounded; droplet is disposable per NFR-6 but disk hygiene needs an explicit policy (prune leg or documented retention)
 - 2026-12-05T05:20:53Z status=routed owner=burndown by=cr note=reopen_if first production report traffic or a 3.15 deploy decision adopts it
 - 2026-12-05T19:39:06Z owner=3-16-epic-3-burn-down by=burndown note=chartered_3.16;report-store retention posture (prune leg or documented bounded store) — how stored data is kept is veto_window class: decided with a report through the 3.16 spec gate
+
+### DW-111: stale .gitattributes EOL-pinning comments outside Story 3.16's binding allow-list: ci/ci-config.test.ts header claims .gitattributes pins only *.ts plus _bmad scripts - imprecise after DW-95 added *.mjs/*.json/*.yml rows; games/moon-patrol/presentation/adapter.test.js:282 repeats it. Comment-prose fix only, zero behavior.
+- source: Story 3.16 implement (spec deferred[]) | severity: low | fix-risk: low | footprint: ci/ci-config.test.ts; games/moon-patrol/presentation/adapter.test.js
+- evidence: spec-3-16 frontmatter deferred[]; both comments pre-date the DW-95 rows landed at 861bbec
+- 2026-12-05T23:25:50Z status=routed owner=burndown by=unattended note=harvested from spec deferred[] at the 3.16 dev_complete gate 2026-12-05; drains at the next epic's ledger_load or a future burndown
