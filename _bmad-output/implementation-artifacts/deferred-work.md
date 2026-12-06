@@ -577,6 +577,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-3-4 deferred item 5; ci/layout-lint.mjs --root has no config-override seam
 - 2026-12-01T20:59:20Z status=routed owner=burndown by=harvest note=cheap seam at the tool; closable in-epic at burndown
 - 2026-12-05T19:39:04Z owner=3-16-epic-3-burn-down by=burndown note=chartered_Epic-3-burn-down_3.16;slot-config override seam at ci/layout-lint.mjs + red-aisle refusal walked at exit 1 (room-full/pinball-full legs stand; aisle-lint is the missing term)
+- 2026-12-06T12:29:27Z status=resolved-by:3-16-epic-3-burn-down by=cr note=CR CODE 085a96b certified at cr-2 pass (cr-1 pass adopted, stall d4821fe); witnesses W1-W10 + ruling-14 ssh-plant cited in spec Verification CR addendum; census 1071/1071
 
 ### DW-88: layoutRoom missing-Manifest-view refusal is reason-coded room-full (headline misstates cause)
 - source: spec-3-4-the-layout-system-placement-is-a-pure-build-time-function | severity: low | fix-risk: low | footprint: in-story
@@ -622,6 +623,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: QA M-D line in tests/test-summary.md; CR pass 2 verified all 7 restores sha256sum-identical with the idiom; blob set already LF-normalized
 - 2026-12-02T08:43:27Z status=routed owner=burndown by=cr note=one-line hygiene fix (*.mjs,*.json,*.yml text eol=lf) pins checkout shape; repo-wide checkout-behavior change = owner call, not a review-stage patch; next tooling story or owner
 - 2026-12-05T19:39:04Z owner=3-16-epic-3-burn-down by=burndown note=chartered_3.16;extend text-eol-lf pins to .mjs/.json/.yml;blob set already LF-normalized;checkout-shape witness leg lands with it
+- 2026-12-06T12:29:27Z status=resolved-by:3-16-epic-3-burn-down by=cr note=CR CODE 085a96b certified at cr-2 pass (cr-1 pass adopted, stall d4821fe); witnesses W1-W10 + ruling-14 ssh-plant cited in spec Verification CR addendum; census 1071/1071
 
 ### DW-96: Sit-down comfort/play-view numbers (shell dims, seated eye height, play-standoff, zoom ramp ticks, dominance floor) are provisional named constants at named-constant tier (DW-60 precedent); finals belong to 3.7's one-config threshold pass
 - source: 3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife spec frontmatter deferred | severity: low | fix-risk: low | footprint: in-epic
@@ -667,6 +669,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: leg + tuning.ts row comment state the boundary; pre-named witness line reworded at review to what the probe enforces
 - 2026-12-03T09:10:34Z status=routed owner=burndown by=implement note=settle = reword NFR-9/matrix (planning artifact - owning skill only) OR seat an L3 by-eye flash line; UNVERIFIED per spec
 - 2026-12-05T19:39:04Z owner=3-16-epic-3-burn-down by=burndown note=chartered_3.16;L3 by-eye flash line seated in docs/l3-room-walk.md beside the named seats; NFR-9/matrix reword (planning artifact, owning-skill-only) explicitly OUT of scope this pass
+- 2026-12-06T12:29:28Z status=resolved-by:3-16-epic-3-burn-down by=cr note=CR CODE 085a96b certified at cr-2 pass (cr-1 pass adopted, stall d4821fe); witnesses W1-W10 + ruling-14 ssh-plant cited in spec Verification CR addendum; census 1071/1071
 
 ### DW-103: card-font leg is census-1-shaped: aggregate rows vs single sheet (l2-audit.mjs:860-863) and per-card model vs aggregate measured (:866-871) false-red at census>=2; contradicts 3.7 frontmatter zero-harness-change-at-3.9
 - source: 3-7-cr | severity: low | fix-risk: low | footprint: tools/l2-audit.mjs card-font leg
@@ -685,6 +688,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec:173 pre-named list vs Auto Run Result witness list
 - 2026-12-03T12:31:44Z status=routed owner=burndown by=cr note=first scheduled-run pass or next story touching those legs
 - 2026-12-05T19:39:05Z owner=3-16-epic-3-burn-down by=burndown note=chartered_3.16;run the two pre-named clone witnesses (WebGL2-less probe-removal, reduced-motion seed mutation) against the l2-audit legs and cite them
+- 2026-12-06T12:29:28Z status=resolved-by:3-16-epic-3-burn-down by=cr note=CR CODE 085a96b certified at cr-2 pass (cr-1 pass adopted, stall d4821fe); witnesses W1-W10 + ruling-14 ssh-plant cited in spec Verification CR addendum; census 1071/1071
 
 ### DW-106: Run identity (gameId, openTick) is per-BOOT: a crash between a flip-seal and the next cadence flush lets boot-2's tick-0 attract row upsert OVER boot-1's sealed tick-0 row - evidence silently replaced, not merged
 - source: Story 3.11 CR (triage observation a) | severity: med | fix-risk: high | footprint: in-epic core/storage.ts + recorder identity
@@ -697,6 +701,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-3.11 Review Triage Log 2026-12-04 observation (b) named one site; cr-2 verification found three; house cure = stripComments from ci/scan-support.mjs (DW-66 law, ScannerDesyncError DW-73)
 - 2026-12-04T14:16:20Z status=routed owner=burndown by=cr note=adjudicated by lead at Story 3.11 cr_complete; fold into the scan-support burndown list, all three sites
 - 2026-12-05T19:39:05Z owner=3-16-epic-3-burn-down by=burndown note=chartered_3.16;fold the three legacy naive comment-strip sites in core/main-glue.test.ts (:470/:643/:782) to ci/scan-support.mjs stripComments per the DW-66 law
+- 2026-12-06T12:29:28Z status=resolved-by:3-16-epic-3-burn-down by=cr note=CR CODE 085a96b certified at cr-2 pass (cr-1 pass adopted, stall d4821fe); witnesses W1-W10 + ruling-14 ssh-plant cited in spec Verification CR addendum; census 1071/1071
 
 ### DW-108: cross-engine replay parity measured only between two V8 instances (Node + headless Chrome via CDP); non-V8 families (SpiderMonkey/JSC) unmeasured - add a non-V8 engine carrier if browser-family expansion enters deployment scope
 - source: 3.12 CR triage item 4 | severity: low | fix-risk: low | footprint: tools/tests
@@ -715,6 +720,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: spec-3.13 Review Triage Log; --store grows unbounded; droplet is disposable per NFR-6 but disk hygiene needs an explicit policy (prune leg or documented retention)
 - 2026-12-05T05:20:53Z status=routed owner=burndown by=cr note=reopen_if first production report traffic or a 3.15 deploy decision adopts it
 - 2026-12-05T19:39:06Z owner=3-16-epic-3-burn-down by=burndown note=chartered_3.16;report-store retention posture (prune leg or documented bounded store) — how stored data is kept is veto_window class: decided with a report through the 3.16 spec gate
+- 2026-12-06T12:29:29Z status=resolved-by:3-16-epic-3-burn-down by=cr note=CR CODE 085a96b certified at cr-2 pass (cr-1 pass adopted, stall d4821fe); witnesses W1-W10 + ruling-14 ssh-plant cited in spec Verification CR addendum; census 1071/1071
 
 ### DW-111: stale .gitattributes EOL-pinning comments outside Story 3.16's binding allow-list: ci/ci-config.test.ts header claims .gitattributes pins only *.ts plus _bmad scripts - imprecise after DW-95 added *.mjs/*.json/*.yml rows; games/moon-patrol/presentation/adapter.test.js:282 repeats it. Comment-prose fix only, zero behavior.
 - source: Story 3.16 implement (spec deferred[]) | severity: low | fix-risk: low | footprint: ci/ci-config.test.ts; games/moon-patrol/presentation/adapter.test.js
