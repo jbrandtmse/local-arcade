@@ -731,3 +731,104 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-16-epic-3-burn-down.md (CR tier) | severity: med | fix-risk: low | footprint: in-epic
 - evidence: CR 3.16 grep confirms all three sibling files still carry the naive .replace strip (no stripComments import); DW-107's DW-66 harm class (a // or /* pair inside a string literal hides a banned pattern from a ban leg) is reachable there the same way; no wrong-strip harm observed today
 - 2026-12-06T10:18:43Z status=routed owner=burndown by=cr note=found at CR tier 2026-12-06; fix = fold the sites to ci/scan-support stripComments + extend the self-scan idiom per file; out of Story 3.16 allow-list (gate ruling 5)
+
+### DW-113: cabinetType is not frozen per id: a refurbished row that changes it relocates the cabinet across builds, all ladder legs stay green, and boot dies at shellForType
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: high | fix-risk: low | footprint: cross-epic
+- evidence: core/room/layout.ts:363 branches wall/pinball pool on the live Manifest view; tools/gen-placements.mjs:56-95 gives ONE view per id applied to every row; ci/layout-lint.mjs:342 compares only within the same replay; docs/game-authoring.md:139 freezes only id; core/room/cabinets.ts:343-347 throws for pinball
+- 2026-12-06T13:55:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-A HIGH. Minimal fix: content-freeze check (cabinetType immutable per id) at ledger-validate or the candidate tie, plus a layout/gen-placements leg planting a refurbish that changes type and asserting the old slot. Verified by the lead against source 2026-12-06.
+
+### DW-114: Removal runbook contradicts the Manifest-view law: 'row first, then delete' is documented, but deleting a removed winner's games/<id>/ leaves every later build fatal at collectManifestViews — the delete step is un-witnessed
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: tools/ledger-validate.mjs:25-26 prose vs tools/gen-placements.mjs:67-71 fatal + ci/layout-lint.test.ts:397-414 pinning that exact state exit 1; tools/lifecycle-e2e.test.ts never deletes (rmSync only at fixture teardown :83)
+- 2026-12-06T13:55:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-A MED. Two lawful resolutions, pick one: exempt removed-winner ids from the view law, or drop the 'then delete' sentence and require departed trees to persist. Then a leg that deletes and regenerates green.
+
+### DW-115: The 3.16 --slot-config guard validates shape but not room bounds: an out-of-room slot facing outward gets Infinity aisle clearance and PLACES green, falsifying the in-code law comment
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: ci/layout-lint.mjs:176-232 shape-only guard; core/room/layout.ts:181 'Infinity is impossible: the facing wall always bounds it' vs the wholly-behind skip at :192/:197; accept witnesses already place at center {0,0} with no wall (layout-lint.test.ts:327,350-353)
+- 2026-12-06T13:55:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-A MED-LOW. Fix: bound slot centers to AISLE_ROOM and require distinct per-pool indices in the guard; add the out-of-room falsifier.
+
+### DW-116: Story 3.16's argv ruling landed in one of four sibling gate tools, splitting the declared ci/gate sibling argv law into two postures
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: ci/layout-lint.mjs:70-117 has the positional classifier + unknown-flag + value-looks-like-flag + give-twice guards; tools/gen-placements.mjs:106 and tools/ledger-validate.mjs:213 still use args.indexOf('--root'), gen-registry/ledger-append alike (a mistyped --root value silently becomes './--out')
+- 2026-12-06T13:55:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-A LOW. Fix: hoist the classifier into a shared helper, adopt in the three siblings, pin one parser in ci/ci-config.test.ts.
+
+### DW-117: room-layout.md's marquee-sightline law (every marquee visible from >=2 circulation-loop positions) has no executable leg anywhere
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: med | footprint: cross-epic
+- evidence: _bmad-output/specs/spec-local-arcade/room-layout.md:30 vs a repo-wide grep: 'sightline' occurs only in core/audio/occlusion.ts, core/room/atmosphere.ts, core/room/collision-volumes.ts — point-pair samples, never a per-cabinet loop sweep
+- 2026-12-06T13:55:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-A LOW (verification gap). The quantifier matters exactly as placements grow (Epic 4 roster). Fix: a l2-audit or room-qa leg enumerating loop waypoints asserting >=2 clear sightlines per marquee.
+
+### DW-118: No shared test-harness helper: 30 test files each roll their own mkdtemp scaffolding, so the hermetic temp-repo/ingest harness is re-derived and separately hardened ~30 times
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: med | footprint: in-epic
+- evidence: grep census over the epic-3 tree: 30 test files contain mkdtemp; 101 test files total, 22 named *-qa.test.*; Epic-3 churn is dominated by harness mass (tools/l2-audit.mjs 1062 added)
+- 2026-12-06T13:59:37Z status=routed owner=burndown by=retro note=Epic-3 retro aggregate view (duplication map). Extract one helper (temp repo + spawn-gate + byte-exact restore) and migrate the qa-tier files to it; each copy currently re-decides teardown, EOL and listener-disarm on its own.
+
+### DW-119: DW-73 law was never ported to the ban gate: ci/lint-bans.mjs scanTokens returns its token list without ever inspecting the open-template frame stack, so an unclosed substitution silently blinds the banned-API walk
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: high | fix-risk: low | footprint: in-epic
+- evidence: ci/lint-bans.mjs:251-307 (openSubsts never checked at EOF or guard exhaustion; return toks) vs ci/scan-support.mjs:44-50 plus :165-180 throwing ScannerDesyncError for exactly this; ci/lint-bans.test.ts has 0 desync witnesses
+- 2026-12-06T14:32:27Z status=routed owner=burndown by=retro note=Epic-3 retro seam-C HIGH. LEAD REPRODUCED 2026-12-07: a fixture sim with an unclosed template substitution followed by Date.now() makes node ci/lint-bans.mjs --root fixture --game evil exit 0 printing NOTHING; the same Date.now() alone reds no-date-now (exit 1). Fix: reuse the scan-support walk or check openSubsts at walk end and fail loud; add the desync witness to lint-bans.test.ts.
+
+### DW-120: sealed-check egress net is narrower than the sealed law in two ways: an aliased or receiver-bracketed fetch passes, and script-navigation egress is not in the vocabulary at all
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: high | fix-risk: low | footprint: in-epic
+- evidence: ci/sealed-check.mjs:45 fetch rule is the regex for a bare fetch( call, while lint-bans bans the call FORMS at :518-607 (games only); PRIMITIVES at :44-55 carry no window.open, no location assignment, no meta-refresh; the nginx CSP does not govern script-initiated top-level navigation
+- 2026-12-06T14:32:27Z status=routed owner=burndown by=retro note=Epic-3 retro seam-C HIGH plus seam-B MED-LOW, merged into one row. LEAD REPRODUCED: a dist fixture with a bracketed window fetch of an outside URL gives sealed-check exit 0 (dist GREEN); the same file with a plain fetch call gives exit 1. Fix: match fetch by name with the call-shape classes lint-bans already knows, and add the navigation primitives to the vocabulary (or a core/games scan leg).
+
+### DW-121: The vite-modulepreload-shim exception recognizer is looser than its own comment: any .ep token within 300 chars before a fetch of an href expression classifies that call as the shim
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: ci/sealed-check.mjs:60 plus :80-94 (a .ep complete-token test over a 300-char lookback window, never bound to the call site); the law is ARCHITECTURE-SPINE.md:183 (exactly one named exception)
+- 2026-12-06T14:32:27Z status=decision-pending owner=burndown by=retro note=Epic-3 retro seam-C MED. LEAD REPRODUCED: a planted guard-then-fetch pair in an unrelated dist asset gives dist GREEN with exceptions vite-modulepreload-shim x1. OWNER CALL NEEDED: tighten the recognizer to bind the guard to the call, OR amend spine AD-18 through bmad-architecture to name the accepted shape. Unattended does not edit planning artifacts, so this row waits on the decision sheet.
+
+### DW-122: rng-call-site laws (call rng only inside tick; the rng cursor lives inside snapshot) have no executable leg anywhere, and twin determinism is structurally blind to both
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: docs/game-authoring.md:58,59-68,176 and ARCHITECTURE-SPINE.md:257 state them; ci/lint-bans.mjs:110 bans only Math.random; core/contract/wrapper.ts:247-253 reseeds on autoplay so both twins consume an identical rng sequence regardless of snapshot contents; core/contract/replayer.ts:228-231 re-drives from seed plus input changes, never from a mid-run snapshot
+- 2026-12-06T14:32:27Z status=routed owner=burndown by=retro note=Epic-3 retro seam-C MED. The reviewer ran an L1-GREEN fixture sim with rng outside tick and a cursorless snapshot; the lead confirmed the absence of any leg by reading the gate sources but did not re-run that fixture. Fix: a lint-bans rule for rng calls outside tick bodies, or a conformance probe that re-instantiates from a mid-run snapshot.
+
+### DW-123: No leg enforces the no-timers / no-rAF / no-state-mutating-promises rule, while the builder doc own section 8 header claims every line of it is a lint rule
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: docs/game-authoring.md:169 and :175 plus :116; a grep for setTimeout, setInterval, requestAnimationFrame across ci/*.mjs returns zero hits; core/contract/wrapper.ts:193-200 reddens only writes to gated state
+- 2026-12-06T14:32:27Z status=routed owner=burndown by=retro note=Epic-3 retro seam-C MED. Fix: a global-family ban of the timer and rAF names in both halves, matching the doc claim; or correct the doc and record the gap honestly.
+
+### DW-124: Three L2 atmosphere legs cannot fail on empty or degenerate rows: no measured-row census, against the audit own anti-vacuous-green posture
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: tools/l2-audit.mjs:742-775 flashes-rate, :778-787 visual-order, :790-800 light-reach-attribution iterate whatever arcadeDebug.atmosphere returns (an empty array means the loops never run, find returns undefined, NaN comparisons are false) vs the door-front and street-floor legs that do demand their data at :216-224
+- 2026-12-06T14:32:27Z status=routed owner=burndown by=retro note=Epic-3 retro seam-C MED. Fix: census the rows each leg measured and cite the count, red when zero or when a required field is missing.
+
+### DW-125: The registration ladder runs the bundle-tier gates only if a stale local dist directory happens to exist, and bare-globals egress (WebTransport, Worker, importScripts, dynamic import) passes every ladder leg a sim can reach
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: med | footprint: in-epic
+- evidence: tools/ledger-append.mjs:145-154 (sealed-check plus L2 pushed only under an existsSync on dist); ci/lint-bans.mjs bans fetch and storage only; ci/l1-gate.mjs:67 poisons five globals at runtime only; ci/depcheck.mjs:160-177 gates specifiers, so a bare global needs no import
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-C MED. Fix: build-then-register in the ladder (or refuse registration when dist is absent), and extend the sim-path ban family to the ten bundle-tier primitives.
+
+### DW-126: Slept-through runs are recorded but cannot be replay-verified, and the runbook makes replay-verify the gate on the store only clear
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: high | fix-risk: med | footprint: cross-epic
+- evidence: core/loop.ts:31-38 plus :91-98 (the advance latch skips instance tick and events) with the core/wake.ts:103 pulse law and core/tuning.ts:76 IDLE_PULSE_PERIOD_TICKS=120; core/recorder.ts:296-317 samples at absolute cadence while kernel systems keep running; core/recorder.ts:63-81 RunRecording has no gap or sleep field; core/contract/replayer.ts:276 drives openTick+1 through endBound contiguously; deploy/README.md:73-90 makes per-file replay-verify the precondition of the clear
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B HIGH. Source-verified by the lead. The reviewer executed a divergence repro (continuously-awake ok=true endReason=final; gated ok=false endReason=diverged); the lead did not re-run that repro. Collateral: core/claim-check.ts:203-210 stages a watch that cannot reproduce, and core/replay.ts:209-257 never compares recorded samples. SPEC CAP-18 scopes bit-exact replay to continuously-awake instances, so the fix is either a row tag or exemption in the runbook plus an advanceSpans field, or a leg that records across setAdvance(false) and asserts the outcome. A grep shows setAdvance appearing only in loop.test.ts and wake.test.ts.
+
+### DW-127: The runbook verify-then-clear is not wired: the replay loop aggregates no status, a failed or empty pull verifies vacuously, and the clear is a separate ungated command that then deletes unverified reports
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: high | fix-risk: low | footprint: in-epic
+- evidence: deploy/README.md:86-101 (a for-loop over evidence rec files with no set -e and no failure aggregation; the find delete clear sits in its own block) vs the append-only-never-deletes law at :74-76 and :110-112, which names vacuity only for the re-pull half; tools/deploy-posture-qa.test.ts:424-428 and :610-612 pin prose phrases, not the wiring
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B HIGH. The reviewer executed the verbatim block in bash; the lead read both blocks and confirmed the shape. Fix: gate the clear on a pull that exited 0 and a replay loop with no nonzero exit, in one block the QA exec leg can run.
+
+### DW-128: deploy/README.md is the one file the EOL law did not pin: it carries CR in the builder worktree, and its only consumer pastes its lines into bash
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
+- evidence: git check-attr text eol on deploy/README.md gives text unspecified and eol unspecified; .gitattributes:24-26 pins only mjs, json and yml; tools/deploy-posture-qa.test.ts:45-47 normalizes CRLF so the suite survives on this box
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B MED. LEAD VERIFIED the check-attr output. shopt -s nullglob with a trailing CR is an invalid option, so the runbook first line fails when pasted. Fix: one md text eol=lf row (or pin deploy md files) plus a re-checkout of the stale worktree bytes that .gitattributes:15-19 already acknowledges.
+- 2026-12-06T14:41:20Z note=same-class-gap-confirmed-at-retro-time: .gitattributes pins *.yml not *.yaml, so sprint-status.yaml plus every cycle-log and ledger .md float too (git emits LF-to-CRLF warnings on each of these four files at this very commit); the pin fix should cover md and yaml, not md alone
+
+### DW-129: Ingest report filenames ride a process-local seq plus Date.now, so two reports in the same epoch millisecond around a restart collide and writeFileSync truncates the earlier one - a silent overwrite under a never-overwrite law
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: services/report-ingest/server.mjs:226 (a process-local fileSeq counter), :255-259 (name is gameId, Date.now, fileSeq), :398-400 (writeFileSync truncates); the law at :50-58 and deploy/README.md:74-76; RestartSec=2 in the unit makes it near-unreachable under systemd, reachable in hand runs and tests
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B LOW. Fix: open with the wx flag and retry, or derive the seq persistently.
+
+### DW-130: provision.sh enables the ingest unit before any deploy creates the ledger its ExecStart requires, so Restart=always crash-loops in that window
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: deploy/provision.sh:60-63 (install, daemon-reload, enable) vs deploy/systemd/arcade-report-ingest.service ExecStart requiring the ledger path, with Restart=always and RestartSec=2 at :23-25; the ledger arrives only with the first deploy rsync (deploy/deploy.sh:59-62)
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B LOW. Fix: gate the unit on a first-deploy marker, or create the ledger at provision.
+
+### DW-131: The deploy job re-verify writes dist/sealed-report.json into the tree that is then rsynced, so one shipped byte was never in the scanned set
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: ci/sealed-check.mjs:37 REPORT_NAME plus the write at :163 during the deploy re-verify (.github/workflows/deploy.yml:71); deploy/deploy.sh:49 rsyncs dist; ci/sealed-check.mjs:102 notes that an assets copy still gets scanned
+- 2026-12-06T14:32:28Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B LOW. Harmless content, but the law is sync these exact verified bytes. Fix: exclude it in rsync, or write the report outside dist.
+
+### DW-132: core/recorder.ts states the opposite capture alignment from the shipped loop, and replayer.ts cites it as if agreeing
+- source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: low | fix-risk: low | footprint: in-epic
+- evidence: core/recorder.ts:17-20 (the kernel orders the recorder system FIRST, capture runs before every sim-tick) vs core/loop.ts:129-131 (kernel systems run last, AD-23 fixed order); core/contract/replayer.ts:13-19 describes the production order while citing recorder.ts:16-23
+- 2026-12-06T14:32:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-B LOW, the comment-truth class three Epic-3 CR passes filed against. The consequences coincide today via the one-tick write-consume offset, and loop.test AC7(v) pins systems-last. Fix: correct the recorder header; a leg pinning capture-before-tick would be the wrong fix.

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-20-2026 20:55
-last_updated: '12-06-2026 04:41'
+last_updated: '12-06-2026 06:39'
 project: local-arcade
 project_key: NOKEY
 tracking_system: file-system
@@ -77,7 +77,7 @@ development_status:
   3-14-liveness-tiers-the-room-scales-while-the-law-holds: done
   3-15-the-public-posture-one-sealed-bundle-to-one-droplet: done
   3-16-epic-3-burn-down: done
-  epic-3-retrospective: optional
+  epic-3-retrospective: done
 
   epic-4: backlog
   4-1-vendor-the-table-set-and-wrap-it-the-contract-wraps-foreign: backlog
@@ -129,3 +129,86 @@ action_items:
     owner: "lead"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-11-26.md"
+  - id: "epic-3-retro-item-1-port-the-desync-posture-into-the-ban-gate"
+    epic: 3
+    action: "Port ci/scan-support.mjs load-bearing-frame posture into ci/lint-bans.mjs
+      (assert openSubsts empty at end of walk, or reuse the shared walk) and land
+      the desync witness in ci/lint-bans.test.ts. Rows: DW-119."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-2-widen-the-sealed-egress-vocabulary"
+    epic: 3
+    action: "Match fetch by name with the call-shape classes lint-bans already knows,
+      and add navigation primitives (window.open, location assignment, meta-refresh)
+      to ci/sealed-check.mjs PRIMITIVES. Rows: DW-120."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-3-decide-shim-recognizer-or-spine-ad-18"
+    epic: 3
+    action: "Owner call: tighten the vite-modulepreload-shim recognizer so the .ep
+      guard must belong to the call, or amend spine AD-18 via bmad-architecture to
+      name the accepted shape. Rows: DW-121 (decision-pending)."
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-4-settle-the-slept-through-recording-posture"
+    epic: 3
+    action: "Before anything else leans on replay: add an advanceSpans-shaped field
+      plus a runbook exemption for gap-bearing rows, or land a leg that records across
+      setAdvance(false) and asserts the outcome. Cross-epic. Rows: DW-126."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-5-wire-runbook-verify-then-clear"
+    epic: 3
+    action: "Make the pull-verify-clear runbook one gated block (pull exit 0 and replay
+      loop with no nonzero exit) that the deploy-posture exec leg can run, and pin
+      *.md text eol=lf so the runbook is pasteable. Rows: DW-127, DW-128."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-6-freeze-cabinettype-and-settle-the-removal-law"
+    epic: 3
+    action: "Freeze cabinetType per id across ledger revisions, and decide which removal
+      law wins (exempt removed-winner ids from the Manifest-view law, or drop the
+      then-delete step); land legs for both. Rows: DW-113, DW-114."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-7-bound-the-slot-config-guard-to-the-room"
+    epic: 3
+    action: "Validate room bounds, not only record shape, in the 3.16 --slot-config
+      guard; correct the core/room/layout.ts:181 comment that calls Infinity impossible;
+      reject duplicate index within a pool. Rows: DW-115."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-8-grow-the-laws-with-no-leg-batch"
+    epic: 3
+    action: "Land legs for: rng call sites plus snapshot cursor, timers/rAF bans,
+      the marquee-sightline sweep, a measured-row census on the three L2 atmosphere
+      legs, and build-then-register in the append ladder. Rows: DW-117, DW-122, DW-123,
+      DW-124, DW-125."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-9-hoist-one-argv-parser-and-clear-the-low-batch"
+    epic: 3
+    action: "One argv parser across the four sibling gate tools, plus collision-safe
+      ingest report filenames, provision-vs-ledger ordering, sealed-report.json out
+      of the shipped tree, and the core/recorder.ts header correction. Rows: DW-116,
+      DW-129, DW-130, DW-131, DW-132."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-retro-item-10-name-the-whole-sibling-set-and-leg-every-prose-law"
+    epic: 3
+    action: "Process lesson for the run: a convention ruling names its whole sibling
+      set in the story acceptance bullets; a seam guard guards the law not the record
+      shape; every law carried in prose or a comment gets a leg. Rows: cross-cutting
+      (DW-113, DW-115, DW-116, DW-117, DW-119, DW-120, DW-123)."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
