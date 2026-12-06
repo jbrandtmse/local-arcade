@@ -246,6 +246,79 @@ test("--slot-config usage exits 2 NAMED: the flag without its value (the guard a
   assert.match(dup.stderr, /repeats slot id/);
 });
 
+// QA (Story 3.16, dev-gate ruling 12): fresh-eyes re-walk of the three
+// --slot-config guard families the review pass added (record-shape,
+// unknown-key, duplicate-id). The implement usage leg above walks ONE
+// instance per family; this pair walks each record-shape SUB-CONDITION the
+// guard's clause list names, walks the families on the pinballSlots key too
+// (the seen-id Set and shape loop live inside the per-key loop - a
+// wall-only guard passes that leg and reddens here), walks the key
+// citation's exactness, and pins the guards' ACCEPT half (valid pools
+// reach the placement verdict, never exit 2). Exit surface only: the
+// tool's own process, never a library call.
+test("QA (3.16) the record-shape guard walked clause by clause at the exit surface: field-less record, facing-absent record, non-integer index, string coordinate, empty footprint, string depth, string entry, null entry, and a field-less record under pinballSlots ALL exit 2 citing the pool key + the slot-config.ts shape law; a non-array pool ({} or null) exits 2 NAMING the key (mutation: change `if (!shaped)` to `if (false && !shaped)` in ci/layout-lint.mjs and the garbage records flow into layoutRoom - crash-stack or NaN-envelope verdict at exit 1, never the named exit 2 - these asserts go RED; restored byte-exact, hash == HEAD blob)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  const valid = { id: "FA", wall: "back", index: 0, center: { x: 0, z: 0 }, facing: { x: 1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } };
+  const cases: Array<[string, unknown]> = [
+    ["field-less", { wallSlots: [{ id: "FA" }] }],
+    ["facing-absent", { wallSlots: [{ ...valid, facing: undefined }] }],
+    ["non-integer index", { wallSlots: [{ ...valid, index: 1.5 }] }],
+    ["string coordinate", { wallSlots: [{ ...valid, center: { x: "0", z: 0 } }] }],
+    ["empty footprint", { wallSlots: [{ ...valid, footprint: {} }] }],
+    ["string depth", { wallSlots: [{ ...valid, footprint: { alongWall: 0.7, depth: "0.6" } }] }],
+    ["string entry", { wallSlots: ["FA"] }],
+    ["null entry", { wallSlots: [null] }],
+    ["pinballSlots field-less", { pinballSlots: [{ id: "P1" }] }],
+  ];
+  cases.forEach(([label, doc], i) => {
+    const file = path.join(dir, `shape-${String(i)}.json`);
+    writeFileSync(file, JSON.stringify(doc));
+    const res = runLint(dir, ["--game", "mini", "--slot-config", file]);
+    assert.equal(res.status, 2, `${label}: operator error, never a verdict\n${res.stderr}`);
+    assert.match(res.stderr, /holds a record outside the slot-config\.ts shape/, `${label}: the citation names the shape law (usage-vs-verdict line; mutation: reword it into a placement sentence and the operator loses the exit-2 posture, red here)`);
+  });
+  {
+    let i = 0;
+    for (const doc of [{ wallSlots: {} }, { pinballSlots: null }]) {
+      const file = path.join(dir, `pool-${String(i)}.json`);
+      i += 1;
+      writeFileSync(file, JSON.stringify(doc));
+      const res = runLint(dir, ["--game", "mini", "--slot-config", file]);
+      assert.equal(res.status, 2, `non-array pool ${JSON.stringify(doc)}: operator error (omit the key to keep the authored pool)\n${res.stderr}`);
+      assert.match(res.stderr, /must be an array of slot records/, "the pool-level refusal is NAMED per key, distinct from the record-level one");
+    }
+  }
+});
+
+test("QA (3.16) the unknown-key and duplicate-id guards at family scope: `pinball_slot` beside a VALID override and a trailing-space `wallSlots ` each exit 2 CITING THE EXACT KEY; a repeated id INSIDE pinballSlots exits 2 (the implement leg walked wallSlots only - a wall-only duplicate guard passes it and reddens here); and the SAME id ACROSS the two pools is NOT a duplicate (per-pool map law): validation passes and the candidate PLACES under the override - the guards' accept half, never exit 2 (mutations: change the unknown-key condition to `if (false)` and a typo'd override silently keeps the authored pool - the run exits 0 placing on authored slots, red here; change `seenIds.has(s.id)` to `false && seenIds.has(s.id)` and the duplicate pool goes last-write - the run exits 0 on a silently wrong placement, red here; each restored byte-exact, hash == HEAD blob)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "mini");
+  const valid = { id: "FA", wall: "back", index: 0, center: { x: 0, z: 0 }, facing: { x: 1, z: 0 }, footprint: { alongWall: 0.7, depth: 0.6 } };
+  const typo = path.join(dir, "typo-key-pin.json");
+  writeFileSync(typo, JSON.stringify({ wallSlots: [valid], pinball_slot: [] }));
+  const t1 = runLint(dir, ["--game", "mini", "--slot-config", typo]);
+  assert.equal(t1.status, 2, "an unknown key is refused even BESIDE a valid override - half an override in force is the silent-drift class this guard exists for\n" + t1.stderr);
+  assert.match(t1.stderr, /unknown key "pinball_slot"/, "the citation names the key byte-exact, JSON-quoted");
+  const space = path.join(dir, "space-key.json");
+  writeFileSync(space, JSON.stringify({ "wallSlots ": [valid] }));
+  const t2 = runLint(dir, ["--game", "mini", "--slot-config", space]);
+  assert.equal(t2.status, 2, "`wallSlots ` (trailing space) is NOT wallSlots (mutation: trim keys before compare and the typo'd key silently keeps the authored pool while the operator believes the override is in force, red here)\n" + t2.stderr);
+  assert.match(t2.stderr, /unknown key "wallSlots "/, "the exact-name compare, quoted in the citation");
+  const dupPin = path.join(dir, "dup-pinball.json");
+  const pinValid = { ...valid, id: "P1", wall: "right" };
+  writeFileSync(dupPin, JSON.stringify({ pinballSlots: [pinValid, { ...pinValid, index: 1 }] }));
+  const t3 = runLint(dir, ["--game", "mini", "--slot-config", dupPin]);
+  assert.equal(t3.status, 2, "the duplicate-id guard runs under pinballSlots too (per-key loop; mutation: move the seenIds Set outside the key loop and a cross-pool false refusal joins the family - wrong law's posture, red at the cross-pool assert below)\n" + t3.stderr);
+  assert.match(t3.stderr, /pinballSlots repeats slot id "P1"/, "the citation names the pool key and the repeated id");
+  const cross = path.join(dir, "cross-pool-id.json");
+  writeFileSync(cross, JSON.stringify({ wallSlots: [valid], pinballSlots: [{ ...valid, wall: "right" }] }));
+  const t4 = runLint(dir, ["--game", "mini", "--slot-config", cross]);
+  assert.notEqual(t4.status, 2, "the same id in DIFFERENT pools is no duplicate (the pools are separate maps in layoutRoom's opts seam)\n" + t4.stderr);
+  assert.equal(t4.status, 0, `bootstrap posture + one valid wall slot: the candidate PLACES under the override - the guards ACCEPT valid pools (anti-vacuity: a guard rejecting every record would pass the exit-2 asserts above only without this one)\n${t4.stderr}${t4.stdout}`);
+  assert.match(t4.stdout, /mini PLACES at FA/, "acceptance is witnessed at the verdict surface, naming the overridden slot");
+});
+
 test("the candidate law is the ledger's own shape law plus the shared Manifest-view law: a path-escape or upper-case --game is a usage exit 2, and an empty-title candidate Manifest cites the generator's own view law at exit 1 (mutation: re-fork a weaker typeof-only candidate check in layout-lint — the same file prints PLACES here and then fatals at the next build: two laws for one rule, red here)", () => {
   const dir = fixtureRoot();
   for (const bad of ["../x", "Bad-Id", "a b"]) {
