@@ -12,11 +12,14 @@ deploy/**/*.conf text eol=lf
 deploy/**/*.service text eol=lf
 # Story 3.16 (DW-95): the .mjs/.json/.yml text surface joins the EOL
 # pins, LF in index AND worktree — tooling and data are diff'd, hashed
-# and byte-compared across platforms, and at this story's verification
-# exactly 19 .mjs/.json/.yml files held w/crlf worktree bytes only
-# because these rows were missing. Every blob is already i/lf (no
-# renormalization, zero blob churn); the w/crlf worktrees flip on
-# re-checkout only. Resolution is witnessed by the git check-attr leg in
+# and byte-compared across platforms. The w/crlf count is a DATED
+# observation, not a live census: at DW-95's verification exactly 19 of
+# these files held w/crlf worktree bytes only because these rows were
+# missing; a single-file re-checkout has since flipped one to w/lf
+# already. Any re-checkout — whole-tree or single file — hands back LF.
+# Every blob was already i/lf (no renormalization, zero blob churn).
+# Resolution AND the index-blob claim are witnessed by the git
+# check-attr leg plus the ls-files + git-show no-\r legs in
 # tools/deploy-posture-qa.test.ts.
 *.mjs text eol=lf
 *.json text eol=lf

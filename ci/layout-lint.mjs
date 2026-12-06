@@ -26,10 +26,21 @@
 //   BOTH the history and the candidate replay. Placement law never
 //   changes — the seam feeds inputs, not decisions (AD-10 purity);
 //   absent keys keep the authored pool, and a no-flag invocation is
-//   byte-identical to today. A missing file, unparseable JSON, an unknown
-//   top-level key, a non-record slot entry, or a repeated slot id exits 2
-//   NAMED (operator error like the other flags), never a verdict — the
-//   seam refuses garbage instead of feeding it to the pure function.
+//   byte-identical to today. A missing file, unparseable JSON, a
+//   non-object document, a non-array pool, an unknown top-level key, an
+//   unknown flag (of ANY dash shape — argv is classified positionally,
+//   so a single-dash typo or a stray positional argument exits 2 NAMED
+//   too, and a flag taken as another flag's value is refused as the
+//   value problem it is), a value flag given twice, a slot record
+//   outside the shape layoutRoom READS (non-empty id, integer index,
+//   finite center, axis-unit facing, positive footprint dimensions —
+//   WallSlot's wall label is never read and never validated), or a slot
+//   id repeated in the document OR against the authored pool the
+//   document does not override (layoutRoom keys ids as ONE last-write
+//   map across both pools, authored records included)
+//   exits 2 NAMED (operator error like the other flags), never a verdict
+//   — the seam refuses garbage instead of feeding it to the pure
+//   function.
 // - Anti-vacuous green: a root with neither arcade-ledger.json nor games/
 //   verifies NOTHING — red (the depcheck root guard, layout edition).
 // - Bootstrap: no ledger but games/ authored = empty history, GREEN with a
@@ -47,6 +58,7 @@ import process from "node:process";
 import { validateLedger } from "../tools/ledger-validate.mjs";
 import { collectManifestViews } from "../tools/gen-placements.mjs";
 import { AISLE_MIN_CLEARANCE, layoutRoom } from "../core/room/layout.ts";
+import { PINBALL_SLOTS, wallSlots } from "../core/room/slot-config.ts";
 
 const REFUSAL_HEADLINE = {
   "room-full": "room full",
@@ -56,20 +68,57 @@ const REFUSAL_HEADLINE = {
 
 function main() {
   const args = process.argv.slice(2);
-  for (const flag of ["--root", "--game", "--op", "--slot-config"]) {
-    const i = args.indexOf(flag);
-    if (i >= 0 && args[i + 1] === undefined) {
-      console.error(`layout-lint: ${flag} requires a value`);
+  const FLAGS = ["--root", "--game", "--op", "--slot-config"];
+  // argv is classified POSITIONALLY (CR 3.16 cr-2: the prefix+indexOf
+  // posture misread a value that looks like a flag as an unknown flag,
+  // silently ignored single-dash typos and stray positionals — the same
+  // authored-pool drift the unknown-key guard refuses at the JSON tier —
+  // and took a flag as another flag's VALUE, resolving the weird
+  // "./--game" root into a verdict-shaped exit instead of named usage):
+  // every token is a known flag or exactly one consumed value.
+  const values = new Map();
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!a.startsWith("-")) {
+      console.error(`layout-lint: unexpected argument ${JSON.stringify(a)} — every argument is one of ${FLAGS.join(" ")} with one value each`);
       process.exit(2);
     }
+    if (!FLAGS.includes(a)) {
+      // A typo'd flag (of any dash shape: -slot-conf, --slot-conf) would
+      // otherwise be silently ignored — an authored-pool verdict handed
+      // back while the operator believes the override is in force.
+      console.error(`layout-lint: unknown flag ${JSON.stringify(a)} — the flags are: ${FLAGS.join(" ")}`);
+      process.exit(2);
+    }
+    if (values.has(a)) {
+      // A value flag given twice silently keeps only the first occurrence
+      // — the operator's second intent drops out (the same half-override
+      // class the unknown-key guard refuses at the JSON tier). Refuse the
+      // operator, NAMED. (CR 3.16 witness; cr-2: the guard binds ALL FOUR
+      // value flags, and the usage legs now walk each — a --slot-config-
+      // only witness let the generic half ship unpinned.)
+      console.error(`layout-lint: ${a} given more than once — one value per flag per run (the first would silently win)`);
+      process.exit(2);
+    }
+    const v = args[i + 1];
+    if (v === undefined) {
+      console.error(`layout-lint: ${a} requires a value`);
+      process.exit(2);
+    }
+    if (v.startsWith("-")) {
+      // A value that looks like a flag is a MISSING value (`--root
+      // --game mini`): refuse it NAMED as the flag's value problem —
+      // never diagnose the value as a flag, never resolve "./--game".
+      console.error(`layout-lint: ${a} value looks like a flag: ${JSON.stringify(v)} — a value is a path or id, never a flag`);
+      process.exit(2);
+    }
+    values.set(a, v);
+    i += 1;
   }
-  const rootIdx = args.indexOf("--root");
-  const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
-  const gameIdx = args.indexOf("--game");
-  const game = gameIdx >= 0 ? args[gameIdx + 1] : undefined;
-  const opIdx = args.indexOf("--op");
-  const op = opIdx >= 0 ? args[opIdx + 1] : "registered";
-  const slotIdx = args.indexOf("--slot-config");
+  const root = path.resolve(values.get("--root") ?? process.cwd());
+  const game = values.get("--game");
+  const hasOp = values.has("--op");
+  const op = values.get("--op") ?? "registered";
 
   // The candidate id is shape-checked like the ledger's own row law and the
   // append tool's: a path-escape or upper-case id is a usage error, not a
@@ -82,7 +131,7 @@ function main() {
   // Story 3.8: the candidate op rides the ledger's own op vocabulary —
   // anything else is a usage error; `--op` without `--game` describes no
   // candidate (the whole-tree replay posture has no row to tie).
-  if (game === undefined && opIdx >= 0) {
+  if (game === undefined && hasOp) {
     console.error("layout-lint: --op requires --game (the op describes the virtual candidate row)");
     process.exit(2);
   }
@@ -97,8 +146,8 @@ function main() {
   // the seam feeds the PURE function's inputs and touches no placement
   // law (AD-10). Usage errors exit 2 NAMED, before any verdict.
   const slotOpts = {};
-  if (slotIdx >= 0) {
-    const slotPath = path.resolve(args[slotIdx + 1]);
+  if (values.has("--slot-config")) {
+    const slotPath = path.resolve(values.get("--slot-config"));
     if (!existsSync(slotPath)) {
       console.error(`layout-lint: --slot-config file not found: ${slotPath}`);
       process.exit(2);
@@ -128,13 +177,34 @@ function main() {
       v !== null && typeof v === "object" && !Array.isArray(v) &&
       typeof v.x === "number" && Number.isFinite(v.x) &&
       typeof v.z === "number" && Number.isFinite(v.z);
+    // Slot ids are ONE id-space across both pools: layoutRoom builds a
+    // single slotById map over [...wallPool, ...pinPool] (layout.ts:298)
+    // and the ownerBySlot claims span pools (:369). A duplicate — within
+    // one pool or across pools — last-writes phantom geometry into that
+    // map, the silently-wrong verdict this family refuses. (CR 3.16: the
+    // per-key Set let cross-pool duplicates through on a "separate maps"
+    // premise the subject contradicts.)
+    const seenIds = new Set();
+    // CR 3.16 cr-2: the authored pool of a key the document does NOT
+    // override rides into that same map (slotOpts keeps the key absent →
+    // layout.ts falls back to the authored records). So the visible
+    // id-space for a PARTIAL override includes the untouched authored
+    // ids: a wallSlots-only document may not reuse P0–P2 (and a
+    // pinballSlots-only one may not reuse B/L/R). Seed the guard with
+    // the authored records of every omitted key — otherwise the dup
+    // guard sees only the document and the last-write phantom ships.
+    if (slotDoc.wallSlots === undefined) {
+      for (const s of wallSlots) seenIds.add(s.id);
+    }
+    if (slotDoc.pinballSlots === undefined) {
+      for (const s of PINBALL_SLOTS) seenIds.add(s.id);
+    }
     for (const key of ["wallSlots", "pinballSlots"]) {
       if (slotDoc[key] !== undefined) {
         if (!Array.isArray(slotDoc[key])) {
           console.error(`layout-lint: --slot-config ${key} must be an array of slot records (omit the key to keep the authored pool)`);
           process.exit(2);
         }
-        const seenIds = new Set();
         for (const s of slotDoc[key]) {
           // Records are fed VERBATIM to layoutRoom, which reads id/index/
           // center/facing/footprint (layout.ts envelope :165–177, fill
@@ -146,15 +216,23 @@ function main() {
             typeof s.id === "string" && s.id.length > 0 &&
             Number.isInteger(s.index) &&
             isXY(s.center) && isXY(s.facing) &&
+            // envelope/aisleClearance branch on Math.abs(facing.x) === 1
+            // (layout.ts:166, :184): a diagonal or zero facing would be
+            // misclassified onto the wrong axis — a wrong verdict, not a
+            // refusal. The authored pools are all axis-unit {±1,0}/{0,±1}.
+            (Math.abs(s.facing.x) === 1 ? s.facing.z === 0 : s.facing.x === 0 && Math.abs(s.facing.z) === 1) &&
             s.footprint !== null && typeof s.footprint === "object" && !Array.isArray(s.footprint) &&
-            typeof s.footprint.alongWall === "number" && Number.isFinite(s.footprint.alongWall) &&
-            typeof s.footprint.depth === "number" && Number.isFinite(s.footprint.depth);
+            // A zero or negative footprint dimension inverts/collapses the
+            // envelope AABB (layout.ts:167–168) — phantom free corridors,
+            // never a named exit.
+            typeof s.footprint.alongWall === "number" && Number.isFinite(s.footprint.alongWall) && s.footprint.alongWall > 0 &&
+            typeof s.footprint.depth === "number" && Number.isFinite(s.footprint.depth) && s.footprint.depth > 0;
           if (!shaped) {
-            console.error(`layout-lint: --slot-config ${key} holds a record outside the slot-config.ts shape (id, integer index, center/facing {x,z} numbers, footprint {alongWall,depth}) — records feed layoutRoom verbatim, never a verdict`);
+            console.error(`layout-lint: --slot-config ${key} holds a record outside the slot-config.ts shape — exactly the fields layoutRoom READS: non-empty id, integer index, finite center/facing {x,z}, axis-unit facing ({±1,0} or {0,±1}), POSITIVE footprint {alongWall,depth} (the WallSlot wall label is never read; PinballSlot has none) — records feed layoutRoom verbatim, never a verdict`);
             process.exit(2);
           }
           if (seenIds.has(s.id)) {
-            console.error(`layout-lint: --slot-config ${key} repeats slot id ${JSON.stringify(s.id)} — the pool map is last-write, a duplicate is a silently wrong verdict`);
+            console.error(`layout-lint: --slot-config ${key} repeats slot id ${JSON.stringify(s.id)} — slot ids are ONE last-write space across BOTH pools INCLUDING the authored pool a partial override does not mention (layout.ts slotById keys the fallback records too), a duplicate anywhere is a silently wrong verdict`);
             process.exit(2);
           }
           seenIds.add(s.id);

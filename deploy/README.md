@@ -77,12 +77,21 @@ this runbook's own cadence: pull (above), replay-verify each file, then
 clear the store dir. A store file is an envelope `{receivedAt,
 recording, tags, ledgerRevision}` and the replay CLI law is one bare
 recording per file (`tools/replay.mjs:29`), so unwrap first — on the
-builder machine, over the pulled copies:
+builder machine, over the pulled copies (the pair is re-runnable — the
+unwrap skips its own `.rec.json` outputs, the replay loop walks exactly
+those outputs, never the envelopes, and the leading `shopt -s nullglob`
+keeps an empty pull a clean no-op instead of a crash on the literal
+glob):
 
 ```
-node -e "const fs=require('fs');for(const f of process.argv.slice(1)){const d=JSON.parse(fs.readFileSync(f,'utf8'));fs.writeFileSync(f+'.rec.json',JSON.stringify(d.recording,null,1))}" ./evidence/*.json
-for f in ./evidence/*.json; do node tools/replay.mjs "$f.rec.json"; done
+shopt -s nullglob
+node -e "const fs=require('fs');for(const f of process.argv.slice(1)){if(f.endsWith('.rec.json'))continue;const d=JSON.parse(fs.readFileSync(f,'utf8'));fs.writeFileSync(f+'.rec.json',JSON.stringify(d.recording,null,1))}" ./evidence/*.json
+for f in ./evidence/*.rec.json; do node tools/replay.mjs "$f"; done
 ```
+
+The evidence dir is builder-side scratch: delete or rotate it once a
+cycle verifies — the block is idempotent per dir, but a kept dir
+accumulates replay sets across store generations.
 
 Then clear the store dir — owner-executed, on the droplet:
 
@@ -98,7 +107,9 @@ between the pull and the clear is in the store when the clear runs, so
 pull again immediately before clearing and clear only once that re-pull
 brings nothing new — or close the window by stopping the unit for the
 clear (`systemctl stop arcade-report-ingest`, clear, `systemctl start
-arcade-report-ingest`).
+arcade-report-ingest`). Mind the vacuity in the first half: a re-pull
+that FAILED also brings nothing new — it is a COMPLETED re-pull that
+licenses the clear, never one that died mid-flight.
 
 ## Droplet rebuild (NFR-6: destroy and reproduce)
 

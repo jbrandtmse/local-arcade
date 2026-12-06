@@ -376,10 +376,24 @@ test("AC4(iv) the rsync'd scripts carry LF in the INDEX (git show :path — no \
   }
 });
 
-test("DW-95 the .mjs/.json/.yml EOL pins join the deploy-era set and RESOLVE: the three whole-tree rows (*.mjs / *.json / *.yml, Story 3.16 — DW-95's fixed row set, not every tracked text type) are pinned, and git check-attr says text: set + eol: lf for a representative path of each (the rows exist AND reach their patterns — the resolution leg is what a row-listing pin cannot witness; every blob is already i/lf, so the law adds zero renormalization: the 19 files that held w/crlf worktree bytes at this story's verification flip on re-checkout only, stated, never asserted against live bytes — an assertion against the current worktree would make the suite checkout-order-dependent, Decided 3) (mutation: delete any row below — the row pin reddens AND that representative's check-attr falls to unspecified, so the resolution leg reddens too — AC2)", () => {
+test("DW-95 the .mjs/.json/.yml EOL pins join the deploy-era set and RESOLVE: the three whole-tree rows (*.mjs / *.json / *.yml, Story 3.16 — DW-95's fixed row set, not every tracked text type) are pinned, and git check-attr says text: set + eol: lf for a representative path of each (the rows exist AND reach their patterns — the resolution leg is what a row-listing pin cannot witness; every blob is already i/lf, so the law adds zero renormalization — the w/crlf count is a DATED observation, never a live census (19 files held w/crlf worktree bytes at DW-95's verification; a single-file re-checkout has since flipped at least one to w/lf — the whole-tree re-checkout flips the rest): the flip rides re-checkout, stated, never asserted against live bytes — an assertion against the current worktree would make the suite checkout-order-dependent, Decided 3; CR 3.16 cr-2: worktree existence is not TRACKEDNESS, and a RESOLVED attribute is not an obeied one — each representative is additionally pinned tracked (git ls-files --error-unmatch) and its INDEX blob carries no \\r (git show :path — the i/lf claim the title states, now witnessed at the index tier) (mutation: delete any row below — the row pin reddens AND that representative's check-attr falls to unspecified, so the resolution leg reddens too — AC2; CR 3.16: delete one of the three representative paths from the worktree and the existsSync pin reddens — check-attr answers attribute questions for NONEXISTENT paths too, so the representative must name a real tracked file or the leg witnesses the rule against a ghost)", () => {
   const attrs = readRepoText(path.join(REPO, ".gitattributes"));
   for (const row of ["*.mjs text eol=lf", "*.json text eol=lf", "*.yml text eol=lf"]) {
     assert.ok(attrs.includes(row), `.gitattributes carries \`${row}\` (DW-95: the tooling + data surface joins the deploy set; mutation: delete the row — the check-attr resolution below reddens with it)`);
+  }
+  for (const rel of ["services/report-ingest/server.mjs", "ci/l1-budgets.json", ".github/workflows/ci.yml"]) {
+    assert.ok(existsSync(path.join(REPO, rel)), `${rel} exists in the worktree (CR 3.16: the check-attr representative below must name a REAL tracked path — mutation: delete this file from the worktree and the leg's resolution evidence is a ghost; RED here; restored via checkout HEAD + hash-object)`);
+    // CR 3.16 cr-2: existsSync proves a WORKTREE file, not a tracked one —
+    // the eol law binds the INDEX blob, and check-attr happily answers for
+    // paths no commit owns. Pin trackedness, then witness the i/lf claim
+    // the title states at its own tier: the committed bytes carry no \\r.
+    try {
+      gitHermetic("ls-files", "--error-unmatch", "--", rel);
+    } catch {
+      assert.fail(`${rel} is not TRACKED — the resolution below would witness the rule against a path no commit owns (witness: git rm --cached one representative, RED here, restored via git reset HEAD + checkout HEAD)`);
+    }
+    const blob = gitHermetic("show", `:${rel}`);
+    assert.ok(!blob.includes("\r"), `the INDEX blob of ${rel} carries no \\r — eol: lf is not merely RESOLVED (the check-attr leg), the committed bytes already obey it (witness: update-index --cacheinfo a CRLF-stamped blob for one representative, RED here, restored with the HEAD blob's own sha)`);
   }
   const out = gitHermetic("check-attr", "text", "eol", "--", "services/report-ingest/server.mjs", "ci/l1-budgets.json", ".github/workflows/ci.yml");
   for (const [rel, label] of [
@@ -403,13 +417,15 @@ test("AC4/AC8 the README is the owner runbook: boundary (owner-executed), the la
   assert.match(text, /nginx -v/, "the live nginx-version proof is the owner's command (Decided 8: repo floor, owner proof)");
 });
 
-test("DW-110 (Story 3.16, Decided 1 ratified): the report store is a DOCUMENTED BOUNDED STORE — the README states the retention law, the never-deletes contract, an EXECUTABLE replay-verify step (unwrap the store envelope, then the real CLI `tools/replay.mjs`), and the explicit clear step (pull -> verify -> clear), and services/report-ingest/server.mjs carries the never-prunes header contract line; content pins, zero behavior change (the store's bound is the owner's runbook cadence, NOT code: a startup/keep-last-N prune would silently destroy reports the owner has not yet pulled — the droplet's ONLY non-reproducible state, README rebuild law). (mutation: delete the README law sentence, the verify-step command, the clear-step command, or the server.mjs contract line and the matching assert below reddens — AC6)", () => {
+test("DW-110 (Story 3.16, Decided 1 ratified): the report store is a DOCUMENTED BOUNDED STORE — the README states the retention law, the never-deletes contract, an EXECUTABLE replay-verify step (unwrap the store envelope, then the real CLI `tools/replay.mjs`), and the explicit clear step (pull -> verify -> clear), and services/report-ingest/server.mjs carries the never-prunes header contract line; content pins, zero behavior change (the store's bound is the owner's runbook cadence, NOT code: a startup/keep-last-N prune would silently destroy reports the owner has not yet pulled — the droplet's ONLY non-reproducible state, README rebuild law). (mutation: delete the README law sentence, the verify-step command, the clear-step command, or the server.mjs contract line and the matching assert below reddens — AC6; rewrite the replay for-loop body to the pre-fix `node tools/replay` shape or delete the unwrap's .rec.json skip guard and the matching assert below reddens — CR 3.16 anchor: the verify-step pin reads the EXECUTABLE for-loop body, a prose citation alone no longer satisfies it; CR 3.16 cr-2: the block's leading `shopt -s nullglob` is pinned too — an EMPTY pull (a quiet day: nothing landed between pull and verify) must be a clean no-op, not a death on the literal `./evidence/*.json` path — planted removal -> RED)", () => {
   const readme = readRepoText(README_PATH);
   assert.match(readme, /DOCUMENTED\s+BOUNDED STORE/, "the README names the settled posture verbatim (Decided 1; mutation: revert to the DW-110 defer sentence and this reddens)");
   assert.match(readme, /NEVER deletes or prunes/i, "the README states the never-deletes contract (planted removal -> RED)");
-  assert.match(readme, /tools\/replay\.mjs/, "the verify step names the REAL replay CLI file — the law's verify half must EXECUTE: `node tools/replay` (no extension) dies MODULE_NOT_FOUND (mutation: drop the .mjs and this reddens)");
+  assert.match(readme, /do\s+node\s+tools\/replay\.mjs\s+"\$f"/, "the verify step's EXECUTABLE for-loop body names the REAL replay CLI file over the unwrap's outputs — the law's verify half must EXECUTE: `node tools/replay` (no extension) dies MODULE_NOT_FOUND (CR 3.16: anchored to the command line, not a prose citation — the pre-fix shape stayed GREEN on a prose mention; mutation: rewrite the loop body to `node tools/replay` and this reddens)");
   assert.match(readme, /JSON\.stringify\(d\.recording/, "the verify step unwraps the store envelope before replay — the CLI law is one bare recording per file (tools/replay.mjs:29) and loadRecording refuses an envelope at gameId (replayer.ts:88) (mutation: delete the unwrap command and the as-written verify REDs here)");
+  assert.match(readme, /if\(f\.endsWith\('\.rec\.json'\)\)continue;/, "the unwrap skips its own .rec.json outputs — the pull -> verify -> clear cadence RE-RUNS the block over the same evidence dir, and re-running must be idempotent (mutation: delete the skip and a re-run dies: the previous outputs parse as envelopes, d.recording is undefined, writeFileSync(undefined) throws — the QA execution leg runs the unwrap over a re-glob and reddens; CR 3.16)");
   assert.match(readme, /find \/srv\/arcade-reports -name "\*\.json" -delete/, "the runbook carries the EXPLICIT clear step — pull, verify, then clear is the whole retention law (planted removal -> RED)");
+  assert.match(readme, /^shopt -s nullglob$/m, "the verify block GUARDS its globs (CR 3.16 cr-2): with the store empty the block re-runs as a no-op instead of handing the unwrap the literal `./evidence/*.json` path and dying at readFileSync — the cadence's quiet-day shape (planted removal of the shopt line -> RED here; the QA exec leg's own evidence-dir handling follows the same law)");
   const server = readRepoText(path.join(REPO, "services", "report-ingest", "server.mjs"));
   assert.match(server, /NEVER deletes or prunes/i, "the ingest's header carries the one never-prunes contract line (Decided 1: header line only, zero behavior change; mutation: delete the line and this reddens — the store law loses its falsifiable seat)");
   assert.match(server, /pull → verify → clear/, "the header names the owner's runbook cadence as the store's bound (the never-split pair: README clear step <-> server.mjs contract line)");
@@ -428,12 +444,16 @@ test("DW-110 (Story 3.16, Decided 1 ratified): the report store is a DOCUMENTED 
 // pull is store -> temp evidence as a plain local copy: the README's scp
 // half is an owner OUTWARD act this suite never execs (Decided 1). Then
 // the README's own commands, extracted VERBATIM from the fenced verify
-// block, run: the `node -e` unwrap and the `for f ... node
-// tools/replay.mjs "$f.rec.json"` replay (argv derived from the parsed
-// line — the leg speaks for the README as written, not for a hand-
-// rewritten equivalent; that distinction IS ruling 12's ask: the pre-fix
-// `node tools/replay` shape passes every DW-110 CONTENT pin and dies
-// only at execution).
+// block, run: the `node -e` unwrap TWICE (the cadence's re-pull half
+// re-runs the block over the same evidence dir — idempotence pinned),
+// and the `for f in ./evidence/*.rec.json; do node tools/replay.mjs
+// "$f"; done` replay — the replay set is a RE-GLOB of the evidence dir
+// after the unwrap, the way the shell expands it (CR 3.16: iterating the
+// names captured BEFORE the unwrap stayed GREEN while the README's
+// literal *.json glob replayed the nonexistent double-suffixed file —
+// the leg speaks for the README as written, iteration set included).
+// That distinction IS ruling 12's ask: the pre-fix `node tools/replay`
+// shape passes every DW-110 CONTENT pin and dies only at execution.
 
 /** Spawn the real ingest over a fresh temp store; resolves on its own
  * "listening on" line (the report-loop-qa readiness idiom). */
@@ -446,14 +466,41 @@ async function spawnIngestRb(): Promise<{ base: string; storeDir: string; close:
   let stderr = "";
   child.stderr.on("data", (d: Buffer) => { stderr += String(d); });
   const base = await new Promise<string>((resolve, reject) => {
-    const deadline = setTimeout(() => reject(new Error(`ingest never announced its port; stderr: ${stderr}`)), 15_000);
+    // CR 3.16 (hermeticity): the reject paths run BEFORE the caller ever
+    // holds the handle — the test's finally never executes for them — so
+    // a failed startup must not leak a live ingest child plus its temp
+    // store for the rest of the suite run.
+    // CR 3.16 cr-2 (lifecycle): the readiness handoff DISARMS the
+    // pre-handoff listeners. The child outlives this promise (the
+    // caller's close() is what kills it), so an armed exit listener
+    // fires post-handoff: reject() is inert on a settled promise, but
+    // bail()'s rmSync of storeDir runs behind the caller's back while it
+    // still holds the handle — the temp-store teardown is the CALLER's
+    // finally's job. And 'error' (an ENOENT-class spawn failure) was
+    // never armed: it lands as an unhandled event and takes the whole
+    // suite down instead of failing one leg.
+    const bail = (msg: string): void => {
+      if (child.exitCode == null && child.signalCode == null) child.kill("SIGKILL");
+      rmSync(storeDir, { recursive: true, force: true });
+      reject(new Error(msg));
+    };
+    const deadline = setTimeout(() => bail(`ingest never announced its port; stderr: ${stderr}`), 15_000);
     let buf = "";
-    child.stdout.on("data", (d: Buffer) => {
+    const onExit = (code: number | null): void => { clearTimeout(deadline); bail(`ingest exited (${String(code)}) before listening; stderr: ${stderr}`); };
+    const onError = (err: Error): void => { clearTimeout(deadline); bail(`ingest spawn failed: ${err.message}; stderr: ${stderr}`); };
+    const onData = (d: Buffer): void => {
       buf += String(d);
       const m = /listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(buf);
-      if (m != null) { clearTimeout(deadline); resolve(m[1]!); }
-    });
-    child.once("exit", (code) => { clearTimeout(deadline); reject(new Error(`ingest exited (${String(code)}) before listening; stderr: ${stderr}`)); });
+      if (m != null) {
+        clearTimeout(deadline);
+        child.removeListener("exit", onExit);
+        child.removeListener("error", onError);
+        resolve(m[1]!);
+      }
+    };
+    child.stdout.on("data", onData);
+    child.once("exit", onExit);
+    child.once("error", onError);
   });
   return {
     base,
@@ -470,16 +517,23 @@ async function spawnIngestRb(): Promise<{ base: string; storeDir: string; close:
   };
 }
 
-test("QA 3.16 (ruling 12) the README Reports runbook EXECUTES as written at this tier: POST through the shipped payload law to a REAL spawned ingest (200) -> exactly ONE store file carrying the README's four envelope keys, tagged current/known -> local pull-copy to an evidence dir -> the README's VERBATIM `node -e` unwrap exits 0 and writes f + \".rec.json\" as a BARE recording (the CLI law: an envelope refuses at gameId, replayer.ts:88) -> the README's replay command (argv parsed from the block: bare `node` + one CLI path) exits 0 'replay: moon-patrol reproduced' on the pulled row. (mutations planted at my tier and restored byte-exact via the checkout-HEAD + hash-object idiom: replay line -> `node tools/replay` (the pre-fix shape — MODULE_NOT_FOUND at execution, exit 1: RED here while every DW-110 CONTENT pin stays GREEN — the executability teeth ruling 12 names); unwrap line -> `node --input-type=module -e` (ESM: require is not defined, exit 1 — RED at the unwrap assert)", { timeout: 120_000 }, async () => {
+test("QA 3.16 (ruling 12) the README Reports runbook EXECUTES as written at this tier: POST through the shipped payload law to a REAL spawned ingest (200) -> exactly ONE store file carrying the README's four envelope keys, tagged current/known -> local pull-copy to an evidence dir -> the README's VERBATIM `node -e` unwrap exits 0 and writes f + \".rec.json\" as a BARE recording (the CLI law: an envelope refuses at gameId, replayer.ts:88) -> the README's replay command (argv parsed from the block: bare `node` + one CLI path) exits 0 'replay: moon-patrol reproduced' on the pulled row. (mutations planted at my tier and restored byte-exact via the checkout-HEAD + hash-object idiom: replay line -> `node tools/replay` (the pre-fix shape — MODULE_NOT_FOUND at execution, exit 1: RED here while every DW-110 CONTENT pin stays GREEN — the executability teeth ruling 12 names); unwrap line -> `node --input-type=module -e` (ESM: require is not defined, exit 1 — RED at the unwrap assert); CR-3.16 witnesses, planted and restored at the CR tier: glob the replay line back to ./evidence/*.json + \"$f.rec.json\" (the shape shipped before this CR) and this leg reddens at the parse pin — the broken runbook replays X.json.rec.json.rec.json, nonexistent, exit 1, and the leg stayed GREEN pre-CR precisely because it iterated the PRE-unwrap names; delete the unwrap's .rec.json skip guard and the SECOND unwrap run dies (writeFileSync(undefined) throws) — the cadence's re-run was not re-runnable pre-CR. Under both plants the DW-110 CONTENT leg reddens with this one (the :410/:412 seats) — the pair is now pinned shape AND work)", { timeout: 120_000 }, async () => {
   const readme = readRepoText(README_PATH);
   const unwrap = /^node\s+(--\S+ -e|-e)\s+"([^"]+)"/m.exec(readme);
   assert.ok(unwrap, "the runbook's unwrap command parses out of the runbook (if this assert names it, the command was restructured past parsing — the runbook lost its machine-readable shape)");
-  const replay = /do\s+(node\s+\S+)\s+"\$f\.rec\.json";/.exec(readme);
-  assert.ok(replay, "the runbook's replay command parses in the f -> \"$f.rec.json\" pairing shape (the for-loop law the unwrap depends on)");
+  const replay = /for f in \.\/evidence\/\*\.rec\.json; do\s+(node\s+\S+)\s+"\$f";/.exec(readme);
+  assert.ok(replay, "the runbook's replay command parses in the ./evidence/*.rec.json glob -> \"$f\" shape over the unwrap's outputs (the for-loop law the unwrap depends on — CR 3.16: the pre-fix `./evidence/*.json` glob + \"$f.rec.json\" pairing replayed X.json.rec.json.rec.json, nonexistent, exit 1 — mutation-witnessed at the CR tier)");
 
-  const ing = await spawnIngestRb();
+  // CR 3.16 cr-2 (lifecycle): scratch dir FIRST, child handle captured
+  // INSIDE the try. The pre-cr-2 order (spawn, then mkdtemp) left a
+  // window where a throwing mkdtemp orphaned a LIVE ingest child plus
+  // its temp store — the test's finally never held the handle.
+  // Teardown order: close the child first (Windows: never unlink under
+  // a live handle), then drop the scratch dir.
   const evidence = mkdtempSync(path.join(os.tmpdir(), "arcade-rb-evidence-"));
+  let ing: Awaited<ReturnType<typeof spawnIngestRb>> | undefined;
   try {
+    ing = await spawnIngestRb();
     const rec = JSON.parse(readRepoText(path.join(REPO, "tools", "fixtures", "replay-moon-patrol-clean.rec.json"))) as RunRecording;
     rec.bundleRef = BUNDLE_REF; // the runbook's verify half witnesses a CURRENT row (report-loop-qa same-session posture)
     const ack = await fetch(`${ing.base}/api/report`, {
@@ -509,20 +563,44 @@ test("QA 3.16 (ruling 12) the README Reports runbook EXECUTES as written at this
     unwrapArgv.push("-e", unwrap[2]!, ...pulled); // the bash glob ./evidence/*.json expands to exactly these paths
     const unw = spawnSync(process.execPath, unwrapArgv, { cwd: REPO, encoding: "utf8", timeout: 60_000 });
     assert.equal(unw.status, 0, `the README's unwrap command must RUN, not just parse: stdout ${unw.stdout} stderr ${unw.stderr}`);
+    // The caveat's re-pull half re-runs this whole block over the SAME
+    // evidence dir — the *.json glob now also matches the first run's
+    // .rec.json outputs, so the run happens exactly here, against the
+    // re-globbed argv (CR 3.16: the skip guard's teeth live or die in
+    // this second run).
+    const globNow = readdirSync(evidence).filter((n) => n.endsWith(".json")).sort();
+    const unwArgv2 = unwrapArgv.slice(0, unwrapArgv.length - pulled.length).concat(globNow.map((n) => path.join(evidence, n)));
+    const unw2 = spawnSync(process.execPath, unwArgv2, { cwd: REPO, encoding: "utf8", timeout: 60_000 });
+    assert.equal(unw2.status, 0, `RE-RUNNING the unwrap over the re-globbed evidence dir (the re-pull cadence re-runs the block) must stay GREEN — the .rec.json skip guard is what makes it idempotent (mutation: delete the skip and THIS dies — the previous outputs parse as envelopes, d.recording is undefined, writeFileSync(undefined) throws; RED here, GREEN pre-fix)\nstdout ${unw2.stdout} stderr ${unw2.stderr}`);
     const cliTokens = replay![1]!.split(/\s+/);
     assert.equal(cliTokens[0], "node", "the replay line starts with bare `node` (run here through this interpreter)");
-    assert.equal(cliTokens.length, 2, "the replay command is `node <one path> \"$f.rec.json\"` - two tokens before the file (a third token changes what the README asks the CLI to do; the leg runs the README's words)");
-    for (const f of pulled) {
-      const bare = JSON.parse(readFileSync(`${f}.rec.json`, "utf8")) as Record<string, unknown>;
+    assert.equal(cliTokens.length, 2, "the replay command is `node <one path> \"$f\"` - two tokens before the file (a third token changes what the README asks the CLI to do; the leg runs the README's words)");
+    // The shell expands the replay glob AFTER the unwrap wrote its outputs
+    // — the iteration set is a re-glob of the evidence dir, not the names
+    // captured before the unwrap (CR 3.16: walking `pulled` here stayed
+    // GREEN while the README's literal glob replayed the nonexistent
+    // double-suffixed path).
+    const recNames = readdirSync(evidence).filter((n) => n.endsWith(".rec.json")).sort();
+    assert.deepEqual(recNames, pulled.map((f) => `${path.basename(f)}.rec.json`).sort(), "the replay glob lands on exactly one .rec.json per pulled envelope — the pairing the verify half depends on");
+    for (const name of recNames) {
+      const full = path.join(evidence, name);
+      const bare = JSON.parse(readFileSync(full, "utf8")) as Record<string, unknown>;
       assert.equal(bare.recording, undefined, "the unwrap wrote the BARE recording at f + \".rec.json\" - the pairing law the for-loop depends on (an envelope surviving the unwrap would load-refuse at gameId)");
       assert.equal(typeof bare.gameId, "string", "the bare recording carries its gameId (the CLI's load-law seat)");
-      const rp = spawnSync(process.execPath, [path.resolve(REPO, cliTokens[1]!), `${f}.rec.json`], { cwd: REPO, encoding: "utf8", timeout: 120_000 });
+      const rp = spawnSync(process.execPath, [path.resolve(REPO, cliTokens[1]!), full], { cwd: REPO, encoding: "utf8", timeout: 120_000 });
       assert.equal(rp.status, 0, `the README's replay step on the pulled row: stdout ${rp.stdout} stderr ${rp.stderr}`);
       assert.match(rp.stdout, /^replay: moon-patrol reproduced/m, "the pulled, unwrapped, replayed row REPRODUCES - the verify half of pull -> verify -> clear is EXECUTABLE as written (AC6/Decided 1's falsifiable cadence)");
     }
   } finally {
-    rmSync(evidence, { recursive: true, force: true });
-    await ing.close();
+    // cr-2: `ing` stays undefined ONLY when spawnIngestRb rejected — its
+    // bail() already killed the child and removed the temp store (the
+    // hermeticity path above). Nested finally: a throwing close() must
+    // never strand the scratch dir.
+    try {
+      await ing?.close();
+    } finally {
+      rmSync(evidence, { recursive: true, force: true });
+    }
   }
 });
 
