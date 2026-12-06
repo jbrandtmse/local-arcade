@@ -532,6 +532,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-05T19:39:01Z status=decision-pending owner=burndown by=burndown note=decision_sheet:human_action — AGENTS.md loop-command row is owner_only (agent-instruction file); owner adds the missing gate legs or re-decides; U-19 carries the ask
 - 2026-12-06T14:44:40Z status=decision-pending owner=burndown by=unattended note=inbox=
 - 2026-12-06T14:45:02Z status=decision-pending owner=burndown by=unattended note=inbox=U-19
+- 2026-12-06T21:50:22Z status=resolved-by:owner-instruction-2026-12-06 by=attended note=owner ordered the edit in the attended session; the loop-command row was rewritten to the full true gate list (manifest-lint, character-lint, layout-lint, ledger-validate, sealed-check, the registry+placements+cards drift trio, l1-gate/touched-games, the real build chain) and the false no-CI-workflow clause replaced by the three workflows that landed at 3.2; every named command verified present and manifest-lint run green
 
 ### DW-80: Real-sim conformance leg costs ~34s suite wall time (two full 5.8k-tick autoplay twins + attract runs)
 - source: _bmad-output/implementation-artifacts/spec-3-1-the-game-build-contract-finalized-harness-manifest-schema-l0.md (deferred:) | severity: low | fix-risk: med | footprint: ci-gate-design
