@@ -873,3 +873,33 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-06T18:26:16Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=attended note=Filed at the owner request while walking U-26: the owner chose the sequential-truth route (land 3.9, then merge), and this is that route blocking first step. Two readings, both needing an owner or skill ruling rather than a lead improvisation: (a) 3.9 builds pipeline-init as its first unit and only then invokes it - epics.md:120 supports this, and the four sibling skills prove the run is allowed to author product skills under .claude/skills; (b) 3.9 AC1 is re-worded through the owning skill to compose the existing bmad-spec, bmad-prd and bmad-create-epics-and-stories skills with a thin game-specific stamping leg. epics.md is a planning artifact: never hand-edit. Note the AC circularity is real either way - the story that consumes the skill is the story that must create it.
 - 2026-12-06T18:40:03Z owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2-and-the-ro by=attended note=owner ruling via attended session: 3.9 unit 1 authors the pipeline-init skill, then invokes it; plan and spec must name the skill as a deliverable and keep the AC circularity visible for review; not hand-editing epics.md
 - 2026-12-07T00:37:14Z owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=correct-course-2026-12-06 note=same key rename as DW-83: the pipeline-init circularity stays owned by the narrowed 3.9 (owner ruling 2026-12-06 - author the fifth thin skill in 3.9 unit 1, then invoke it). No status change.
+
+### DW-136: dialogue CONSUMPTION machinery deliberately not built in 3.9: gen-registry embedding/validation of games/galaga/assets/dialogue.json, the kernel dialogue stage, and room-level handoff scripts are Story 3.17's; 3.9 authors the asset only
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2.md (frontmatter deferred) | severity: low | fix-risk: med | footprint: out-of-footprint
+- evidence: games/galaga/assets/dialogue.json exists (authored); no consumer in 3.9; a malformed dialogue tree would first redden at 3.17's AD-24 membership leg
+- 2026-12-07T12:04:18Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=harvest note=owner split 2026-12-06 put consumption in 3-17; re-own to the 3-17 key at this story's adjudication - asset done, consumer not
+
+### DW-137: per-card card-font L2 leg executes only in the scheduled room-regression workflow, never in the push-CI legs: the per-card lettering law is unguarded by push CI
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2.md (frontmatter deferred) | severity: med | fix-risk: low | footprint: in-epic
+- evidence: tools/l2-audit.mjs card-font leg green in the full 27-leg audit at BUNDLE_REF af71a678; .github/workflows/ci.yml carries no L2 leg; deferred by review finding VG1
+- 2026-12-07T12:04:18Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=harvest note=lead call: add one L2 leg to ci.yml or accept the scheduled-only posture; pre-existing coverage posture, not a 3.9 defect
+
+### DW-138: candidate tier is never constructed for --op removed (the ladder op set is registered/refurbished), so that generator posture is unexercised and unreachable from the ladder
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2.md (frontmatter deferred) | severity: low | fix-risk: low | footprint: in-story
+- evidence: tools/candidate-row.mjs + tools/gen-registry.mjs op posture; reviewer's own disposition deferred it (finding VG3)
+- 2026-12-07T12:04:18Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=harvest note=settle when an op outside registered/refurbished is ever needed, or make it terminal as unreachable-by-design
+
+### DW-139: spec-galaga SPEC/research describe extra-ship bonus thresholds the galaga sim does not implement and the spec's Non-goals do not exclude them: planning artifact and sim disagree
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2.md (frontmatter deferred) | severity: med | fix-risk: low | footprint: out-of-footprint
+- evidence: _bmad-output/specs/spec-galaga/ vs games/galaga/sim/world.js; deferred by review finding BH3
+- 2026-12-07T12:04:18Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=harvest note=project policy forbids hand-editing _bmad-output/ - fix through the owning BMad skill (bmad-spec on spec-galaga), never by editing the sim to match prose
+
+### DW-140: manifest buildRef stamps a commit that never contains the manifest itself (galaga stamps 55c35b0; moon-patrol precedent: buildRef 15749fb2 stamped inside d95d9d9) - pre-existing stamp law
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2.md (frontmatter deferred) | severity: med | fix-risk: high | footprint: out-of-footprint
+- evidence: games/galaga/manifest.json buildRef; moon-patrol precedent in the same file's history; deferred by review findings BH4+I5
+- 2026-12-07T12:04:18Z status=routed owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=harvest note=changing the convention is history-wide (every manifestRef/BUNDLE_REF chain); needs a spine-level ruling via bmad-architecture, not an in-story patch
+
+### DW-141: DW-90 union seat-keys stay CARD-level only: galaga has no kernel SEAT_KEYS row, so core/main.ts seat-track wiring skips it and galaga cabinets keep the plain 1.4 coin-door law - the seat-keys.ts header promise that 3.9 decides the binding home is unmet at the runtime tier
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2.md (frontmatter deferred) | severity: med | fix-risk: med | footprint: out-of-footprint
+- evidence: core/input/seat-keys.ts header + core/main.ts seat-track wiring; the smallest fix adds a Core row, which this story's zero-Core-edits-during-admission clause forbids; deferred by review finding I3
+- 2026-12-07T12:04:19Z status=decision-pending owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=harvest note=needs an owner ruling on the DW-90/DW-28 kernel seat-binding home; surfaced to the owner at dev_complete, not decided by the stage
