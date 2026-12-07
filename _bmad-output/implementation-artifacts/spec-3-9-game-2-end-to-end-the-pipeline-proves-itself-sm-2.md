@@ -2,7 +2,7 @@
 title: 'Game #2 end-to-end — the pipeline proves itself (SM-2)'
 type: 'feature'
 created: '2026-12-06'
-status: 'done'
+status: 'in-progress'
 baseline_revision: '55c35b0dc28b072ee2d8d73fd0c180ec1a444368'
 baseline_commit: '55c35b0dc28b072ee2d8d73fd0c180ec1a444368'
 review_loop_iteration: 0
@@ -130,6 +130,10 @@ deferred:
 - And SM-2 evidence is recorded by the admission e2e witness: zero Arcade Core file edits during admission, zero manual placement, identical-layout reproducibility from (ledger + slot-config revision) (CAP-10)
 - And `games/galaga/assets/dialogue.json` exists as authored fixed tree data (the 3.17 precondition), consumed by nothing yet and validated by no gate yet (its absence-from-machinery is the declared deferred, not a gap)
 
+**CI rework (iteration 1, trigger=ci):**
+- [ ] [CI] `gate / npm test`: `3.13 loop, browser tier` (`tools/report-loop-qa.test.ts:307`, same wait at `tools/wake-room-qa.test.ts:137`) reddens at ≈46 s on the 2-core runner — [run 47872792173](https://github.com/jbrandtmse/local-arcade/actions/runs/47872792173) — the room-tier boot wait is pinned at `40_000` ms for `entry.phase() === 'control'`, a **census-1** budget, while the shipped entry law allows `ENTRY_TIMEOUT_MS = 90_000` / `ENTRY_TIMEOUT_TICKS = 5400` (`core/entry.ts:50-54`) and this story made the shipped room **two Cabinets** (`games/galaga` landed, and the census-2 card fold in `tools/l2-audit.mjs`). A test's wall budget may never be tighter than the law it witnesses: re-anchor every room-tier boot wait to that law and show the leg green under CI-equivalent contention.
+- [ ] [CI] `gate / npm test`: both attempts then sat 30-49 min inside `Run npm test` with three live Chrome trees (`tools/wake-room-qa.test.ts` reported 0 of 3 legs, `tools/l2-audit-qa.test.ts` 1 of 4) — `tools/browser/cdp.mjs` `connect()` resolves only on socket open/error with **no timer**, and `send()` bounds an in-flight command only by socket close/error, so a wedged browser parks the gate instead of reddening it (**DW-144**). Give `connect()` a socket-open deadline and `send()` a per-command response deadline that reddens naming the command, so the gate fails fast and legibly.
+
 ### Review Findings (code-review stage, 2026-12-07; diff `55c35b0..ad6e088`; four layers — blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor)
 
 Entries: high=0 med=4 low=9 rows=13 unresolved_high_med=0. Patches below landed in-review and were re-run green standalone after every mutation revert; both mutation witnesses observed red, reverted, tree byte-identical.
@@ -177,6 +181,10 @@ Full-suite census after the re-stamp: 1109 tests, 1103 pass, 6 red — `l2-audit
 Lead defect found by this review (recorded so it is not lost): the lead's QA commit `ad6e088` wrote `tests/test-summary.md` as a whole-file overwrite, dropping 946 lines of prior stories' QA summaries (22 insertions / 937 deletions); BH-1 restored the baseline plus the 3.9 section (978 lines). The corrective is recorded in the cycle log as `report_error fault=lead`.
 
 Ledger adjudication (owner=3.9 slice → empty): DW-83 and DW-135 `resolved-by:3.9` with evidence; DW-136 re-owned to Story 3.17 (dialogue CONSUMPTION machinery, asset authored here); DW-137 (push-CI L2 coverage posture), DW-138 (`--op removed` candidate posture unexercised), DW-139 (`spec-galaga` prose vs sim — fix through `bmad-spec`), DW-140 (`buildRef` stamp convention — needs a `bmad-architecture` ruling) re-owned to `burndown`; DW-141 kept `decision-pending`, re-owned to `burndown` for the Epic-3 decision sheet (the DW-90/DW-28 kernel seat-binding home; the smallest fix is a Core edit this story's clause forbids); DW-142 terminal (`wontfix-accepted`).
+
+### 2026-12-07 CI rework (iteration 1, trigger=ci)
+
+Two open `[CI]` items above. Run 47872792173 at `bc8eaad`: both attempts red on `3.13 loop, browser tier` (46 014 ms / 47 309 ms) and then parked inside `Run npm test` until the lead cancelled (49 min / 30 min). `class=story` — the same test red twice on one head, green at `2ddc031`; the story made the shipped room two Cabinets and left the room-tier boot waits at census-1 budgets, and `tools/browser/cdp.mjs` has no connect/response deadline (DW-144) so the wedge hangs the gate rather than reddening it.
 
 ## Review Triage Log
 
