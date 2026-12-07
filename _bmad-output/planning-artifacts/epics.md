@@ -693,21 +693,21 @@ So that the wall stays honest as machines improve or leave, scores survive, and 
 **And** removal/refurbish require a Manifest-level operation only — zero Core edits (FR-16, FR-8)
 **And** relocation is absent: no code path moves a placed Cabinet (FR-16 out-of-scope)
 
-### Story 3.9: Game #2 end-to-end — the pipeline proves itself (SM-2) — and the room gains voices
+### Story 3.9: Game #2 end-to-end — the pipeline proves itself (SM-2)
 
 As an owner,
-I want the pipeline-init skill to start Game #2's BMad cycle (research → spec → epics stamped with contract + gate criteria), the Game to build with local LLMs, and the Registration skill to place it live, credited, with a Patron and banter at it,
-So that SM-2 is proven — spec→registered with zero Core edits and zero hand-placement — and the growing wall becomes visible growth.
+I want the pipeline-init skill to start Game #2's BMad cycle (research → spec → epics stamped with contract + gate criteria), the Game to build with local LLMs, and the Registration skill to place it live and credited,
+So that SM-2 is proven — spec→registered with zero Core edits during admission and zero hand-placement.
+
+_Split from the original Story 3.9 by correct-course 2026-12-06 (`sprint-change-proposal-2026-12-06.md`); the room-voices half is Story 3.17._
 
 **Acceptance Criteria:**
 
 **Given** the pipeline-init skill, **when** invoked for a Game chosen from the `cabinet-inventory.md` pool (owner's taste), **Then** it produces the Game's research, spec, per-game PRD material, and epics document — stamping the Game-build contract and gate criteria into the epic's acceptance from day one; story work then follows the normal BMad cycle in a separate epic run
+**And** pipeline-init is itself a delivered artifact of this story — the fifth thin Game Factory skill, pinned thin like its four siblings: the story that consumes the skill is the story that creates it (DW-135; owner ruling 2026-12-06 — the circularity is declared, not skipped)
 **And** the completed Game passes full pre-Registration L0–L2 and registers; the Cabinet appears Live on the unfilled stretch adjacent to the newest filled slot, marquee lit, Instruction Card crediting the model (UJ-3)
-**And** SM-2 evidence is recorded: zero Arcade Core file edits, zero manual placement, identical-layout reproducibility from (ledger + slot-config revision) (CAP-10)
-**And** with ≥2 busy Cabinets, the Patron scheduler runs multiple Patrons: Patron→Patron handoff is visible end-to-end (waiting Patron sits, departing one lifts off), and Patrons trade authored banter — fixed dialogue trees triggered by events, never generated (FR-4 completion)
-**And** banter gets its diegetic subtitle surface: cabinet-side room-sign signs when enabled (dwell ≥ read-time, re-approach re-displays, cap ≥60mm), and the Settings page gains "banter volume/mute" + subtitle rows (UX-DR9, UX-DR14)
-**And** busy-machine drama remains legible from across the room with no zoom and no UI (FR-4)
-- DW-68 (continuation): with ≥2 busy Cabinets and visible Patron→Patron handoff, the queue announcement is expressed diegetically — the NEXT row and Patron figures show real queue state (the Story 2.6 content gate is already law) (ledger; routed by correct-course 2026-11-28)
+**And** the second-Game admission path is settled as law, not bootstrap: pre-registration generators see a candidate row and the append ladder runs the generators before the append, a red leg leaving ledger and `generated/` byte-unchanged (DW-83; DW-93 owner ruling 2026-12-06)
+**And** SM-2 evidence is recorded: zero Arcade Core file edits during admission, zero manual placement, identical-layout reproducibility from (ledger + slot-config revision) (CAP-10)
 
 ### Story 3.10: Moon Patrol, reimplemented to the standard
 
@@ -814,6 +814,23 @@ So that Epic 3 closes with no burndown debt: the report-store retention law, the
 - DW-95: .gitattributes pins only *.ts (+ deploy/** + _bmad/scripts/*.sh) — extend the `text eol=lf` pins to .mjs/.json/.yml so the checkout shape is pinned repo-wide (blob set already LF-normalized) (ledger; routed by burndown gate 2026-12-05)
 - DW-105: pre-named clone witnesses unrun — WebGL2-less probe-removal and reduced-motion seed mutation: run the two pre-named clone witnesses against the l2-audit legs and cite them (ledger; routed by burndown gate 2026-12-05)
 - DW-107: core/main-glue.test.ts carries THREE legacy naive comment-strip sites (:470, :643, :782) — fold them to the stripComments idiom from ci/scan-support.mjs (DW-66 law) (ledger; routed by burndown gate 2026-12-05)
+
+### Story 3.17: The room gains voices — Patron handoff, authored banter, diegetic subtitles
+
+As a visitor standing across the room,
+I want busy Cabinets to show real queue drama — Patrons handing off, talking in authored lines, and saying it where I can read it —
+So that FR-4 is complete: the growing wall is legible with no zoom and no UI.
+
+_Split from the original Story 3.9 by correct-course 2026-12-06 (`sprint-change-proposal-2026-12-06.md`); needs Story 3.9's Game with a `dialogue.json` to exist first._
+
+**Acceptance Criteria:**
+
+**Given** ≥2 busy Cabinets, **when** a canonical break arrives with a waiting Patron, **Then** Patron→Patron handoff is visible end-to-end (the waiting Patron sits, the departing one lifts off) and the queue holds real Patron identities, not Visitor ticks alone (AD-23)
+**And** Patrons trade authored banter — fixed dialogue trees triggered by events, never generated: per-game `dialogue.json` plus room-level handoff scripts, consumed by one kernel dialogue stage (FR-4, AD-25)
+**And** banter gets its diegetic subtitle surface: cabinet-side room-sign signs when enabled (dwell ≥ read-time, re-approach re-displays, cap ≥60mm), and every painted line is a member of its authored tree at gate time (AD-24)
+**And** the Settings page carries working "banter volume/mute" and subtitle rows that live-apply (UX-DR9, UX-DR14)
+**And** busy-machine drama remains legible from across the room with no zoom and no UI, witnessed by new L2 legs (figure per busy Cabinet, waiting figure during queue announce, banter signs) (FR-4)
+- DW-68 (continuation): with ≥2 busy Cabinets and visible Patron→Patron handoff, the queue announcement is expressed diegetically — the NEXT row and Patron figures show real queue state (the Story 2.6 content gate is already law) (ledger; routed by correct-course 2026-11-28)
 
 ## Epic 4: The Hall of Models — A Museum Row *(M3)*
 
