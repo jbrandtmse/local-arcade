@@ -47,6 +47,7 @@ import { collisionVolumes } from "../core/room/collision-volumes.ts";
 import { wallSlots } from "../core/room/slot-config.ts";
 import { signSurfaces } from "../core/room/signage.ts";
 import type { PaintContext, PaintSurface } from "../core/room/surfaces.ts";
+import { cloneStanding } from "./clone-standing.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const GEN_PLACEMENTS = path.join(REPO, "tools", "gen-placements.mjs");
@@ -156,22 +157,9 @@ function plantSitDownWinner(scratch: string): void {
   writeFileSync(skPath, sk.slice(0, close) + row + sk.slice(close));
 }
 
-// Census-driven baseline (the placement-e2e-qa.test.ts fold, Story 3.9
-// review I2 law): the clone carries HEAD's committed history, whose census
-// grows as Games land — galaga's row joined after this file was written and
-// reddened every frozen count in it. The planted winner seats at
-// B<standing>; every count rides the clone's OWN ledger, never a frozen
-// absolute (mutation: hand-anchor the counts and these legs redden the day
-// the census grows, not the day the law breaks — witnessed, 2026-12-07).
-function cloneStanding(scratch: string): number {
-  const rows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8")) as Array<{ gameId: string; op: string }>;
-  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
-  for (const r of rows) {
-    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
-    else if (r.op === "removed") state.set(r.gameId, false);
-  }
-  return [...state.values()].filter(Boolean).length;
-}
+// Census-driven baseline: cloneStanding() (./clone-standing.ts) folds the
+// clone's OWN ledger — the planted winner seats at B<standing> and every
+// count rides it, never a frozen absolute.
 
 interface PlacementLite {
   volumeId: string;

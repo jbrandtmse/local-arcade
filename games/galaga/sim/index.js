@@ -22,9 +22,11 @@ export function createSim(ctx) {
   // reaction binds it), then scoreSubmitted, then gameEnded — same tick,
   // drain order is report order (AD-6). 'clear' becomes the canonical
   // roundBreak: the wave clear IS the round break, and the drain site below
-  // continues the same run on the next wave (the clear branch is load-bearing
-  // for the L1 end-state leg — delete it and no later wave ever threatens the
-  // ship, so the seeded run never reaches a canonical end inside its budget).
+  // continues the same run on the next wave (wave continuation is world law,
+  // independent of this mapping). For the recorded seed 1981 the FIRST
+  // canonical end is this wave-1 roundBreak at tick 1391 — the end
+  // ci/l1-budgets.json's measuredEndTick records — while the gameover triple
+  // stays reachable at 2292, inside the cap 2782.
   function drainedEvents() {
     const out = [];
     for (const f of drainFx(world)) {

@@ -286,6 +286,19 @@ test("the real ci/l1-budgets.json records galaga honestly (the per-game law, Sto
   assert.match(gl!.measuredOn, /node v\d/, "galaga's numbers name their interpreter");
 });
 
+// Story 3.9 review (BH-4): a recorded endTick alone hides WHICH canonical
+// event it names — moon-patrol's 5843 is a gameEnded, galaga's 1391 is a
+// wave-clear roundBreak. The real gate run answers: the entry's number names
+// the roundBreak, and the run's later gameover stays inside the cap unused.
+test("the real repo runs galaga L1 GREEN and its recorded end is the wave-clear roundBreak (the budgets number names its event class)", () => {
+  const res = runAt(REPO, ["--game", "galaga"]);
+  assert.equal(res.status, 0, `real galaga L1 red:\n${res.stderr}`);
+  assert.ok(res.stdout.includes("galaga L1 GREEN"), res.stdout);
+  assert.ok(res.stdout.includes("seed 1981 read from games/galaga/manifest.json"), "the manifest seed ran (AD-9):\n" + res.stdout);
+  assert.match(res.stdout, /end-event: roundBreak at tick 1391 \(budget 2782 ticks\)/, "the gate's end event IS the recorded endTick's class — roundBreak, not gameEnded (mutation: in games/galaga/sim/index.js drainedEvents(), map BOTH 'clear' and 'gameover' to non-canonical names — no canonical end within the cap: the gate reds and this leg reddens with it — red here):\n" + res.stdout);
+  for (const law of GREEN_LAWS) assert.ok(res.stdout.includes(law), `real report names ${law}:\n${res.stdout}`);
+});
+
 // CR pass: the guard branches between the green path and the run
 // (manifest JSON/seed/controls, registry presence/shape/entry/createSim)
 // had no legs — the sibling gates pin every guard, one leg each now.

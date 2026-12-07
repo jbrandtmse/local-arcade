@@ -48,6 +48,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { manifestRef } from "./ledger-validate.mjs";
 import { spawnGate } from "./spawn-retry.ts";
+import { cloneStanding } from "./clone-standing.ts";
 import { buildRoomScene, type RoomScene, type Three } from "../core/room/scene.ts";
 import { placementGeometry, SHELL } from "../core/room/cabinets.ts";
 import { CARD_CONTROLS_HEADING, CARD_SHEET_HEIGHT_M, CARD_SHEET_WIDTH_M } from "../core/room/cards.ts";
@@ -156,22 +157,9 @@ function plantSecondWinner(scratch: string, title: string): void {
   writeFileSync(skPath, sk.slice(0, close) + row + sk.slice(close));
 }
 
-// Census-driven baseline (the placement-e2e-qa.test.ts fold, Story 3.9
-// review I2 law): the clone carries HEAD's committed history, whose census
-// grows as Games land — galaga's row joined after this file was written and
-// reddened every frozen count in it. The planted winner seats at
-// B<standing>; every count rides the clone's OWN ledger, never a frozen
-// absolute (mutation: hand-anchor the counts and these legs redden the day
-// the census grows, not the day the law breaks — witnessed, 2026-12-07).
-function cloneStanding(scratch: string): number {
-  const rows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8")) as Array<{ gameId: string; op: string }>;
-  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
-  for (const r of rows) {
-    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
-    else if (r.op === "removed") state.set(r.gameId, false);
-  }
-  return [...state.values()].filter(Boolean).length;
-}
+// Census-driven baseline: cloneStanding() (./clone-standing.ts) folds the
+// clone's OWN ledger — the planted winner seats at B<standing> and every
+// count rides it, never a frozen absolute.
 
 interface CardRecLite {
   gameId: string;
@@ -444,7 +432,7 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate the clo
 test("QA candidate-marker posture at scale: a candidate Manifest bearing a model token greens the character lint BEFORE regeneration (its lettering is not in the frozen census the ladder leg judges — the 2026-12-01 review correction, first executed witness), and the CI drift posture (regenerate, then lint) reddens citing the NEW marquee (mutation: delete the placement-title scan from ci/character-lint.mjs leg B — the after-regen citation loses its marquee leg and exits 0, red here; mutation: teach the lint to scan games/*/manifest.json candidate text directly — the BEFORE half reddens, the append-time claim the review pass corrected is exactly what this pin refuses to overstate)", () => {
   const scratch = cloneRepo("marker");
   // Census-driven: the candidate lands at the clone's next Wall Slot, not a
-  // frozen B1 (galaga's row moved it; see the cloneStanding law above).
+  // frozen B1 (galaga's row moved it; see the ./clone-standing.ts fold).
   const nextSlot = `B${String(cloneStanding(scratch))}`;
   plantSecondWinner(scratch, "Claude Engine");
 

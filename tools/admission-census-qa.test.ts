@@ -168,6 +168,10 @@ test("AC5 dialogue posture: games/galaga/assets/dialogue.json is authored fixed 
     "games/galaga/sim/world.js",
     "games/galaga/sim/autoplay.js",
     "games/galaga/presentation/adapter.js",
+    // The Manifest is where an asset reference first lands in this repo's
+    // pattern (rulesText), so the wiring scan covers it too: a dialogue
+    // asset-reference field would be the first sign of early consumption.
+    "games/galaga/manifest.json",
   ];
   for (const rel of scan) {
     const text = readFileSync(path.join(REPO, rel), "utf8");

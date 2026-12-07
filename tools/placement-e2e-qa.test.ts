@@ -35,6 +35,7 @@ import { pathToFileURL } from "node:url";
 import { GLOW_CYAN, GLOW_VIOLET } from "../core/room/tokens.ts";
 import { gamePlacements } from "../generated/game-placements.ts";
 import { spawnGate as spawnGateRetry } from "./spawn-retry.ts";
+import { cloneStanding } from "./clone-standing.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const GEN = path.join(REPO, "tools", "gen-placements.mjs");
@@ -177,7 +178,7 @@ test("QA repo double-emit + shipped-room zero pinball: the generator run twice a
   // mutation: emit a second record for B0 in gen-placements — the slotId
   // list gains a duplicate the committed census does not have, red here.
   assert.deepEqual(
-    recordLines.map((l) => (l.match(/slotId: "(B\d)"/) ?? ["", ""])[1]),
+    recordLines.map((l) => (l.match(/slotId: "(B\d+)"/) ?? ["", ""])[1]),
     gamePlacements.map((p) => p.slotId),
     `the shipped census carries exactly one placement record per committed placement, slotIds in order (${String(gamePlacements.length)} at the current census)`,
   );
@@ -224,13 +225,7 @@ test("QA scratch clone Game #2 end-to-end: candidate verdict, real append ladder
   // at 3.4's writing; galaga's row joins after Story 3.9's commit). The
   // fill law seats the candidate at B<standing> -- read from the clone's
   // OWN ledger, never a frozen absolute.
-  const cloneRows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8"));
-  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
-  for (const r of cloneRows) {
-    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
-    else if (r.op === "removed") state.set(r.gameId, false);
-  }
-  const standing = [...state.values()].filter(Boolean).length;
+  const standing = cloneStanding(scratch);
   const nextSlot = `B${String(standing)}`;
   const nextVolume = `cabinet-${nextSlot}`;
 

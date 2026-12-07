@@ -261,9 +261,12 @@ test("admission e2e: Game #2 with NO seat-key row admitted through the one ladde
   const [regText, placeText, cardText] = firstPass;
   assert.ok(regText.includes('id: "second"') && placeText.includes('gameId: "second"') && cardText.includes('"second"'), "both games stand in every census after the rows landed (the candidate bytes became the committed bytes through the SAME generators, not through a hand-plant)");
   assert.match(cardText, /winner second rev 1 registered ref [0-9a-f]{64}/, "the committed provenance names second's row (AD-9)");
+  // Scoped to second's own record line — mini's own row spells the same
+  // strings in its own card, so a whole-file includes cannot fail on second.
+  const secondRec = cardText.split("\n").find((l) => l.includes('gameId: "second"')) ?? "";
   assert.ok(
-    cardText.includes('"move: LEFT ARROW / RIGHT ARROW"') && cardText.includes('"fire: Z"'),
-    "second's CONTROLS compose from the seat table's UNION — the DW-90 fallback survives into the committed census (the seat-keys table was NEVER edited — that line is the fixture's mini row showing spelled through second's card)",
+    secondRec.includes('"move: LEFT ARROW / RIGHT ARROW"') && secondRec.includes('"fire: Z"'),
+    "second's OWN record composes CONTROLS from the seat table's UNION — the DW-90 fallback survives into the committed census (the seat-keys table was NEVER edited — the mini row's codes spell through second's own record; mutation: in unionSeatKeys(), swap the merged axis minus/plus lists on return — second's move line spells RIGHT ARROW / LEFT ARROW while mini's card keeps the correct spelling, red here)",
   );
 
   // --- the fresh-clone leg: a COPY of (games/ + arcade-ledger.json + the

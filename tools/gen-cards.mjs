@@ -96,11 +96,13 @@ function unwrappableSource(rec) {
 
 // Story 3.9 (DW-90): the DW-78-safe union fallback for ids with no seat-key
 // row of their own — every slot ANY row binds, alternatives appended in
-// table order, first-seen per slot (deterministic, never the table's
-// insertion churn into a different game's bytes). A slot no row binds
-// produces no entry, so cardControlsLines still names it unbound and the
-// DW-78 refusal fires. Used ONLY when seatKeys[id] is absent — committed
-// emissions never touch this path.
+// table order, first-seen per slot. A slot no row binds produces no entry,
+// so cardControlsLines still names it unbound and the DW-78 refusal fires.
+// The fallback fires for EVERY winner/candidate without its own row —
+// committed emissions included (galaga stands unrowed; its card's controls
+// ride the union). With more than one table row the union is the cross-game
+// byte coupling recorded at the call site: editing or reordering ANY row's
+// bindings moves an unrowed id's committed card bytes.
 function unionSeatKeys(seatKeys) {
   const axes = {};
   const buttons = {};

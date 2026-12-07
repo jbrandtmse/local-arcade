@@ -39,6 +39,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { registerHooks } from "node:module";
 import { manifestRef } from "./ledger-validate.mjs";
+import { cloneStanding } from "./clone-standing.ts";
 import { spawnGate } from "./spawn-retry.ts";
 
 // --- the three shim hook (the boot-qa rig family: the clone's main.ts
@@ -428,23 +429,9 @@ function plantSitDownWinner(scratch: string): void {
   writeFileSync(skPath, sk.slice(0, close) + row + sk.slice(close));
 }
 
-// Census-driven baseline (the placement-e2e-qa.test.ts fold, Story 3.9
-// review I2 law): the clone carries HEAD's committed history, whose census
-// grows as Games land — galaga's row joined after this file was written,
-// took B1 for itself, and reddened every frozen B1/2 in this leg. The
-// planted sit-down winner seats at B<standing>; the room's volumeIds and
-// counts ride the clone's OWN ledger, never a frozen absolute (mutation:
-// hand-anchor them and the leg redden the day the census grows, not the day
-// the law breaks — witnessed, 2026-12-07).
-function cloneStanding(scratch: string): number {
-  const rows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8")) as Array<{ gameId: string; op: string }>;
-  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
-  for (const r of rows) {
-    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
-    else if (r.op === "removed") state.set(r.gameId, false);
-  }
-  return [...state.values()].filter(Boolean).length;
-}
+// Census-driven baseline: cloneStanding() (./clone-standing.ts) folds the
+// clone's OWN ledger — the planted sit-down winner seats at B<standing> and
+// the room's volumeIds and counts ride it, never a frozen absolute.
 
 interface CabViewLite {
   volumeId: string;

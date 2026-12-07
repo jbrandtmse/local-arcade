@@ -297,9 +297,13 @@ test("candidate tier (DW-90): a candidate with NO seat-key row of its own compos
   assert.equal(res.status, 0, `the candidate leg must green on the union fallback:\n${res.stderr}`);
   const bytes = readFileSync(out, "utf8");
   assert.ok(bytes.includes('heading: "NEW GAME"') && bytes.includes('"Dodge the dives."'), "the candidate's own card lands beside the committed winner's");
+  // The DW-90 pin is scoped to the CANDIDATE's own record line: the mini
+  // winner's own row already spells these same strings elsewhere in the
+  // file, so an unscoped includes could never redden on the candidate.
+  const candRec = bytes.split("\n").find((l) => l.includes('gameId: "new-game"')) ?? "";
   assert.ok(
-    bytes.includes('"move: LEFT ARROW / RIGHT ARROW"') && bytes.includes('"fire: Z"'),
-    "DW-90: the CONTROLS block composes from the UNION of the other rows' bindings — the candidate takes a seat with zero Core edits (the mini row's codes show spelled; mutation: return [] for an unrowed slot instead of the union and this card prints an empty controls block, red here)",
+    candRec.includes('"move: LEFT ARROW / RIGHT ARROW"') && candRec.includes('"fire: Z"'),
+    "DW-90: the candidate's OWN CONTROLS block composes from the UNION of the other rows' bindings — the candidate takes a seat with zero Core edits (mutation: in unionSeatKeys(), swap the merged axis minus/plus lists on return — the candidate's move line spells RIGHT ARROW / LEFT ARROW while mini's own card keeps the correct spelling, red here)",
   );
   assert.match(bytes, /winner new-game rev 1 registered ref [0-9a-f]{64}/, "the candidate provenance carries the ref hashed off the CURRENT on-disk Manifest — the exact hash the append will land (AD-9 pre-registration content-addressing)");
   assert.ok(bytes.includes('heading: "MINI MACHINE"'), "the committed winner's card rides unchanged through the candidate run");
