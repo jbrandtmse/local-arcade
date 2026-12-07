@@ -493,7 +493,7 @@ test("Story 2.3 boot tier (AC1/AC3): the shipped boot reaches entry phase contro
   assert.ok(pair.every((l) => l.intensity > 0), "lit, not dark, once frame() has run");
 });
 
-test("Story 2.3 boot tier (AC2/AC3): the synthetic walk -- teleport to the far interior corner, and the shipped frame() carries the haze gradient there: distance strictly larger, haze strictly below 1 yet at or above the never-zero floor (never reads dead, UX-DR17), and all eight pillar-bleed nodes (built dark at boot) lit from their SOURCE cabinet's numbers -- hue is the placement's marquee family, intensity is exactly SPILL_INTENSITY x pulseApplied x hazeFactor of the row", () => {
+test("Story 2.3 boot tier (AC2/AC3): the synthetic walk -- teleport to the far interior corner, and the shipped frame() carries the haze gradient there: distance strictly larger, haze strictly below 1 yet at or above the never-zero floor (never reads dead, UX-DR17), and every pillar-bleed node of the census (built dark at boot) lit from its OWN SOURCE placement's numbers -- hue is the placement's marquee family, intensity is exactly SPILL_INTENSITY x pulseApplied x hazeFactor of THAT row (Story 3.9: the formula and the pairing ride the census)", () => {
   // Snapshot the live row's numbers BEFORE the walk (rowFor hands back the
   // live leg object -- holding it across the walk would alias, not record).
   const nearDistance = rowFor(placement.volumeId).distanceM;
@@ -523,16 +523,35 @@ test("Story 2.3 boot tier (AC2/AC3): the synthetic walk -- teleport to the far i
   assert.equal(row.hazeFactor, hazeFactor(row.distanceM), "the far row is still the law over the walked distance (mutation: half the frame metric -> the far pose lands inside the plateau -> red here)");
   assert.equal(row.glowIntensity, CABINET_LIGHT_INTENSITY * row.pulseApplied * row.hazeFactor, "the product law holds at the far pose too");
 
-  assert.equal(expectedBleed.length, 2 * pillars.length * 2, "the authored spill formula: 1 placement x 2 pillars x 2 relevant edges x 2 mounts");
+  assert.equal(expectedBleed.length, 2 * pillars.length * 2 * cabinetPlacements.length, "the authored spill formula, census-driven (Story 3.9 re-anchor: TWO placements x 2 pillars x 2 relevant edges x 2 mounts — expectedBleed flatMaps the whole census, so the pin reads the census too; it went 8 -> 16 when the galaga row landed)");
   const bleed = bleedLights();
   assert.equal(bleed.length, expectedBleed.length, "the recorded boot rig graph holds every built bleed node");
   for (const a of expectedBleed) {
     const match = bleed.find((l) => Math.abs(l.position.x - a.x) < 1e-12 && Math.abs(l.position.z - a.z) < 1e-12 && Math.abs(l.position.y - spillMountY(a.mount)) < 1e-12);
     assert.ok(match, `a boot-built bleed node sits at the authored ${a.mount} anchor (${a.x}, ${a.z}) -- the frame ramps nodes that exist where the law mounts them`);
   }
-  for (const light of bleed) {
-    assert.equal(light.color.getHex(), placement.marqueeHue, "the bleed node is lit in its SOURCE cabinet's marquee family (mutation: hue the tier to p.hue in buildSpillNodes -> red here)");
-    assert.equal(light.intensity, SPILL_INTENSITY * row.pulseApplied * row.hazeFactor, "the frame writes the source row's spill glow -- built dark at boot, lit from the SOURCE cabinet's numbers (AC2: the gradient carries into the pillar blind spots)");
+  // Story 3.9 census-2 re-anchor: pair by BUILD ORDER, not by position.
+  // spillAnchors is face-centred and source-distance-blind, so two sources
+  // on the SAME side of a pillar share anchors exactly — B0 and B1 share the
+  // back row's z, so a first-match-by-position loop grades one cabinet's
+  // light by the other's row (pre-3.9 the census made that harmless).
+  // buildSpillNodes nests placements-then-pillars, exactly like this list;
+  // the frame ramps each node from its OWN source row (SpillNodeHandle.
+  // volumeId), and the anchor-position asserts below keep the index pairing
+  // honest instead of assumed.
+  const paired = cabinetPlacements.flatMap((p) =>
+    pillars.flatMap((v) => spillAnchors(placementGeometry(p.slotId).center, v).map((a) => ({ p, a }))),
+  );
+  assert.equal(paired.length, bleed.length, "the index pairing spans the whole recorded bleed tier");
+  for (const [i, { p, a }] of paired.entries()) {
+    const light = bleed[i]!;
+    assert.ok(
+      Math.abs(light.position.x - a.x) < 1e-12 && Math.abs(light.position.z - a.z) < 1e-12 && Math.abs(light.position.y - spillMountY(a.mount)) < 1e-12,
+      `the ${String(i + 1)}th recorded bleed node sits at its ${p.slotId} ${a.mount} anchor (${a.x}, ${a.z}) -- the build-order pairing IS the mount law`,
+    );
+    assert.equal(light.color.getHex(), p.marqueeHue, "the bleed node is lit in its SOURCE cabinet's marquee family (mutation: hue the tier to p.hue in buildSpillNodes -> red here)");
+    const pRow = rowFor(p.volumeId);
+    assert.equal(light.intensity, SPILL_INTENSITY * pRow.pulseApplied * pRow.hazeFactor, `the frame writes ${p.slotId}'s OWN row's spill glow -- built dark at boot, lit from the SOURCE cabinet's numbers (AC2: the gradient carries into the pillar blind spots; Story 3.9: B0 and B1 read different haze at the walked pose, so the per-node product must ride the per-node SOURCE)`);
     assert.ok(light.intensity > 0, "the bleed tier is not inert at the executable tier");
   }
 });
@@ -1220,8 +1239,20 @@ function b0FaceCanvas(): FakeCanvas {
   const faceW = Math.round(SHELL.screen.width * SURFACE_PX_PER_M);
   const faceH = Math.round(SHELL.screen.height * SURFACE_PX_PER_M);
   const cands = boot1Canvases.filter((cv) => cv.width === faceW && cv.height === faceH);
-  assert.equal(cands.length, 1, "boot-1's room grew exactly one screen-face canvas (the 0.44 x 0.52 m face at 1000 px/m) — the slate leg reads THAT live face");
-  return cands[0]!;
+  // Story 3.9 census-2 re-anchor: boot-1's room now grows ONE live face
+  // canvas PER placement. Face canvases are consumed in placement order
+  // (B0's screen first — the same consumption order the scene suite's
+  // lettering legs ride), so B0's face is the FIRST; the paint anchor below
+  // proves the pairing instead of assuming it.
+  assert.equal(cands.length, cabinetPlacements.length, "boot-1's room grows exactly one screen-face canvas PER placement (the 0.44 x 0.52 m face at 1000 px/m) — the slate leg reads the FIRST, B0's live face (placement-order consumption)");
+  const face = cands[0]!;
+  const alienWords = new Set(cabinetPlacements.slice(1).flatMap((p) => p.screenZones.attract.toUpperCase().split(/\s+/)));
+  const painted = face.paints.map((r) => r.text.toUpperCase());
+  assert.ok(
+    !painted.some((t) => alienWords.has(t)),
+    "the first face never lettered another placement's attract words — a mis-pairing reddens HERE or downstream (a positive attract-word anchor is history-dependent: earlier legs clearPaints() this very canvas, so the guard is negative). The frame maps placement -> face canvas by the SAME placement-order consumption, and each leg's own slate/NEXT asserts only land on the right face — the pairing is witnessed by the legs, never assumed by a text guess.",
+  );
+  return face;
 }
 
 test("Story 3.6 boot tier [DW-76] (mutation: feed the paint from the ANNOUNCE flag instead of the queue length — the released leg below keeps lettering QUEUED at an empty queue; drop the queued flag's paint argument — the held leg loses the slate; the announce-only repaint gate is glue-pinned): a held wait-claim letters exactly ONE 'QUEUED' slate on the live composite face at the bottom-margin baseline and clamped cap; once the out-of-reach dwell releases the queue the slate is gone one repaint later while the announced NEXT row keeps its letters", () => {

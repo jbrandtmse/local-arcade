@@ -25,18 +25,27 @@
 // op-aware (a removal sheds the candidate-scoped legs, keeps the whole-tree
 // ones), and the lifecycle legs below pin refuse-not-replace at the tool
 // tier. The full register->refurbish->remove->re-register walk lives in
-// tools/lifecycle-e2e.test.ts.
+// tools/lifecycle-e2e.test.ts. Story 3.9 (the DW-83 inversion + DW-93's
+// byte-restore law): the ladder now carries the three generator legs
+// (`--candidate <gameId>`, tools/candidate-row.mjs law) — an un-pre-planted
+// game greens end-to-end because the ladder regrows its own registry entry
+// before L1, and every regenerated census is byte-restored on EVERY exit;
+// the fixture trees carry the Core modules the generator legs load
+// (room tokens, slot-config revisions, the seat-key table) and the rules
+// asset gen-cards' bytes law demands. The placement/tamper citations
+// re-anchor to the generator legs that now run first.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 const TOOL = path.resolve(import.meta.dirname, "ledger-append.mjs");
 const VALIDATE = path.resolve(import.meta.dirname, "ledger-validate.mjs");
 const MANIFEST_LINT = path.resolve(import.meta.dirname, "..", "ci", "manifest-lint.mjs");
+const L1GATE = path.resolve(import.meta.dirname, "..", "ci", "l1-gate.mjs");
 const REPO = path.resolve(import.meta.dirname, "..");
 
 interface RunResult {
@@ -154,6 +163,30 @@ function fixtureTree(simKind = "green", manifest: Record<string, unknown> = {}, 
     path.join(root, "core", "room", "signage.ts"),
     'export const signSurfaces = [{ id: "fixture-flyer", kind: "room-sign", text: "MOVE: W A S D" }];\n',
   );
+  // Story 3.9 (the ladder's generator legs): gen-placements EMITS a census
+  // that imports <root>/core/room/tokens.ts (hue values) and
+  // <root>/core/room/slot-config.ts (revision ids) — and the character-lint
+  // leg then IMPORTS that regenerated census for values. gen-cards
+  // dynamic-imports <root>/core/input/seat-keys.ts (the DW-78 one-source
+  // law; DW-90's union fallback only fires for ids without a row). Fixture
+  // mirrors: token hexes arbitrary but present; the seat-keys row binds
+  // exactly mini's declared slots (move axes, fire button).
+  writeFileSync(
+    path.join(root, "core", "room", "tokens.ts"),
+    "export const GLOW_CYAN = 0x5bc8ff;\nexport const GLOW_MARQUEE = 0xffc46b;\nexport const GLOW_SITDOWN = 0x6fe0c2;\nexport const GLOW_VIOLET = 0xb07cff;\nexport const PAPER_CARD = 0xf2e8d4;\n",
+  );
+  writeFileSync(
+    path.join(root, "core", "room", "slot-config.ts"),
+    'export const WALL_SLOT_REVISION = "fixture-wallslots-r1";\nexport const PINBALL_SLOT_REVISION = "fixture-pinballslots-r1";\n',
+  );
+  mkdirSync(path.join(root, "core", "input"), { recursive: true });
+  writeFileSync(
+    path.join(root, "core", "input", "seat-keys.ts"),
+    'export const SEAT_KEYS = { mini: { axes: { move: { minus: ["ArrowLeft"], plus: ["ArrowRight"] } }, buttons: { fire: ["KeyZ"] } } };\n',
+  );
+  // The rules asset gen-cards' bytes law reads (manifest.rulesText).
+  mkdirSync(path.join(root, "games", "mini", "assets"), { recursive: true });
+  writeFileSync(path.join(root, "games", "mini", "assets", "rules.txt"), "Burn the loops.\n");
   writeFileSync(
     path.join(root, "generated", "game-placements.ts"),
     'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini", screenZones: { attract: "Mini", next: "NEXT", score: [] }, gameId: "mini", busy: true, cabinetType: "stand-up" }];\n',
@@ -238,6 +271,22 @@ test("L1 cap overrun refuses the append: the l1-gate citation is relayed, ledger
   assert.equal(readFileSyncOrAbsent(root), false, "ledger byte-identical (absent stays absent)");
 });
 
+// DW-93 tree-exactness at the DIRECTORY level (3.9 review — edge-case
+// hunter): the snapshot law says the tree ends "exactly as it started, … or
+// no files at all where none were before". A root with NO generated/ tree
+// must end with no directory at all — the generator legs CREATE it mid-
+// ladder; file-only removal used to leave an empty one behind.
+test("the census restore is tree-exact at the DIRECTORY level: a ladder over a root with NO generated/ tree leaves no directory behind (mutation: drop the snap.size===0 branch from restoreGeneratedDir in tools/ledger-append.mjs — the ladder still refuses identically, but generated/ survives as an empty directory: existsSync true, red here)", () => {
+  const root = fixtureTree("never", {}, 10);
+  rmSync(path.join(root, "generated"), { recursive: true, force: true });
+  assert.ok(!existsSync(path.join(root, "generated")), "precondition: the root starts census-less");
+  const res = runAppend(root);
+  assert.equal(res.status, 1, `the never-ending sim still refuses:\n${res.stderr}`);
+  assert.match(res.stderr, /ledger-append: ci\/l1-gate\.mjs exited 1/, "the gen legs ran (census created mid-ladder) and L1 is the death — the restore's chance: \n" + res.stderr);
+  assert.ok(!existsSync(path.join(root, "generated")), "no empty generated/ survives where none was — directory-level tree-exactness on the RED exit");
+  assert.equal(readFileSyncOrAbsent(root), false, "the ledger stays absent (the tool's one write never happened)");
+});
+
 // Review pass 3.3: per-step witnesses for the two ladder legs that had no
 // distinguishing red before (the `nosuch` leg's citation regex is matched
 // by lint-bans' output too, so it never pinned the manifest-lint step;
@@ -262,28 +311,43 @@ test("an AD-2 import escape refuses the append: depcheck citation relayed, ledge
   assert.equal(readFileSyncOrAbsent(root), false, "ledger never created");
 });
 
-// Story 3.4 adds the placement leg to the ladder — this fixture proves it is
-// a REAL step (manifest-lint/lint-bans/depcheck all green for mini while the
-// room is already full) and that it sits BEFORE the ~35 s L1 run.
-test("a full room refuses the append: layout-lint's room-full refusal is relayed, L1 never runs, the ledger stays byte-identical (mutation: drop the ci/layout-lint.mjs step from the ladder in tools/ledger-append.mjs — the 21st machine passes the other legs and the row LANDS, a census the room cannot seat; every assertion here reds. Mutation: make layoutRoom re-place an already-standing id and the second-registration leg above reds through this same step)", () => {
+// Story 3.4 added the placement replay to the ladder — this fixture proves
+// it is REAL (manifest-lint/lint-bans/depcheck all green for mini while the
+// room is already full) and it sits BEFORE the ~35 s L1 run. Story 3.9
+// re-anchors the citation: the placement replay now lands first at the
+// gen-placements candidate leg (the generator refuses pre-emission with the
+// very layoutRoom refusal); the sim sources for the standing 20 are planted
+// because the gen-registry candidate leg validates every winner's sim path
+// (AD-1 home law) before the replay leg runs.
+test("a full room refuses the append: the placement replay refusal is relayed (gen-placements leg), L1 never runs, the ledger stays byte-identical AND the generated/ census is byte-restored on the RED exit (mutation: neuter BOTH placement replays — the tools/gen-placements.mjs leg AND the ci/layout-lint.mjs step — and the 21st machine passes the other legs and the row LANDS, a census the room cannot seat; every assertion here reds. Mutation: make layoutRoom re-place an already-standing id and the second-registration leg above reds through the same replay. Mutation: neuter the restoreGeneratedDir finally-restore in tools/ledger-append.mjs and the census compares below red — the red-exit half of the DW-93 byte-restore law)", () => {
   const root = fixtureTree();
   const rows = [];
   for (let i = 1; i <= 20; i++) {
     const id = `full-${String(i)}`;
     const doc = { id, title: `Full ${i}`, seed: 1, busy: 0.5, cabinetType: "stand-up" };
-    mkdirSync(path.join(root, "games", id), { recursive: true });
+    mkdirSync(path.join(root, "games", id, "sim"), { recursive: true });
     writeFileSync(path.join(root, "games", id, "manifest.json"), JSON.stringify(doc, null, 2));
+    writeFileSync(path.join(root, "games", id, "sim", "index.js"), simSource("green"));
     rows.push({ gameId: id, seq: i, revision: 1, manifestRef: refOf(doc), op: "registered" });
   }
   writeFileSync(path.join(root, "arcade-ledger.json"), JSON.stringify(rows, null, 2) + "\n");
   const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
+  const census = ["game-registry.ts", "game-placements.ts", "game-card-content.ts"].map(
+    (name) => [name, readFileSync(path.join(root, "generated", name))] as const,
+  );
   const res = runAppend(root);
-  assert.equal(res.status, 1, `every Wall Slot stands — mini cannot enter (mutation: neuter the layout-lint step: status 0, this reds)\n${res.stdout}${res.stderr}`);
-  assert.match(res.stderr, /ledger-append: ci\/layout-lint\.mjs exited 1/, "the placement step is the failing leg, named:\n" + res.stderr);
-  assert.match(res.stderr, /layout-lint: mini REFUSED — room full/, "the refusal vocabulary is relayed verbatim (room full, not aisle lint):\n" + res.stderr);
-  assert.match(res.stderr, /all 20 Wall Slots claimed/, "the refusal detail names the exhausted pool:\n" + res.stderr);
-  assert.ok(!res.stdout.includes("l1-gate"), "the placement leg runs BEFORE l1-gate — a refused candidate never burns an L1 autoplay (mutation: move the step after l1-gate in tools/ledger-append.mjs — this reds)\n" + res.stdout);
+  assert.equal(res.status, 1, `every Wall Slot stands — mini cannot enter (mutation: neuter the placement replays: status 0, this reds)\n${res.stdout}${res.stderr}`);
+  assert.match(res.stderr, /ledger-append: tools\/gen-placements\.mjs exited 1/, "the failing leg is the ladder's first placement replay — the candidate generator refuses pre-emission on the same layoutRoom law the layout-lint step gates with (Story 3.9: drop the gen legs and this citation re-anchors to ci/layout-lint.mjs — defense in depth; drop both and the row lands — red here):\n" + res.stderr);
+  assert.match(res.stderr, /layout refusal — mini \(room-full\): all 20 Wall Slots claimed/, "the refusal vocabulary is relayed verbatim from layoutRoom (room full, not aisle lint):\n" + res.stderr);
+  assert.match(res.stderr, /a lint-red room never gets emitted/, "the generator's pre-emission death law relays — no census byte describes an unseat-able room:\n" + res.stderr);
+  assert.ok(!res.stdout.includes("l1-gate"), "the placement replay runs BEFORE l1-gate — a refused candidate never burns an L1 autoplay (mutation: move the replay after l1-gate in tools/ledger-append.mjs — this reds)\n" + res.stdout);
   assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger byte-identical through a placement refusal (20 rows untouched, no 21st)");
+  for (const [name, bytes] of census) {
+    assert.ok(
+      Buffer.compare(readFileSync(path.join(root, "generated", name)), bytes) === 0,
+      `generated/${name} is byte-restored on the RED exit as well — the DW-93 restore law fires on every ladder exit (the gen-registry leg wrote its candidate census before gen-placements died; mutation: neuter the restoreGeneratedDir call in tools/ledger-append.mjs and the refused candidate's census bytes leak into the tree, red here)`,
+    );
+  }
 });
 
 // "ledger byte-identical" half of the refusal row, with a history present.
@@ -509,13 +573,13 @@ test("--op outside {registered, refurbished, removed} exits 2 before anything ru
   assert.equal(readFileSyncOrAbsent(root), false, "usage exit never creates the ledger");
 });
 
-test("append onto a tampered history is refused: the drift is caught inside the ladder (layout-lint relays the validator), ledger byte-identical", () => {
+test("append onto a tampered history is refused: the drift is caught inside the ladder (Story 3.9: the gen-registry candidate leg is the first leg to run the validator), ledger byte-identical", () => {
   const root = fixtureTree();
   plantLedger(root, { manifestRef: "0".repeat(64) }); // planted: winner hash does not match the Manifest
   const before = readFileSync(path.join(root, "arcade-ledger.json"), "utf8");
   const res = runAppend(root);
-  assert.equal(res.status, 1, "appending onto a drifting history is refused (mutation: neuter BOTH the layout-lint step and the pre-append validateLedger call in tools/ledger-append.mjs and a tampered history silently grows a new 'clean' row — the AD-9 tamper posture dies, red here; removing only one keeps the other's refusal, which is the defense-in-depth law)");
-  assert.match(res.stderr, /ledger-append: ci\/layout-lint\.mjs exited 1/, "layout-lint is now the FIRST leg to see ledger drift — validateLedger is the one validator and it rides the ladder (mutation: drop the layout-lint step and the citation below must come from append's own pre-append validation instead — still refused either way, pinned both paths)");
+  assert.equal(res.status, 1, "appending onto a drifting history is refused (mutation: neuter the FIRST validator-carrying leg (Story 3.9: tools/gen-registry.mjs) AND every later validator tier — gen-placements, layout-lint, the pre-append validateLedger — and a tampered history silently grows a new 'clean' row: the AD-9 tamper posture dies, red here; removing only one keeps the next tier's refusal — defense in depth)");
+  assert.match(res.stderr, /ledger-append: tools\/gen-registry\.mjs exited 1/, "the candidate generator is now the FIRST leg to see ledger drift — validateLedger is the one validator and it rides the ladder inside the --candidate leg (mutation: drop the gen legs and the citation re-anchors to the layout-lint step, then to append's own pre-append validation — still refused either way, pinned at every tier)");
   assert.match(res.stderr, /manifestRef does not match sha256/, "the drift citation is relayed at append time:\n" + res.stderr);
   assert.equal(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"), before, "ledger untouched");
 });
@@ -596,23 +660,41 @@ test("L2 joins the dist-conditional ladder (Story 3.7): a red room audit refuses
   assert.ok(!green.stdout.includes("l2-stub"), "no dist/ = no L2 leg either (the whole dist-conditional block is skipped)");
 });
 
-// QA (Story 3.3) — the DW-83 boundary, pinned not fixed: today a game the
-// root's committed generated/game-registry.ts does not carry can NEVER pass
-// the ladder — l1-gate reds for want of a registry entry, and the entry
-// derives only from ledger winners the append can emit only after a green
-// gate. The bootstrap passed on a pre-planted entry; this leg pins the
-// honest refusal so 3.9's admission design starts from evidence.
-test("QA DW-83 boundary: a game the root's generated registry lacks is refused at L1 — ledger untouched (today: no un-pre-planted game can be placed)", () => {
+// Story 3.9 — the DW-83 boundary, INVERTED: the seam was that a game the
+// root's generated/game-registry.ts lacks could never pass the ladder —
+// l1-gate reds for want of a registry entry, and the entry derived only
+// from committed winners, which a not-yet-appended game has none of. The
+// ladder now carries the three `--candidate` generator legs: it REGROWS its
+// own registry entry (and placements + card census) from the virtual row
+// before the legs that read them, and an un-pre-planted game greens
+// end-to-end. DW-93's other half: every regenerated census is byte-restored
+// on exit — the append leaves no census bytes behind. The original DW-83
+// posture survives where no generator ran: standalone l1-gate on the same
+// entry-less census still reds with its 3.2 citation.
+test("DW-83 inversion (Story 3.9): the un-pre-planted game greens the ladder — the candidate leg regrows its registry entry, and all three censuses are byte-restored on exit (DW-93); standalone l1-gate on the planted census still refuses honestly", () => {
   const root = fixtureTree("green", {}, 50, false); // registry present, entry NOT planted
+  const planted = ["game-registry.ts", "game-placements.ts", "game-card-content.ts"].map(
+    (name) => [name, readFileSync(path.join(root, "generated", name))] as const,
+  );
   const res = runAppend(root);
   assert.equal(
     res.status,
-    1,
-    "the un-pre-planted game must NOT be placeable today (mutation: delete the no-registry-entry red.push in ci/l1-gate.mjs — the walk vacuous-greens the unregistered game, the ladder completes, the row lands, and this leg greens open the seam 3.9 must close honestly)",
+    0,
+    "the un-pre-planted game IS placeable now — the candidate gen-registry leg splices its entry before l1-gate reads the census (mutation: drop the three tools/gen-*.mjs --candidate legs from the ladder in tools/ledger-append.mjs and this fixture dies again at 'generated/game-registry.ts has no entry for this game' — the ladder leg is load-bearing, red here; mutation: make the candidate tier IMPLICIT (read every games/ dir as a candidate) and the committed-winner law in tools/candidate-row.mjs dies — additivity, also red)",
   );
-  assert.match(res.stderr, /ledger-append: ci\/l1-gate\.mjs exited 1/, "the L1 step is the one that refuses — the seam is exactly there:\n" + res.stderr);
-  assert.match(res.stderr, /generated\/game-registry\.ts has no entry for this game/, "l1-gate's own missing-entry citation relayed verbatim (the 3.2 script, unchanged):\n" + res.stderr);
-  assert.equal(readFileSyncOrAbsent(root), false, "red gate = ledger never created — the refusal is mechanical at the tool tier");
+  assert.ok(res.stdout.includes("mini rev 1 registered"), `the row lands:\n${res.stdout}`);
+  assert.ok(!res.stdout.includes("has no entry"), "the 3.2 no-entry refusal no longer fires inside the ladder:\n" + res.stdout);
+  for (const [name, bytes] of planted) {
+    assert.ok(
+      Buffer.compare(readFileSync(path.join(root, "generated", name)), bytes) === 0,
+      `generated/${name} is byte-identical to the pre-ladder planted bytes (DW-93's byte-restore law; mutation: drop the snapshot/restore around the ladder spawn loop in tools/ledger-append.mjs and the candidate's regenerated census leaks into the tree — this compare reddens on every census leg; mutation: restore the ledger too and this suite's append legs lose their rows — the one-writer law and the byte-restore law are pinned together)`,
+    );
+  }
+  const l1 = runTool(L1GATE, root, ["--game", "mini"]);
+  assert.equal(l1.status, 1, "STANDALONE l1-gate on the restored (entry-less) census still reds — the 3.2 posture survives where no generator ran (mutation: neuter l1-gate's no-entry red and the walk vacuous-greens an entry-less census — the seam re-opens outside the ladder, red here)");
+  assert.match(l1.stderr, /generated\/game-registry\.ts has no entry for this game/, "l1-gate's own missing-entry citation stays live (the 3.2 script, unchanged):\n" + l1.stderr);
+  const rows = JSON.parse(readFileSync(path.join(root, "arcade-ledger.json"), "utf8")) as Array<Record<string, unknown>>;
+  assert.equal(rows.length, 1, "green ladder = exactly one row landed (the census restored, the row kept — restore never rolls back the append itself)");
 });
 
 // QA (Story 3.3) — the spec-named skill residual, probed as far as a headless

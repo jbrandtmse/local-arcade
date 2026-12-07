@@ -845,17 +845,21 @@ try {
       let worstWordFont = "";
       let emSum = 0;
       let emChars = 0;
+      const perCard = [];
       for (const c of cards) {
+        let cardB = 0;
         const rh = wrap(c.heading, headingFont);
         hRows += rh.rows;
         if (rh.worstWord > worstWord) { worstWord = rh.worstWord; worstWordFont = "heading"; }
         for (const src of [...c.rulesLines, controlsHeading, ...c.controlsLines]) {
           const rb = wrap(src, bodyFont);
           bRows += rb.rows;
+          cardB += rb.rows;
           if (rb.worstWord > worstWord) { worstWord = rb.worstWord; worstWordFont = "body"; }
         }
         const ra = wrap(c.attribution, attributionFont);
         bRows += ra.rows;
+        cardB += ra.rows;
         if (ra.worstWord > worstWord) { worstWord = ra.worstWord; worstWordFont = "attribution"; }
         // DW-91 em advance: mean per-glyph advance in ems over the shipped
         // strings, both stacks at their shipped px.
@@ -870,27 +874,36 @@ try {
         ctx.font = attributionFont;
         emSum += ctx.measureText(c.attribution).width / ${String(bodyPx)};
         emChars += c.attribution.length;
+        perCard.push({ h: rh.rows, b: cardB });
       }
-      return { hRows, bRows, worstWord: Math.round(worstWord), worstWordFont, em: emSum / emChars, avail, fonts: document.fonts == null ? "n/a" : document.fonts.status };
+      return { hRows, bRows, perCard, worstWord: Math.round(worstWord), worstWordFont, em: emSum / emChars, avail, fonts: document.fonts == null ? "n/a" : document.fonts.status };
     })()`);
     if (measured.worstWord > measured.avail) {
       throw new AuditRed("card-font", `real-font measurement: a single ${measured.worstWordFont} WORD is ${String(measured.worstWord)}px — wider than the ${String(measured.avail)}px sheet under the shipped stacks (no legal wrap point in the painter's law)`);
     }
-    const realUsedM = measured.hRows * CARD_LEADING_MIN_RATIO * CARD_HEADING_CAP_M + measured.bRows * CARD_LEADING_MIN_RATIO * CARD_BODY_CAP_M;
+    // Sheet-fit AND band reconciliation are PER-CARD laws: every Instruction
+    // Card paints its OWN sheet (surfaces.ts paintCard), so each card's real
+    // rows must fit one usable sheet and reconcile one model count. Pre-3.9
+    // both checks ran on the two totals — invisible at census 1, a false red
+    // at census 2 (card 0's model rows compared against the TWO-card measured
+    // total). The worst-word and mean-em measurements stay room-wide.
     const usableH = CARD_SHEET_HEIGHT_M - 2 * CARD_MARGIN_M;
-    if (realUsedM > usableH) {
-      throw new AuditRed("card-font", `the real-font wrap (${String(measured.hRows)} heading + ${String(measured.bRows)} body rows = ${String(realUsedM.toFixed(3))} m) exceeds the ${String(usableH)} m usable sheet — the painter overflows where the em model promised fit`);
-    }
-    // Per-card model-vs-real row reconciliation (DW-91 band: one row).
+    let worstUsed = 0;
     for (const [i, rec] of gameCardContent.entries()) {
+      const real = measured.perCard[i];
+      const realUsedM = real.h * CARD_LEADING_MIN_RATIO * CARD_HEADING_CAP_M + real.b * CARD_LEADING_MIN_RATIO * CARD_BODY_CAP_M;
+      if (realUsedM > usableH) {
+        throw new AuditRed("card-font", `card ${String(i)}: the real-font wrap (${String(real.h)} heading + ${String(real.b)} body rows = ${String(realUsedM.toFixed(3))} m) exceeds the ${String(usableH)} m usable sheet — the painter overflows where the em model promised fit`);
+      }
+      if (realUsedM > worstUsed) worstUsed = realUsedM;
       const mh = modelWrapRows(rec.heading, CARD_HEADING_CAP_M);
       let mb = 0;
       for (const src of [...rec.rulesLines, CARD_CONTROLS_HEADING, ...rec.controlsLines, rec.attribution]) mb += modelWrapRows(src, CARD_BODY_CAP_M);
-      if (Math.abs(mb - measured.bRows) > 1 || Math.abs(mh - measured.hRows) > 1) {
-        throw new AuditRed("card-font", `card ${String(i)}: the em model wraps ${String(mh)}+${String(mb)} rows, the real fallback fonts wrap ${String(measured.hRows)}+${String(measured.bRows)} — beyond the one-row reconciliation band; CARD_EM_WIDTH=${String(CARD_EM_WIDTH)} wants the measured em (${String(measured.em.toFixed(3))}), retune once and re-run tools/gen-cards.mjs`);
+      if (Math.abs(mb - real.b) > 1 || Math.abs(mh - real.h) > 1) {
+        throw new AuditRed("card-font", `card ${String(i)}: the em model wraps ${String(mh)}+${String(mb)} rows, the real fallback fonts wrap ${String(real.h)}+${String(real.b)} — beyond the one-row reconciliation band; CARD_EM_WIDTH=${String(CARD_EM_WIDTH)} wants the measured em (${String(measured.em.toFixed(3))}), retune once and re-run tools/gen-cards.mjs`);
       }
     }
-    return `real-font wrap (${measured.fonts} fonts): ${String(measured.hRows)} heading + ${String(measured.bRows)} body rows fit the ${String(usableH)} m sheet (${String(realUsedM.toFixed(3))} m used), widest real word ${String(measured.worstWord)}px of ${String(measured.avail)}px; model rows reconcile within the one-row band; measured mean em advance ${String(measured.em.toFixed(3))} vs CARD_EM_WIDTH=${String(CARD_EM_WIDTH)} — model KEPT with the band recorded (DW-91) — on ${env}`;
+    return `real-font wrap (${measured.fonts} fonts, ${String(measured.perCard.length)} card(s)): ${String(measured.hRows)} heading + ${String(measured.bRows)} body rows total; every card's own wrap fits the ${String(usableH)} m sheet (worst ${String(worstUsed.toFixed(3))} m used), widest real word ${String(measured.worstWord)}px of ${String(measured.avail)}px; model rows reconcile within the one-row band FOR EVERY CARD; measured mean em advance ${String(measured.em.toFixed(3))} vs CARD_EM_WIDTH=${String(CARD_EM_WIDTH)} — model KEPT with the band recorded (DW-91) — on ${env}`;
   });
 
   // ---- character-lint (spawned: DW-43 stays its own owner) ----

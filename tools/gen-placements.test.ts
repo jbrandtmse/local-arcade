@@ -241,3 +241,133 @@ test("usage errors exit 2: --root and --out without values (the gate-script conv
     assert.ok(res.stderr.includes(`${flag} requires a value`));
   }
 });
+
+// ===========================================================================
+// Story 3.9 (DW-83's pre-registration tier): the --candidate leg. The append
+// ladder runs this generator with `--candidate <gameId>` (and --op for the
+// refurbish posture): the virtual row — hashed off the CURRENT on-disk
+// Manifest, law in tools/candidate-row.mjs — is virtual-appended as the LAST
+// row and replayed through the SAME fill law (the ci/layout-lint candidate
+// posture generalized), so the not-yet-registered game's placement bytes
+// exist for the character leg pre-append. The committed path stays byte-
+// identical to a candidate-free tree (additivity — witness 7's pin: treat
+// the candidate as always-present in the committed winner scan and the
+// committed-vs-candidate-free equality below reddens in the same edit that
+// reddens the pre-append `git diff --exit-code -- generated/` witness).
+// ===========================================================================
+
+function runCandidatePlacements(root: string, id: string, extraArgs: string[] = []): string {
+  const res = spawnGateRetry(GENERATOR, ["--root", root, "--candidate", id, ...extraArgs, "--out", outPath(root)]);
+  if (res.status !== null && res.status >= 0xc0000000) {
+    throw new Error("candidate placement run crashed (NTSTATUS) three times in a row — environment, not a verdict");
+  }
+  if (res.status === 0) return res.stdout;
+  const err = new Error(`candidate placement run exited ${String(res.status)}`) as Error & { status: number | null; stderr: string };
+  err.status = res.status;
+  err.stderr = res.stderr;
+  throw err;
+}
+
+test("candidate registered: the not-yet-registered game takes the NEXT free slot through the same fill law, its provenance row carries the ref the append will land, and the committed path stays byte-identical to a candidate-free tree (mutation: splice the candidate into the committed scan as always-present — the committed-vs-candidate-free byte equality reddens here, and the pre-append `git diff --exit-code -- generated/` witness reddens with it; drop the splice and the layout-lint/l1 legs in the append never saw this game's bytes at all)", () => {
+  const dir = fixtureRoot();
+  plantManifest(dir, "a", { title: "A" });
+  plantLedger(dir, [{ gameId: "a", revision: 1 }]);
+  const candManifest = plantManifest(dir, "b", { title: "Bee" });
+
+  // Committed posture: b stands on disk with NO row — a folder is not a
+  // registration; the placement history derives from the ledger alone.
+  runGenerator(dir, outPath(dir));
+  const committed = readFileSync(outPath(dir), "utf8");
+  assert.ok(!committed.includes("BEE"), "no row, no --candidate: the on-disk game is NOT placed (AD-11: the census is a function of the ledger)");
+
+  // Candidate posture: the virtual row is the LAST row through the fill.
+  const stdout = runCandidatePlacements(dir, "b");
+  assert.match(stdout, /emitted 2 placement\(s\) from 2 ledger row\(s\)/, "the virtual row joins the replay count");
+  const cand = readFileSync(outPath(dir), "utf8");
+  assert.ok(
+    cand.includes('{ volumeId: "cabinet-B1", slotId: "B1", title: "BEE", screenZones: { attract: "BEE", next: "NEXT", score: [] }, hue: GLOW_CYAN, marqueeHue: GLOW_MARQUEE, gameId: "b", busy: true, cabinetType: "stand-up" }'),
+    "the candidate takes the next free slot (same fill law, ascending index — AD-10; mutation: place candidates before the committed rows and the never-move witness shifts the standing id, red here)",
+  );
+  assert.match(
+    cand,
+    new RegExp(`//   row 2: b rev 1 registered ref ${refOf(candManifest)} -> B1`),
+    "the provenance row carries the ref hashed off the CURRENT on-disk Manifest — the exact hash the append will land (AD-9 content-addressing pre-registration)",
+  );
+
+  // Additivity: committed emission WITH the candidate dir on disk == the
+  // emission from a tree without it, byte-for-byte.
+  const dir2 = fixtureRoot();
+  plantManifest(dir2, "a", { title: "A" });
+  plantLedger(dir2, [{ gameId: "a", revision: 1 }]);
+  runGenerator(dir2, outPath(dir2));
+  assert.equal(
+    readFileSync(outPath(dir2), "utf8"),
+    committed,
+    "the committed path's bytes do not move when an unregistered game sits on disk (additivity — the drift witness stands on exactly this equality)",
+  );
+});
+
+test("candidate refurbished (the ladder's refurbish posture): the virtual row REPLACES the standing winner — the slot is KEPT, not re-claimed — the in-flight Manifest hash rides the provenance, and the committed path reddens on the drift while the candidate run greens on the validator's exemption", () => {
+  const dir = fixtureRoot();
+  const rev1 = plantManifest(dir, "a", { title: "A" });
+  plantLedger(dir, [{ gameId: "a", revision: 1, ref: refOf(rev1) }]);
+  // The refurbish edit lands first (the 3.8 flow): on-disk drifts ahead.
+  plantManifest(dir, "a", { title: "A Two" });
+  const rev2 = JSON.parse(readFileSync(path.join(dir, "games", "a", "manifest.json"), "utf8"));
+  expectFailure(dir, outPath(dir), "manifestRef does not match", "committed path: the in-flight edit IS drift until the row lands — strict, as always");
+
+  runCandidatePlacements(dir, "a", ["--op", "refurbished"]);
+  const bytes = readFileSync(outPath(dir), "utf8");
+  assert.equal((bytes.match(/volumeId: "cabinet-B\d"/g) ?? []).length, 1, "exactly one placement record — the refurbish claims nothing and adds nothing (mutation: virtual-append a `registered` op instead and the standing id re-claims a SECOND slot, red here)");
+  assert.ok(bytes.includes('slotId: "B0", title: "A TWO"'), "the standing id keeps slot B0 and rides the in-flight Manifest's title (never-move + highest wins, AD-10/AD-9)");
+  assert.match(
+    bytes,
+    new RegExp(`//   row 2: a rev 2 refurbished ref ${refOf(rev2)} -> \\(no claim: id already standing\\)`),
+    "the virtual row's provenance states the KEEP at the standing slot — same slotId, no claim (DW-86's other half pre-append)",
+  );
+});
+
+test("candidate CLI postures: bootstrap (no ledger file) places the candidate alone; a non-registered op on a bootstrap id refuses with the DW-86 tie BEFORE any byte; an unreadable candidate Manifest dies pre-emission citing the candidate law; a bad --op exits 2 (mutation: treat a missing ledger as an empty committed history and the bootstrap refusal loses its 'no committed history exists at all' citation — layout-lint and this generator would answer the bootstrap question differently, red here)", () => {
+  // Bootstrap: no arcade-ledger.json — the candidate row alone is the room.
+  const dir = fixtureRoot();
+  plantManifest(dir, "solo", { title: "Solo" });
+  runCandidatePlacements(dir, "solo");
+  const boot = readFileSync(outPath(dir), "utf8");
+  assert.ok(boot.includes('slotId: "B0", title: "SOLO"'), "no history at all + candidate: the virtual row alone fills the first slot (the layout-lint bootstrap posture, mirrored — the validator has nothing to validate; this is NOT vacuous, the row exists)");
+
+  const dir2 = fixtureRoot();
+  plantManifest(dir2, "solo", { title: "Solo" });
+  const out2 = outPath(dir2);
+  let threw = false;
+  try {
+    runCandidatePlacements(dir2, "solo", ["--op", "removed"]);
+  } catch (err) {
+    threw = true;
+    const e = err as { status?: number; stderr?: string };
+    assert.equal(e.status, 1, "a bootstrap tree has no slot to release");
+    assert.ok(e.stderr.includes("no committed history exists at all"), `the DW-86 op-history tie generalized:\n${e.stderr}`);
+  }
+  assert.ok(threw, "the bootstrap refurbish/remove refusal must fire");
+  assert.ok(!existsSync(out2), "refusal emits nothing");
+
+  // Unreadable candidate Manifest — the row hashes the on-disk Manifest or
+  // nothing at all.
+  const dir3 = fixtureRoot();
+  plantManifest(dir3, "a");
+  plantLedger(dir3, [{ gameId: "a", revision: 1 }]);
+  const out3 = outPath(dir3);
+  try {
+    runCandidatePlacements(dir3, "ghost");
+    assert.fail("a candidate without an on-disk Manifest must die");
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    assert.equal(e.status, 1);
+    assert.ok(e.stderr.includes("candidate row (ghost): games/ghost/manifest.json unreadable"), `the citation names the candidate law (tools/candidate-row.mjs):\n${e.stderr}`);
+  }
+  assert.ok(!existsSync(out3), "pre-emission death — nothing written");
+
+  // Usage: the op vocabulary is checked before the row is built.
+  const badOp = spawnGateRetry(GENERATOR, ["--root", dir3, "--candidate", "a", "--op", "squashed", "--out", out3]);
+  assert.equal(badOp.status, 2, "--op outside registered|refurbished|removed is a usage error, never a verdict");
+  assert.ok(badOp.stderr.includes("--op must be one of: registered, refurbished, removed"));
+});

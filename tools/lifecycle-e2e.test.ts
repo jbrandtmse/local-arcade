@@ -20,11 +20,15 @@
 //   carries the new direction, core/storage's direction law marks the old
 //   best legacy, and its bytes are never rewritten.
 // The fixture is self-contained (hermetic): its own package.json ESM
-// marker, core/ stubs (fixture-core, seat-keys table, room signage),
-// games/<id>/ full-authoring manifests + green sims + rules assets, the
-// planted generated/ census for the character leg, ci/l1-budgets.json —
-// the gate legs are the REPO's real ci/ scripts executed against the
-// fixture root (--root), never mocks (ledger-append.test.ts's idiom).
+// marker, core/ stubs (fixture-core, seat-keys table, room signage, glow
+// tokens + slot-config revisions — the Story 3.9 generator legs regenerate
+// the census mid-ladder and the regenerated placements module IMPORTS those
+// two, so character-lint needs them on the fixture tree), games/<id>/
+// full-authoring manifests + green sims + rules assets, the planted
+// generated/ census (the DW-93 byte-restore puts these exact bytes back
+// after every ladder), ci/l1-budgets.json — the gate legs are the REPO's
+// real ci/ scripts executed against the fixture root (--root), never mocks
+// (ledger-append.test.ts's idiom).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -147,6 +151,19 @@ function fixtureRoot(): string {
   mkdirSync(path.join(root, "core", "input"), { recursive: true });
   writeFileSync(path.join(root, "core", "fixture-core.ts"), "export const CORE_MARKER = 1;\n");
   writeFileSync(path.join(root, "core", "room", "signage.ts"), 'export const signSurfaces = [{ id: "fixture-flyer", kind: "room-sign", text: "MOVE: W A S D" }];\n');
+  // Story 3.9: the ladder's generator legs rewrite generated/game-placements.ts
+  // mid-run and the regenerated module imports these two — the character leg
+  // imports that module, so the fixture carries the same leaf stubs the
+  // ledger-append.test.ts fixture does (byte-restore returns the planted
+  // census afterwards — DW-93).
+  writeFileSync(
+    path.join(root, "core", "room", "tokens.ts"),
+    "export const GLOW_CYAN = 0x5bc8ff;\nexport const GLOW_MARQUEE = 0xffc46b;\nexport const GLOW_SITDOWN = 0x6fe0c2;\nexport const GLOW_VIOLET = 0xb07cff;\nexport const PAPER_CARD = 0xf2e8d4;\n",
+  );
+  writeFileSync(
+    path.join(root, "core", "room", "slot-config.ts"),
+    'export const WALL_SLOT_REVISION = "fixture-wallslots-r1";\nexport const PINBALL_SLOT_REVISION = "fixture-pinballslots-r1";\n',
+  );
   writeFileSync(
     path.join(root, "core", "input", "seat-keys.ts"),
     "export const SEAT_KEYS = {" +

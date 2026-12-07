@@ -1,0 +1,18 @@
+{
+  "id": "galaga",
+  "title": "Galaga",
+  "originalYear": 1981,
+  "attribution": "code and assets authored with Claude Code for Story 3.9 to docs/game-authoring.md; design after the 1981 Namco arcade classic",
+  "cabinetType": "stand-up",
+  "seed": 1981,
+  "busy": 0.5,
+  "controls": {
+    "vocab": 1,
+    "axes": ["move"],
+    "buttons": ["start", "fire"],
+    "aim": []
+  },
+  "scoreHigherIsBetter": true,
+  "rulesText": "assets/rules.txt",
+  "buildRef": "55c35b0dc28b072ee2d8d73fd0c180ec1a444368"
+}

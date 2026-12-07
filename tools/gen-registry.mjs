@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import process from "node:process";
 import { validateLedger } from "./ledger-validate.mjs";
+import { buildCandidateRow, mergeCandidateWinners, CANDIDATE_OPS } from "./candidate-row.mjs";
 
 const args = process.argv.slice(2);
 function argValue(name, fallback) {
@@ -24,7 +25,18 @@ function argValue(name, fallback) {
   return i >= 0 ? args[i + 1] : fallback;
 }
 
-const cwd = path.resolve(argValue("--cwd", process.cwd()));
+for (const flag of ["--root", "--cwd", "--out", "--candidate", "--op"]) {
+  const i = args.indexOf(flag);
+  if (i >= 0 && args[i + 1] === undefined) {
+    console.error(`gen-registry: ${flag} requires a value`);
+    process.exit(2);
+  }
+}
+
+// Story 3.9: `--root` joins `--cwd` as the root flag — the ci/gate sibling
+// spelling the append ladder uses for every leg; `--cwd` stays the original
+// spelling and neither changes behavior (when both are passed, --root wins).
+const cwd = path.resolve(argValue("--root", argValue("--cwd", process.cwd())));
 const outPath = path.resolve(cwd, argValue("--out", path.join("generated", "game-registry.ts")));
 
 function fail(message) {
@@ -32,13 +44,48 @@ function fail(message) {
   process.exit(1);
 }
 
+function dieLedger(errors) {
+  for (const e of errors) console.error(`gen-registry: ${e}`);
+  console.error(`gen-registry: arcade-ledger.json invalid — ${String(errors.length)} violation(s), nothing emitted (AD-9)`);
+  process.exit(1);
+}
+
+const candidateId = argValue("--candidate", undefined);
+const candidateOp = argValue("--op", "registered");
+if (candidateId !== undefined && !CANDIDATE_OPS.includes(candidateOp)) {
+  console.error(`gen-registry: --op must be one of: ${CANDIDATE_OPS.join(", ")} (got ${JSON.stringify(candidateOp)})`);
+  process.exit(2);
+}
+
 // The ledger is the input (AD-9/AD-11): validate, then take the winner per id.
 // Invalid history dies PRE-EMISSION — nothing is written on any ledger red.
-const { errors: ledgerErrors, winners } = validateLedger(cwd);
-if (ledgerErrors.length > 0) {
-  for (const e of ledgerErrors) console.error(`gen-registry: ${e}`);
-  console.error(`gen-registry: arcade-ledger.json invalid — ${String(ledgerErrors.length)} violation(s), nothing emitted (AD-9)`);
-  process.exit(1);
+// Story 3.9 (DW-83's pre-registration tier): `--candidate <gameId>` splices
+// the virtual row (the one the append ladder is about to land, hashed off
+// the CURRENT on-disk Manifest) into the winner scan — the layout-lint
+// candidate posture, law in tools/candidate-row.mjs. The committed path
+// (no --candidate) is byte-identical to before, and the ledger itself is
+// never written here: tools/ledger-append.mjs stays its only writer (AD-9).
+let winners;
+if (candidateId !== undefined) {
+  const built = buildCandidateRow(cwd, candidateId, candidateOp);
+  if (built.fatal !== undefined) {
+    console.error(`gen-registry: ${built.fatal}`);
+    process.exit(1);
+  }
+  if (built.bootstrap) {
+    // The bootstrap posture (mirrors ci/layout-lint.mjs): no history at all
+    // — the validator has nothing to validate; buildCandidateRow already
+    // refused any op but `registered` on this path.
+    winners = mergeCandidateWinners([], built.row);
+  } else {
+    const { errors, winners: committed } = validateLedger(cwd, built.row);
+    if (errors.length > 0) dieLedger(errors);
+    winners = mergeCandidateWinners(committed, built.row);
+  }
+} else {
+  const { errors, winners: committed } = validateLedger(cwd);
+  if (errors.length > 0) dieLedger(errors);
+  winners = committed;
 }
 
 // The kernel reaction library (Story 1.6, AD-23): authored impulse mappings

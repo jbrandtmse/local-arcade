@@ -290,6 +290,44 @@ test("the health-check skill stays a thin one-command orchestrator (Story 3.7)",
   assert.ok(!/\d+\s*(fps|ms|px|m\b|sec)/.test(skill), "no threshold number in the skill — every number lives in the audit tool / core/tuning.ts (mutation: inline a framerate floor here and two sources of the floor drift apart, red here)");
 });
 
+// Story 3.9 (DW-135, owner ruling 2026-12-06): the FIFTH Game Factory
+// skill — pipeline-init, the thin orchestrator that starts a Game's BMad
+// cycle (research, spec, per-game PRD material, epics) and stamps the
+// Game-build contract + gate criteria into the epic's acceptance BY
+// CITATION. Same text-tier posture as the four sibling legs: skills are
+// individually path-pinned, never counted — this leg adds the fifth
+// without touching the others.
+test("the pipeline-init skill stays a thin cycle orchestrator that stamps the contract by citation (Story 3.9)", () => {
+  const pipeline = path.join(REPO, ".claude", "skills", "pipeline-init", "SKILL.md");
+  assert.ok(existsSync(pipeline), "the pipeline-init skill exists at .claude/skills/pipeline-init/SKILL.md (mutation: delete the file — the DW-135 fifth-skill deliverable is gone, red here)");
+  const skill = readRepoText(pipeline);
+  assert.match(skill, /^name:[ \t]*pipeline-init[ \t]*$/m, "the frontmatter slug is pipeline-init (mutation: rename the slug — the host never invokes the skill, red here)");
+  // The stamp law: the skill must cite the contract paths (the spine,
+  // the Manifest schema, the authoring doc, the factory doc) — the
+  // citations ARE the acceptance stamp; the skill holds none of the law.
+  assert.ok(skill.includes("ARCHITECTURE-SPINE.md") && skill.includes("AD-8"), "the acceptance stamp cites the architecture spine + AD-8 by path (mutation: inline the contract's hook list here instead of citing it and the skill becomes a second owner of the build law, red here)");
+  for (const cite of ["ci/manifest-schema.json", "docs/game-authoring.md", "spec-local-arcade/game-factory.md"]) {
+    assert.ok(skill.includes(cite), `the stamp names the contract path ${cite} (mutation: drop one citation and the epic's acceptance no longer stamps the full contract, red here)`);
+  }
+  // The chained cycle skills: research, spec, PRD material, epics — the
+  // skill is named by game-factory.md :19 for the cycle it chains.
+  for (const chained of ["bmad-agent-analyst", "bmad-spec", "bmad-prd", "bmad-create-epics-and-stories"]) {
+    assert.ok(skill.includes(chained), `the skill names the cycle skill it chains: ${chained} (mutation: delete a step — the BMad cycle loses a leg and the epic's acceptance arrives late, red here)`);
+  }
+  assert.ok(skill.includes("metadata") && skill.includes("contract-test") && skill.includes("registration"), "the skill hands the game BODY to its thin siblings (metadata/contract-test/registration) — it does not run or restate them (mutation: inline a sibling's command here and two owners of that verb appear, red here)");
+  // Thinness, machine-checked (the sibling law, extended per DW-135): no
+  // gate script is named — pipeline-init plans a Game, it never runs the
+  // ladder — and no verbatim hook shape or threshold number, either: the
+  // contract's wording lives in the cited paths, not here.
+  for (const gate of ["ci/lint-bans.mjs", "ci/depcheck.mjs", "ci/character-lint.mjs", "ci/l1-gate.mjs", "ci/layout-lint.mjs", "ci/sealed-check.mjs"]) {
+    assert.ok(!skill.includes(gate), `the pipeline-init skill must not name ${gate} — it holds no gate logic (mutation: paste a ladder step here and two owners of the step list appear, red here)`);
+  }
+  for (const hook of ["tick(dt, input)", "tick(dt,input)", "attract()", "autoplay(seed)", "events()", "snapshot()"]) {
+    assert.ok(!skill.includes(hook), `the skill must not inline the verbatim hook ${JSON.stringify(hook)} — the hook law lives in docs/game-authoring.md, cited not copied (mutation: inline the hook list and two sources of the contract drift apart, red here)`);
+  }
+  assert.ok(!/\d+\s*(fps|ms|px|m\b|sec)/.test(skill), "no threshold number in the skill — every number lives in the cited gate paths (health-check idiom; mutation: inline a tick or fps floor here and the two sources drift, red here)");
+});
+
 test("npm run build leads with the ledger validator, then the placement lint, then the character lint, then vite, then the seal (Stories 3.3 + 3.4 + 3.5)", () => {
   const pkg = JSON.parse(readRepoText(PKG_JSON)) as { scripts: Record<string, string> };
   assert.match(

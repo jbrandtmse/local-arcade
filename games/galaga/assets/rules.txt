@@ -1,0 +1,8 @@
+Steer the fighter along the low lane; it never leaves the ground line.
+Tap FIRE once per shot - only two of yours may fly at once.
+Formations sway overhead and peel off into dive attacks at you.
+Shoot a diver for double points; its formation rank pays single.
+A fighter caught by a diver burns a life; a brief blink follows.
+Wipe every rank: the next wave opens wider - until the sky fills.
+Three lives; when the last burns out the cabinet reports the score.
+An homage after the 1981 Namco arcade classic Galaga - not a copy.

@@ -287,25 +287,42 @@ test("build-time text law: every painted string is an authored record's string �
 // at the injected marquee hue on both the fallback and composite paths —
 // which is exactly the hue scene.ts injects (p.marqueeHue) when the gate is
 // open at frame tier.
-test("1.4 lettering hues (2.6-narrowed): the marquee carries the placement's marquee hue and every boot screen row the machine hue — no NEXT row exists at boot (1.4 AC5, mockup .next/.attract)", () => {
-  for (const p of cabinetPlacements) {
+test("1.4 lettering hues (2.6-narrowed): the marquee carries the placement's marquee hue and every boot screen row the machine hue — no NEXT row exists at boot (1.4 AC5, mockup .next/.attract; Story 3.9 re-anchor: placement-order scoping — galaga's one-word title makes marquee and boot screen letter identical words, so findIndex would judge one canvas twice; canvases are consumed in placement order, and within a placement the screen face paints before the marquee — the same order scoping the card legs above ride)", () => {
+  // Non-card text canvases, in build order: the room-text flyer comes with
+  // the room (before the cabinet loop), then each placement contributes
+  // exactly [screen, marquee]. The tail slice is the census — the text
+  // anchors below keep it from pairing garbage.
+  const nonCardText = built.canvasTexts.filter(
+    (t) => t.length > 0 && !t.includes(CARD_CONTROLS_HEADING),
+  );
+  const roomTextCount = nonCardText.length - 2 * cabinetPlacements.length;
+  assert.ok(roomTextCount >= 1, "the room-text flyer canvas still precedes the cabinet canvases");
+  const placed = nonCardText.slice(-2 * cabinetPlacements.length);
+  const placedStyles = built.canvasTextStyles.filter(
+    (_, i) => built.canvasTexts[i]!.length > 0 && !built.canvasTexts[i]!.includes(CARD_CONTROLS_HEADING),
+  ).slice(-2 * cabinetPlacements.length);
+  cabinetPlacements.forEach((p, pi) => {
     const attractWords = p.screenZones.attract.toUpperCase().split(/\s+/);
-    const marqueeI = built.canvasTexts.findIndex((t) => t.length === 1 && t[0] === p.title.toUpperCase());
-    const screenI = built.canvasTexts.findIndex((t) => t.length === attractWords.length && attractWords.every((w, k) => t[k] === w));
-    assert.ok(marqueeI >= 0 && screenI >= 0, "marquee + screen canvases exist for the placement");
-    const marqueeStyles = built.canvasTextStyles[marqueeI]!;
+    const screenTexts = placed[2 * pi]!;
+    const marqueeTexts = placed[2 * pi + 1]!;
+    // text anchors: the pairing is the placement's own, never a guess
+    assert.ok(
+      screenTexts.length === attractWords.length && attractWords.every((w, k) => screenTexts[k] === w),
+      `${p.slotId}'s screen canvas letters exactly its attract words (placement-order scoping honest)`,
+    );
+    assert.deepEqual(marqueeTexts, [p.title.toUpperCase()], `${p.slotId}'s marquee canvas letters exactly its one-line title`);
+    const marqueeStyles = placedStyles[2 * pi + 1]!;
     assert.equal(marqueeStyles.length, 1, "the marquee letters exactly its one line (2.0 contract change 4)");
     for (const style of marqueeStyles) {
       assert.equal(style, toCss(p.marqueeHue), `marquee lettering style ${style} is not the placement's marquee hue`);
     }
-    const screenTexts = built.canvasTexts[screenI]!;
-    const screenStyles = built.canvasTextStyles[screenI]!;
+    const screenStyles = placedStyles[2 * pi]!;
     assert.equal(screenTexts.length, screenStyles.length, "every screen line was recorded with its style");
     assert.equal(screenTexts.length, attractWords.length, "the boot screen canvas letters exactly the attract rows (no NEXT row at tick 0 — mutation: drop the boot next: \"\" compose and a marquee-hue NEXT row reddens both legs here)");
     for (let k = 0; k < screenTexts.length; k++) {
       assert.equal(screenStyles[k], toCss(p.hue), `boot screen row "${screenTexts[k]}" carries ${String(screenStyles[k])}, not the machine's own hue family`);
     }
-  }
+  });
 });
 
 // --- AC4 consumption: the builder lights zones + roadmap from authored data --

@@ -11,11 +11,13 @@
 // Zero game-code imports (AD-1): types from core/room/cards.ts only.
 
 // Ledger winners provenance (live winners, gameId order — regenerate to refresh):
+//   winner galaga rev 1 registered ref 671699a4ef2adb5de33c349721555e01f529a85b58d3a229afe1233b6c53b3fd
 //   winner moon-patrol rev 2 refurbished ref bf66b547a49c87450ad3058cbd835f2e0bef2b26206a96333d971ef20585136e
 import type { CardContentRecord } from "../core/room/cards.ts";
 import type { ClaimCheckSheetRecord } from "../core/room/claim-check.ts";
 
 export const gameCardContent: readonly CardContentRecord[] = [
+  { gameId: "galaga", kind: "instruction-card", heading: "GALAGA", rulesLines: ["Steer the fighter along the low lane; it never leaves the ground line.", "Tap FIRE once per shot - only two of yours may fly at once.", "Formations sway overhead and peel off into dive attacks at you.", "Shoot a diver for double points; its formation rank pays single.", "A fighter caught by a diver burns a life; a brief blink follows.", "Wipe every rank: the next wave opens wider - until the sky fills.", "Three lives; when the last burns out the cabinet reports the score.", "An homage after the 1981 Namco arcade classic Galaga - not a copy."], controlsLines: ["move: LEFT ARROW or A / RIGHT ARROW or D", "start: ENTER", "fire: Z or J"], attribution: "code and assets authored with Claude Code for Story 3.9 to docs/game-authoring.md; design after the 1981 Namco arcade classic" },
   { gameId: "moon-patrol", kind: "instruction-card", heading: "MOON PATROL", rulesLines: ["Drive the buggy from A to Z across the lunar course - it never stops.", "Jump craters, rocks and minefields; a fall into a hole costs a life.", "Fire forward at tanks, boulders and saucers; fire up at flying things.", "Shoot the bonus plants hidden in craters for a score bonus.", "Never let a lander touch down - its landing ends the run outright.", "Fuel drains as you drive; major checkpoints judge your time and refill the tank.", "Clear all 26 letters and the champion course starts, harder.", "Three lives, extra lives at 10000, 30000 and 50000 points."], controlsLines: ["move: LEFT ARROW or A / RIGHT ARROW or D", "start: ENTER", "jump: X or K", "fire: Z or J"], attribution: "code authored with Claude Code for Story 3.10 to docs/game-authoring.md (the Story 1.5 vendored provisional wrap was retired; no vendored code remains); design after the 1982 Irem arcade classic" },
 ];
 
@@ -33,4 +35,5 @@ export const gameCardContent: readonly CardContentRecord[] = [
 // past this story — the record is the contract).
 export const claimCheckSheets: readonly ClaimCheckSheetRecord[] = [
   { volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15919316, position: { x: -4.01, y: 0.67, z: -5.5360000000000005 }, facing: { x: 0, z: 1 }, width: 0.1, height: 0.08, capHeight: 0.06, text: "SOMETHING'S WRONG WITH THIS MACHINE" },
+  { volumeId: "cabinet-B1", slotId: "B1", kind: "room-sign", stock: "paper-card", stockHex: 15919316, position: { x: -2.61, y: 0.67, z: -5.5360000000000005 }, facing: { x: 0, z: 1 }, width: 0.1, height: 0.08, capHeight: 0.06, text: "SOMETHING'S WRONG WITH THIS MACHINE" },
 ];

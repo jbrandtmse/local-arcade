@@ -254,22 +254,30 @@ function behindPillar1(): { x: number; z: number } {
 
 test("one owned chain per Cabinet: fake graph shows the attract chain (source/lowpass/gain/panner) plus the 2.6 cue subgraph (loop source / cue gain / coin-slot panner) plus the 2.4 master gain — both panners land on MASTER, never the destination", () => {
   const { rig } = build("suspended");
-  const placements = 1; // the authored cabinetPlacements list (B0)
-  assert.equal(rig.labels.sources.length, placements + 1, "the attract source PLUS the per-Cabinet cue source (2.6: the cue rides every Cabinet's chain under the forever-loop law)");
+  const placements = cabinetPlacements.length; // the authored census (Story 3.9: B0 + B1)
+  assert.equal(placements, 2, "Story 3.9 re-anchor: the shipped room is TWO Cabinet placements (the galaga ledger row's B1); this leg counts its graph off the census");
+  assert.equal(rig.labels.sources.length, placements + 1, "ONE attract source (this rig's fixture registry recipes only B0's game — B1's attract builds recipe-less HERE; the shipped galaga attract render is witnessed at the admission/L1 tier) PLUS the per-Cabinet cue source (2.6: the cue rides every Cabinet's chain under the forever-loop law)");
   assert.equal(rig.labels.lowpasses.length, placements, "exactly ONE lowpass per Cabinet: the cue subgraph adds no filter — the confirmation is gain-only (AD-27)");
   assert.equal(rig.labels.gains.length, 2 * placements + 1, "per-chain gain + per-Cabinet cue gain (2.6) + the one master gain (Story 2.4; the master is the LAST gain node — created after every chain and cue subgraph)");
   assert.equal(rig.labels.panners.length, 2 * placements, "one speaker panner + one coin-slot cue panner per Cabinet (2.6, AD-7: the cue rides the SAME graph)");
   const master = rig.labels.gains.at(-1)!;
-  assert.deepEqual(rig.connects, [
-    `${rig.labels.sources[0]}->${rig.labels.lowpasses[0]}`,
-    `${rig.labels.lowpasses[0]}->${rig.labels.gains[0]}`,
-    `${rig.labels.gains[0]}->${rig.labels.panners[0]}`,
-    `${rig.labels.sources[1]}->${rig.labels.gains[1]}`,
-    `${rig.labels.gains[1]}->${rig.labels.panners[1]}`,
-    `${rig.labels.panners[0]}->${master}`,
-    `${rig.labels.panners[1]}->${master}`,
-    `${master}->${rig.labels.destination}`,
-  ], "attract chain source->lowpass->gain->panner; cue chain source->cue gain->slot panner (2.6); BOTH panners land on the master — no panner reaches the destination directly (falsifiability: an unwired cue panner silences the coin slot, red here)");
+  // Story 3.9 census-2: legs arrive per placement in build order — placement 0
+  // carries its attract leg (the rig's only recipe), placement 1 goes straight
+  // to its lp->gain->panner spine; each placement's cue leg follows its own
+  // spine; then EVERY panner lands on the master, in chain order, before the
+  // destination. (Index law: gains[2i] chain, gains[2i+1] cue; panners match.)
+  const legs: string[] = [`${rig.labels.sources[0]}->${rig.labels.lowpasses[0]}`];
+  for (let i = 0; i < placements; i++) {
+    legs.push(
+      `${rig.labels.lowpasses[i]}->${rig.labels.gains[2 * i]}`,
+      `${rig.labels.gains[2 * i]}->${rig.labels.panners[2 * i]}`,
+      `${rig.labels.sources[1 + i]}->${rig.labels.gains[2 * i + 1]}`,
+      `${rig.labels.gains[2 * i + 1]}->${rig.labels.panners[2 * i + 1]}`,
+    );
+  }
+  for (const panner of rig.labels.panners) legs.push(`${panner}->${master}`);
+  legs.push(`${master}->${rig.labels.destination}`);
+  assert.deepEqual(rig.connects, legs, "attract chain source->lowpass->gain->panner; cue chain source->cue gain->slot panner (2.6); BOTH panners of EVERY placement land on the master — no panner reaches the destination directly (falsifiability: an unwired cue panner silences the coin slot, red here)");
 });
 
 test("Story 2.4 master gain: created once (never per chain), settled to 1.0 at build, and setMasterGain lands on the SAME node's param — out-of-range setters clamp (AC2: fake audio graph master gain settles to the slider fraction)", () => {
@@ -300,8 +308,12 @@ test("the chain carries the recipe as PCM and the Manager renders ONE shared cue
   assert.deepEqual(rig.buffers, [
     { sampleCount: 35280, sampleRate: 22050, writtenLengths: [35280] },
     { sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] },
-  ], "attract render first, then the WAIT_CLAIM_CUE render — the same renderAttractLoop synth, one cue buffer per Manager (mutation: per-Cabinet cue renders land a third buffer here)");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }, { bufferIndex: 1, started: 1, stopped: 0 }], "attract source + cue source, both started once at build even suspended (forever-loop law: the GAIN carries the cue, start/stop never does — the sole stop is the waitCue event, witnessed in the 2.6 cue tier)");
+  ], "attract render first, then the WAIT_CLAIM_CUE render — the same renderAttractLoop synth, one cue buffer per Manager (mutation: per-Cabinet cue renders land a third buffer here). Story 3.9 census-2: the census's second Cabinet renders no attract buffer HERE — the fixture registry carries no galaga recipe (its shipped attract render is witnessed at the admission tier), and the cue buffer stays ONE across the grown census");
+  assert.deepEqual(rig.sources, [
+    { bufferIndex: 0, started: 1, stopped: 0 },
+    { bufferIndex: 1, started: 1, stopped: 0 },
+    { bufferIndex: 1, started: 1, stopped: 0 },
+  ], "attract source, then one cue source per Cabinet — both cue sources re-read the ONE cue buffer (Story 3.9: the cue pair rides the second placement); every loop started once at build even suspended (forever-loop law: the GAIN carries the cue, start/stop never does — the sole stop is the waitCue event, witnessed in the 2.6 cue tier)");
 });
 
 test("HRTF panners with the authored distance model, each positioned exactly once: the attract panner at the Cabinet's authored speaker point, the 2.6 cue panner at the CLOSED coin-slot pose", () => {
@@ -311,13 +323,25 @@ test("HRTF panners with the authored distance model, each positioned exactly onc
   // distance model and the whole suite stays green without these lines).
   assert.deepEqual(PANNER_SETUP, { panningModel: "HRTF", distanceModel: "inverse", refDistance: 1.5, maxDistance: 40, rolloffFactor: 1 });
   assert.equal(SPEAKER_HEIGHT_M, 1.5);
-  assert.deepEqual(rig.pannerSetups, [PANNER_SETUP, PANNER_SETUP], "the cue panner rides the SAME authored panner law — one graph, one panner vocabulary (AD-7)");
+  assert.deepEqual(
+    rig.pannerSetups,
+    Array.from({ length: 2 * cabinetPlacements.length }, () => PANNER_SETUP),
+    "speaker AND cue panner for every placement ride the SAME authored panner law — one graph, one panner vocabulary (AD-7; Story 3.9 census-2: FOUR panners over two placements)",
+  );
+  // Story 3.9 census-2: positions ride the whole census, per placement in
+  // build order — attract speaker first, then that placement's CLOSED coin-
+  // slot pose. B1's poses are the galaga placement's own, derived from the
+  // authored slot — never hand-authored.
   const b0 = placementGeometry("B0").center;
-  const slot = coinDoorPose("cabinet-B0", false).slot;
+  const b1 = placementGeometry("B1").center;
+  const slot0 = coinDoorPose("cabinet-B0", false).slot;
+  const slot1 = coinDoorPose("cabinet-B1", false).slot;
   assert.deepEqual(rig.pannerPositions, [
     { x: b0.x, y: SPEAKER_HEIGHT_M, z: b0.z },
-    { x: slot.x, y: slot.y, z: slot.z },
-  ], "attract speaker first, then the CLOSED coin-slot pose — the diegetic claim lands where the coin lands (UX-DR25; the fake graph's once-per-node setPosition assert covers both)");
+    { x: slot0.x, y: slot0.y, z: slot0.z },
+    { x: b1.x, y: SPEAKER_HEIGHT_M, z: b1.z },
+    { x: slot1.x, y: slot1.y, z: slot1.z },
+  ], "per placement: attract speaker first, then the CLOSED coin-slot pose — the diegetic claim lands where the coin lands (UX-DR25; the fake graph's once-per-node setPosition assert covers all four)");
 });
 
 test("the Cabinet with no recipe keeps its full chain but starts no ATTRACT source (silent attract; the debug record says so) — the 2.6 cue subgraph rides regardless: the confirmation is Core room fact, not game content (1.x pin narrowed, never deleted)", () => {
@@ -332,25 +356,37 @@ test("the Cabinet with no recipe keeps its full chain but starts no ATTRACT sour
     player: playerKit.player,
     entry: entryKit.entry,
   });
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }], "the ONLY source is the Core cue source: a missing recipe still starts no ATTRACT source (the 1.x silent-attract law intact — mutation: starting an attract source without a recipe reds the buffer count)");
-  assert.deepEqual(rig.buffers, [{ sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] }], "no attract buffer is rendered from a missing recipe; the single buffer is the shared WAIT_CLAIM_CUE render (2.6: the cue is Core-owned, not game content)");
-  assert.equal(rig.labels.lowpasses.length, 1);
-  assert.equal(rig.labels.gains.length, 3, "one chain gain + one cue gain (2.6) + the one master (2.4); recipe-less skips neither the master nor the cue");
-  assert.equal(rig.labels.panners.length, 2, "speaker panner + coin-slot cue panner");
-  const master = rig.labels.gains[2]!;
+  assert.equal(cabinetPlacements.length, 2, "Story 3.9 re-anchor: the shipped census is TWO placements — the silent-attract law rides EVERY placement in it");
+  assert.deepEqual(rig.sources, [
+    { bufferIndex: 0, started: 1, stopped: 0 },
+    { bufferIndex: 0, started: 1, stopped: 0 },
+  ], "one Core cue source per placement, both reading the single cue buffer: an empty registry still starts NO ATTRACT source for EITHER placement (the 1.x silent-attract law intact across the grown census — mutation: starting an attract source without a recipe reds the buffer count)");
+  assert.deepEqual(rig.buffers, [{ sampleCount: 19845, sampleRate: 22050, writtenLengths: [19845] }], "no attract buffer is rendered from a missing recipe, for either placement; the single buffer is the shared WAIT_CLAIM_CUE render (2.6: the cue is Core-owned, not game content)");
+  assert.equal(rig.labels.lowpasses.length, 2, "one lowpass per placement (census 2 — Story 3.9)");
+  assert.equal(rig.labels.gains.length, 5, "two chain gains + two cue gains (2.6) + the one master (2.4): 2*placements + 1 — recipe-less skips neither the master nor the cue, for either chain");
+  assert.equal(rig.labels.panners.length, 4, "speaker panner + coin-slot cue panner per placement (census 2)");
+  const master = rig.labels.gains.at(-1)!;
   assert.deepEqual(rig.connects, [
     `${rig.labels.lowpasses[0]}->${rig.labels.gains[0]}`,
     `${rig.labels.gains[0]}->${rig.labels.panners[0]}`,
     `${rig.labels.sources[0]}->${rig.labels.gains[1]}`,
     `${rig.labels.gains[1]}->${rig.labels.panners[1]}`,
+    `${rig.labels.lowpasses[1]}->${rig.labels.gains[2]}`,
+    `${rig.labels.gains[2]}->${rig.labels.panners[2]}`,
+    `${rig.labels.sources[1]}->${rig.labels.gains[3]}`,
+    `${rig.labels.gains[3]}->${rig.labels.panners[3]}`,
     `${rig.labels.panners[0]}->${master}`,
     `${rig.labels.panners[1]}->${master}`,
+    `${rig.labels.panners[2]}->${master}`,
+    `${rig.labels.panners[3]}->${master}`,
     `${master}->${rig.labels.destination}`,
-  ], "the room services stay uniform: one chain, only the ATTRACT source leg is absent — the cue subgraph and the master still land, and every panner still reaches the master before the destination");
+  ], "the room services stay uniform: for BOTH chains only the ATTRACT source leg is absent — each placement's cue subgraph and the master still land, and every panner still reaches the master before the destination");
   manager.tick();
-  const chain = manager.state().chains[0]!;
-  assert.equal(chain.hasRecipe, false, "the debug record carries the truth (mutation: drop the hasRecipe guard and renderAttractLoop(undefined) throws at boot \u2014 red here)");
-  assert.equal(chain.gameId, "");
+  const [chain, chain1] = manager.state().chains;
+  assert.equal(chain!.hasRecipe, false, "the debug record carries the truth (mutation: drop the hasRecipe guard and renderAttractLoop(undefined) throws at boot \u2014 red here)");
+  assert.equal(chain!.gameId, "");
+  assert.equal(chain1!.hasRecipe, false, "the law re-witnessed on the Story 3.9 placement: an empty registry leaves even galaga's chain recipe-less in this rig");
+  assert.equal(chain1!.gameId, "");
 });
 
 test("the listener follows the ear on running ticks (the panner law: positional change rides the listener, the speakers stay put); a suspended graph gets no listener writes", () => {
@@ -586,7 +622,11 @@ test("occupancy through the manager: seated ducks the gain to zero law-only (no 
   manager.tick();
   assert.equal(gainParam.targets.at(-1), 0);
   assert.equal(freqParam.targets.at(-1), OPEN_PROFILE.lowpassHz, "gate is gain-only: colour stays open");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }, { bufferIndex: 1, started: 1, stopped: 0 }], "the looping sources are never started/stopped by occupancy (2.6 widened: attract + cue ride the same forever-loop law; DW-69's stop belongs to the claim event, not to any tick path — stopped stays 0 here)");
+  assert.deepEqual(rig.sources, [
+    { bufferIndex: 0, started: 1, stopped: 0 },
+    { bufferIndex: 1, started: 1, stopped: 0 },
+    { bufferIndex: 1, started: 1, stopped: 0 },
+  ], "the looping sources are never started/stopped by occupancy (2.6 widened + Story 3.9 census-2: the attract and BOTH cue loops ride the same forever-loop law; DW-69's stop belongs to the claim event, not to any tick path — stopped stays 0 here)");
 
   occupancy.value = "patron-autoplay";
   manager.tick();
@@ -826,21 +866,23 @@ test("Story 2.4 strength-getter wiring at the manager tier: the settings focusSt
   assert.equal(b1Gain!.targets.at(-1), ATTRACT_BASE_GAIN, "back again — the getter is read fresh every tick, the graph untouched");
 });
 
-// QA (Story 2.4 gap hunt): why the boot-tier focus-strength COMPOSITION pin
-// (frontmatter deferred item 3) cannot be written against this story's
-// shipped data — measured, not inferred. The shipped main.ts injects no
-// placements, so the shipped composition carries exactly the authored
-// cabinetPlacements census: ONE chain. The seated visitor arms the focus
-// layer only as "self" on that chain (multiplier 1 by law, and 2.1's
-// occupancyGate zeroes its gain for any focus value), and "other" — the
-// ONLY side strength moves — has no chain to land on. So deleting the
-// focusStrength option from the shipped call (the recorded VG-1 falsifier)
-// is green at every EXECUTED tier today structurally, not because a tier is
-// weak; only the main-glue call-site text pin catches it. The chain-census
-// leg below is the reopen probe: when Epic 3's second busy placement ships,
-// this test reddens and the boot-tier seat-cycle leg becomes writable. The
-// getter-honored leg itself rides the synthetic two-placement rig above.
-test("QA (Story 2.4): the shipped one-chain room cannot arm focus 'other' — the strength row moves NO observable field through the shipped placement census (the boot-tier composition hop is structurally unfalsifiable until a second placement ships; the census leg is the reopen probe)", () => {
+// QA (Story 2.4 gap hunt — Story 3.9: the REOPEN PROBE FIRED): this leg
+// predicted that Epic 3's second busy placement would redden its census
+// pins, and Story 3.9's galaga ledger row shipped exactly that — cabinet-B1
+// is real content now. The pins below are re-anchored to the two-chain
+// census, recorded, not deleted. What the probe now measures: the shipped
+// composition arms focus "other" on the second chain (visible in the debug
+// record — the arm that had "no chain to land on" in 2.4 exists), while the
+// strength row still writes NO graph value on THIS rig: the fixture
+// registry carries no galaga attract recipe, so B1's chain is recipe-less
+// and DW-53 keeps a recipe-less chain out of the budget seat — its gain is
+// 0 at any strength. The sounding-rig strength law (getter honored fresh
+// per tick) rides the synthetic two-placement leg above, and with two
+// placements the boot-tier seat-cycle composition leg is now WRITABLE —
+// but it stays deferred: the room-voice/boot-tier unit is Story 3.17's per
+// the Story 3.9 spec's Provenance paragraph. The getter-honored leg itself
+// rides the synthetic two-placement rig above.
+test("QA (Story 2.4 probe, fired by Story 3.9): the shipped TWO-chain room arms focus 'other' on the second chain — while the strength row writes no graph value on this rig, because the fixture registry leaves the galaga placement recipe-less (the census pins are the reopen witness; the boot-tier seat-cycle leg is writable now but stays 3.17's)", () => {
   const rig = createFakeGraph("running");
   const entryKit = makeEntry("control", 1);
   const occupancy: { B0: Occupancy } = { B0: "visitor-seated" };
@@ -861,23 +903,26 @@ test("QA (Story 2.4): the shipped one-chain room cannot arm focus 'other' — th
     // census main.ts's createAudioManager call builds.
     focusStrength: () => strength,
   });
-  assert.equal(cabinetPlacements.length, 1, "the shipped room is ONE Cabinet placement today (the authored census the boot composition rides — this leg reddens when Epic 3 ships the second busy placement: the reopen probe for the deferred boot-tier seat-cycle leg)");
-  assert.equal(manager.state().chains.length, 1, "the shipped composition is ONE chain (mutation: a second placement in cabinetPlacements -> red here and every leg below, and the boot-tier strength leg becomes writable)");
+  assert.equal(cabinetPlacements.length, 2, "REOPEN WITNESS (Story 3.9): the shipped room is now TWO Cabinet placements — the galaga row landed exactly the second busy placement this probe predicted, so the pin is re-anchored to the new census (recorded, not deleted)");
+  assert.equal(manager.state().chains.length, 2, "the shipped composition is TWO chains — the mutation this leg once predicted ('a second placement in cabinetPlacements'); main.ts injects no placements, so this IS the boot composition");
   for (let i = 0; i < LADDER_DWELL_TICKS + 5; i++) manager.tick();
   const seated = manager.state().chains[0]!;
-  assert.equal(seated.occupancy, "visitor-seated", "the visitor is seated at the room's only Cabinet");
-  assert.equal(seated.focus, "self", "the focus layer arms ONLY 'self' here — 'other' has no chain to land on (mutation: swap the self/other arms of the manager's focus derivation -> red here)");
+  assert.equal(seated.occupancy, "visitor-seated", "the visitor is seated at B0 (the scheduler stub's one seated record)");
+  assert.equal(seated.focus, "self", "the seated chain arms 'self' (mutation: swap the self/other arms of the manager's focus derivation -> red here)");
   assert.equal(seated.gain, 0, "'self' multiplies at FULL and 2.1's gate zeroes the seated chain's gain anyway — no strength arm reaches this chain");
+  const ducked = manager.state().chains[1]!;
+  assert.equal(ducked.volumeId, "cabinet-B1", "the second chain is the Story 3.9 placement's shell");
+  assert.equal(ducked.focus, "other", "'other' — the arm 2.4 measured as having no chain to land on — NOW EXISTS on the shipped census (the reopen's substantive half)");
   const atFullStrength = manager.state().chains;
   strength = 0;
   manager.tick();
   assert.deepEqual(
     manager.state().chains,
     atFullStrength,
-    "strength 100 -> 0 moves NOTHING observable on the shipped one-chain composition — this is the measurement behind 'the boot-tier hop is infeasible this story' (it reddens precisely when a second chain ships to duck)",
+    "strength 100 -> 0 still moves NOTHING observable on THIS rig's census: B1's chain is recipe-less HERE (the fixture registry has no galaga attractSound — DW-53 keeps a recipe-less chain out of the budget seat), so its gain is 0 at any strength. That is the rig-shaped residue of the 2.4 measurement, not the shipped law: once the registry's galaga recipe rides (the admission tier witnesses it land), the strength row moves B1 exactly as the Story 2.4 getter leg shows on the synthetic sounding rig.",
   );
   const actedGains = rig.params.filter((p) => p.label.endsWith(".gain"));
-  assert.equal(actedGains.length, 3, "one chain gain + one 2.6 cue gain (never actuated without a claim) + the one master gain: no hidden second chain exists to actuate");
+  assert.equal(actedGains.length, 5, "two chain gains + two 2.6 cue gains (never actuated without a claim) + the one master gain: 2N+1 at N=2 — the census grew and with it the actuated set; no hidden THIRD chain exists to actuate");
   assert.ok(
     actedGains.every((p) => p.targets.every((t) => t === 0 || t === MASTER_GAIN_DEFAULT)),
     "every actuated param is the gate-zero (0) or the master default (1) — the strength never touches a graph write on this census",
@@ -1005,13 +1050,13 @@ test("the NEAREST_N rank cut through the manager's own projection: at the spawn 
   assert.deepEqual(rig.sources.map((s) => s.started), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], "all five attract forever-loops AND five 2.6 cue loops started exactly once at build: the cut is gain-only, never a start/stop (AD-27; the scale-law census doubles at the cue subgraph, not at the actuation)");
 });
 
-test("no-cull-today on the authored one-Cabinet room: the shipped placeholders leave the lone chain audible at the full base gain, ladder clear (Design Notes 5)", () => {
+test("no-cull-today on the authored room (Story 3.9 census-2): the shipped placeholders leave the SOUNDING chain audible at the full base gain, ladder clear (Design Notes 5)", () => {
   const { manager } = build("running");
   manager.tick();
   const chain = manager.state().chains[0]!;
-  assert.equal(chain.audible, true, "awake (the frustum leg fires at the spawn facing) and in budget (CULL_RADIUS_M past the room diagonal, NEAREST_N above the one chain) (mutation: CULL_RADIUS_M -> 0 or AWAKE_FRUSTUM_COS_MIN -> 1 reds here \u2014 this is the manager-tier budget pin the budget.test.ts row points at)");
-  assert.equal(chain.ladderApplied, "clear", "a lone chain always samples clear: nearestOtherM = Infinity, nothing to duck behind");
-  assert.equal(chain.gain, ATTRACT_BASE_GAIN, "2.1's numbers stay byte-identical for a one-Cabinet room: the ladder and focus layers multiply by 1");
+  assert.equal(chain.audible, true, "awake (the frustum leg fires at the spawn facing) and in budget (CULL_RADIUS_M past the room diagonal, NEAREST_N above the room's chains) (mutation: CULL_RADIUS_M -> 0 or AWAKE_FRUSTUM_COS_MIN -> 1 reds here \u2014 this is the manager-tier budget pin the budget.test.ts row points at)");
+  assert.equal(chain.ladderApplied, "clear", "the only SOUNDING chain samples clear: the census's second placement (galaga) builds recipe-less in this rig's fixture registry, and DW-53 keeps a recipe-less chain out of the ladder candidacy \u2014 nearestOtherM = Infinity (its shipped rung lives in the synthetic two-placement legs above)");
+  assert.equal(chain.gain, ATTRACT_BASE_GAIN, "2.1's numbers stay byte-identical for the census's SOUNDING chain: the ladder and focus layers multiply by 1");
   assert.equal(chain.distanceM, spawnDistTo("B0"));
 });
 
@@ -1028,7 +1073,11 @@ test("budget silence at the manager tier is gain-only: turned away past the near
   assert.equal(chain.gain, 0, "silence is the gain multiplier, computed in the law");
   assert.equal(gainParam.targets.at(-1), 0, "and it reaches the param as a setTarget value, never as a stop");
   assert.ok(freqParam.targets.every((t) => t === OPEN_PROFILE.lowpassHz), "the lowpass never moved: budget silence never re-colours a chain");
-  assert.deepEqual(rig.sources, [{ bufferIndex: 0, started: 1, stopped: 0 }, { bufferIndex: 1, started: 1, stopped: 0 }], "the looping sources (attract + 2.6 cue) are neither started nor stopped by the budget (gain-only law, widened; DW-69's stop belongs to the waitCue EVENT, never a tick path)");
+  assert.deepEqual(rig.sources, [
+    { bufferIndex: 0, started: 1, stopped: 0 },
+    { bufferIndex: 1, started: 1, stopped: 0 },
+    { bufferIndex: 1, started: 1, stopped: 0 },
+  ], "the looping sources (the attract loop + one cue loop per Cabinet — Story 3.9 census-2) are neither started nor stopped by the budget (gain-only law, widened; DW-69's stop belongs to the waitCue EVENT, never a tick path)");
 });
 
 test("two Placements, one graph, still exactly one looping chain each: no new node kind anywhere (AD-7's one-graph law widened to the Story 2.2 room, and the 2.6 cue subgraph rides per-Cabinet on the SAME kinds)", () => {

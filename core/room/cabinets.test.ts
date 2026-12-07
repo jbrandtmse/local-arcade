@@ -94,9 +94,9 @@ function near(a: number, b: number): boolean {
 
 // --- the placement record + the derived volume entry -------------------------
 
-test("generated census, same value: exactly one placement \u2014 Moon Patrol's shell in B0 with title + screen zones and the mockup's hue families (AC1; Story 3.4: the authored record retired, cabinets.ts re-exports generated/game-placements.ts \u2014 same bytes reached the room)", () => {
+test("generated census, same value: two placements \u2014 Moon Patrol's shell in B0 plus Galaga's in B1, each with title + screen zones and the mockup's hue families (AC1; Story 3.4: the authored record retired, cabinets.ts re-exports generated/game-placements.ts \u2014 same bytes reached the room; Story 3.9: the second ledger row grows the census by pure replay, never by hand)", () => {
   assert.equal(cabinetPlacements, gamePlacements, "cabinetPlacements IS the generated array \u2014 one identity, no copy step (mutation: re-materialize the list in cabinets.ts and the drift gate plus this identity red together)");
-  assert.equal(cabinetPlacements.length, 1, "the repo history emits exactly one shell");
+  assert.equal(cabinetPlacements.length, 2, "the repo history emits two shells \u2014 moon-patrol rev 1 registered + galaga rev 1 registered replay to the ascending fill law (B0, B1)");
   const p = cabinetPlacements[0]!;
   assert.equal(p.volumeId, "cabinet-B0");
   assert.equal(p.slotId, "B0");
@@ -109,6 +109,21 @@ test("generated census, same value: exactly one placement \u2014 Moon Patrol's s
   assert.equal(p.busy, true, "busy rides through from the Manifest (busy 0.5 > 0, Story 1.6 law intact)");
   assert.equal(p.cabinetType, "stand-up", "the additive 3.6 seam field: the Manifest's cabinetType arrives on the record (mutation: drop it from the emission \u2014 3.6's shell selection has no input, red here)");
   assert.ok(wallSlots.some((s) => s.id === p.slotId), "the shell stands on an authored Wall Slot; slot config stays unchanged");
+  // Story 3.9 (Game #2): the second record is the fill law's next slot,
+  // adjacent to the newest filled B0 \u2014 same stand-up profile, same glow
+  // family, its own lettering. Nothing here was hand-placed: the ledger
+  // row is the only cause (AD-10/AC3).
+  const q = cabinetPlacements[1]!;
+  assert.equal(q.volumeId, "cabinet-B1");
+  assert.equal(q.slotId, "B1", "the next Wall Slot per the ascending fill law (adjacent to newest filled B0)");
+  assert.equal(q.title, "GALAGA", "the card's title letters land verbatim on the marquee record (AD-24: title record ONLY)");
+  assert.deepEqual(q.screenZones, { attract: "GALAGA", next: "NEXT", score: [] }, "the second cabinet's screen zones follow the same lettering law \u2014 attract names its own title, never B0's");
+  assert.equal(q.hue, GLOW_CYAN, "stand-up glow family \u2014 the hue is the cabinetType's, not the game's");
+  assert.equal(q.marqueeHue, GLOW_MARQUEE);
+  assert.equal(q.gameId, "galaga", "the record carries the gameId \u2014 the appended row put it there (AD-9/AD-10)");
+  assert.equal(q.busy, true, "galaga's Manifest busy 0.5 > 0 rides through (the marquee-lit busy Cabinet, AC3)");
+  assert.equal(q.cabinetType, "stand-up");
+  assert.ok(wallSlots.some((s) => s.id === q.slotId), "B1 is an authored Wall Slot; slot config stays unchanged");
   assert.equal(SHELL_PART_MESHES, 28, "28 part meshes per shell (2.0 rebuild: 3 profiled structural meshes, front panel, 2 side-art decals, contact shadow, bezel + live face, overlay + 8 joystick/button/start hardware pieces, marquee face + 2 retainers, 3 grille slats, coin-door frame + reject, and the 2 world-posed coin-door parts \u2014 24 in the group + 4 world)");
 });
 
@@ -1176,12 +1191,15 @@ test("verification 8 (brief 8): the whole cabinet \u2014 group children plus the
     if (idx) return idx.count / 3;
     return (m.geometry.getAttribute("position").count ?? 0) / 3;
   };
+  assert.equal(cabinetGroups.length, cabinetPlacements.length, "one group per placement — Story 3.9's second placement grows the built room to two groups, each still its own budget subject");
   for (const p of cabinetPlacements) {
-    assert.equal(cabinetGroups.length, 1, "single-placement build: the one group is the subject");
-    const grp = cabinetGroups[0]!;
+    // pair group↔placement by the placement center the group stands on
+    // (scene.ts sets group.position to the placement geometry center)
+    const g = placementGeometry(p.slotId);
+    const grp = cabinetGroups.find((c) => Math.abs(c.position.x - g.center.x) < 1e-9 && Math.abs(c.position.z - g.center.z) < 1e-9);
+    assert.ok(grp, `the ${p.volumeId} shell has its own group in the built room`);
     let tris = descendantMeshes(grp).reduce((s, m) => s + triCount(m), 0);
     // the four world-mounted coin-door-family meshes for this placement
-    const g = placementGeometry(p.slotId);
     for (const child of world3d.children) {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) continue;

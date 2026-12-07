@@ -801,6 +801,18 @@ function rootMeshByDims(w: number, h: number, d: number): MeshRec {
   return found[0]!;
 }
 
+// Story 3.9 (census-2): the coin-door family is a PER-PLACEMENT assembly —
+// every dims pair it uses now exists once per placed Cabinet. The room-door
+// parts below stay dims-unique; placement-scoped lookups ride this near-
+// variant so a census of N can never collapse N assemblies into one match.
+function rootMeshByDimsNear(w: number, h: number, d: number, x: number, z: number): MeshRec {
+  const found = built.meshes.filter(
+    (m) => m.parent === null && m.geo.w === w && m.geo.h === h && m.geo.d === d && Math.abs(m.x - x) < 0.4 && Math.abs(m.z - z) < 0.4,
+  );
+  assert.equal(found.length, 1, `exactly one world mesh with dims ${w}x${h}x${d} near (${x}, ${String(z)}) — one per placement, scoped to THIS cabinet`);
+  return found[0]!;
+}
+
 // 2.0 rewrite of the 1.4 shell-build test: the shell is a group assembly,
 // not a body box with stuck-on bars. Every part pins its EXACT group-local
 // mount (the exposure law's proud literals read these), the emissive faces
@@ -949,27 +961,42 @@ test("2.0 shell build: profiled side panels + core, front panel, tilted screen s
     // Coin-door family, WORLD-space (the brief's one exception): byte-
     // identical 1.4 pose law for panel + slot, new frame + reject beside.
     const pose = coinDoorPose(p.volumeId, false);
-    const panel = rootMeshByDims(SHELL.coinDoor.width, SHELL.coinDoor.height, SHELL.coinDoor.thickness);
+    const panel = rootMeshByDimsNear(SHELL.coinDoor.width, SHELL.coinDoor.height, SHELL.coinDoor.thickness, pose.panel.x, pose.panel.z);
     assert.equal(panel.mat.params["color"], WALL_WARM, "coin door is Wall Warm (mockup .coindoor bg)");
     assert.ok(Math.abs(panel.x - pose.panel.x) < 1e-12 && Math.abs(panel.y - pose.panel.y) < 1e-12 && Math.abs(panel.z - pose.panel.z) < 1e-12, "door panel at the closed-pose centre");
     assert.equal(panel.yaw, pose.panel.yaw, "door panel carries the closed yaw from the pose law");
-    const slotMesh = rootMeshByDims(SHELL.coinSlot.width, SHELL.coinSlot.height, SHELL.coinSlot.thickness);
+    const slotMesh = rootMeshByDimsNear(SHELL.coinSlot.width, SHELL.coinSlot.height, SHELL.coinSlot.thickness, pose.slot.x, pose.slot.z);
     assert.equal(slotMesh.mat.params["color"], SIGN_CHALK, "coin slot is Sign Chalk (mockup .slot bg)");
     assert.ok(Math.abs(slotMesh.x - pose.slot.x) < 1e-12 && Math.abs(slotMesh.z - pose.slot.z) < 1e-12, "coin slot at the closed-pose centre");
-    const frame = rootMeshByDims(0.3, 0.34, 0.004);
+    const frame = rootMeshByDimsNear(0.3, 0.34, 0.004, g.front.x + g.facing.x * 0.002, g.front.z + g.facing.z * 0.002);
     assert.equal(frame.mat.params["color"], CABINET_METAL, "the coin-door frame is black metal (brief 4e)");
     assert.ok(Math.abs(frame.x - (g.front.x + g.facing.x * 0.002)) < 1e-12 && Math.abs(frame.z - (g.front.z + g.facing.z * 0.002)) < 1e-12, "the frame sits 0.002 proud of the front panel face");
     assert.ok(Math.abs(frame.y - SHELL.coinDoor.centerY) < 1e-12, "the frame is centred on the coin door");
-    const reject = rootMeshByDims(0.03, 0.04, 0.004);
+    const reject = rootMeshByDimsNear(0.03, 0.04, 0.004, pose.slot.x, pose.slot.z);
     assert.equal(reject.mat.params["color"], BUTTON_RED, "the reject button reads as a lit red dot (button-red token, never emissive)");
     assert.ok(Math.abs(reject.y - SHELL.coinSlot.centerY) < 1e-12, "the reject rides beside the coin slot");
 
     // Two glow lights: marquee spill + screen halo, placement hues,
     // authored cabinet intensity/reach, exactly the standoff in front.
-    const spill = built.lights.find((l) => l.color === p.marqueeHue && l.y === SHELL.marquee.centerY);
-    assert.ok(spill, "marquee spill light in the marquee family");
-    const halo = built.lights.find((l) => l.color === p.hue && l.y === SHELL.screen.centerY);
-    assert.ok(halo, "screen halo in the machine's family");
+    // Story 3.9: with two stand-up placements sharing one glow family, the
+    // census-count pin + the standoff pairing keep each cabinet judged by
+    // its OWN light (find() would hand the second placement the first's).
+    // Standoff AND lateral-zero: the back-row cabinets share a facing, so
+    // the standoff projection alone cannot tell B0's light from B1's — the
+    // lateral leg is what pairs each light to THIS cabinet (the centring
+    // law below then pins that pairing to the face).
+    const latOf = (q: { x: number; z: number }): number => (q.x - g.front.x) * g.right.x + (q.z - g.front.z) * g.right.z;
+    const onOwnFront = (l: { x: number; z: number }): boolean =>
+      Math.abs((l.x - g.front.x) * g.facing.x + (l.z - g.front.z) * g.facing.z - CABINET_LIGHT_STANDOFF_M) < 1e-12 &&
+      Math.abs(latOf(l)) < 1e-12;
+    const spills = built.lights.filter((l) => l.color === p.marqueeHue && l.y === SHELL.marquee.centerY);
+    assert.equal(spills.length, cabinetPlacements.length, "one marquee spill light per placement");
+    const spill = spills.find(onOwnFront);
+    assert.ok(spill, "this placement's marquee spill light stands the authored standoff, centred laterally, in front of ITS face");
+    const halos = built.lights.filter((l) => l.color === p.hue && l.y === SHELL.screen.centerY);
+    assert.equal(halos.length, cabinetPlacements.length, "one screen halo light per placement");
+    const halo = halos.find(onOwnFront);
+    assert.ok(halo, "this placement's screen halo stands the authored standoff, centred laterally, in front of ITS face");
     for (const l of [spill, halo]) {
       assert.equal(l.intensity, CABINET_LIGHT_INTENSITY);
       assert.equal(l.distance, CABINET_LIGHT_REACH);
@@ -1276,7 +1303,9 @@ test("Story 2.3 (AC2/AC6): the spill tier emits exactly the FORMULA count of bar
       expected += 2 * relevantEdges; // floor sheen + ceiling bounce per relevant edge
     }
   }
-  assert.equal(expected, 8, "the authored shape: 1 placement x 2 pillars x 2 relevant edges x 2 mounts — the formula's INPUT pinned, so drift in the authored data reddens the formula leg too");
+  // Story 3.9 re-anchor (8 -> 16): the second placement doubles the formula
+  // input — same shape, one more source cabinet (galaga at B1).
+  assert.equal(expected, 16, "the authored shape: 2 placements x 2 pillars x 2 relevant edges x 2 mounts — the formula's INPUT pinned, so drift in the authored data reddens the formula leg too");
   assert.equal(atmo.nodes.length, expected, "node count IS the formula over the volume records (the scene-build count idiom, never a magic number)");
   const expectedIds: string[] = [];
   for (const p of cabinetPlacements) {
@@ -1359,14 +1388,20 @@ test("Story 2.3 (AC1, consumer Integration): handles.cabinetLights names each pl
 // (coinDoorPoseFor), not from the global placementByVolumeId table — the
 // injected record is exactly what that table has never seen, and the
 // old coinDoorPose call would throw on it.
-test("DW-43 placement injection: opts.placements builds the injected census — two cabinet groups, per-placement handles for both, and a geometry-posed coin door for a record the global table has never seen (mutation: build the coin door via coinDoorPose(volumeId) again — this leg DIES on the B1 record's table miss, which is the whole point of the seam; mutation: hoist the shared geometries into the per-placement loop — the geometry census doubles, red below)", () => {
+test("DW-43 placement injection: opts.placements builds the injected census — two cabinet groups, per-placement handles for both, and a geometry-posed coin door for a record the global table has never seen (mutation: build the coin door via coinDoorPose(volumeId) again — this leg DIES on the GHOST record's table miss, which is the whole point of the seam; mutation: hoist the shared geometries into the per-placement loop — the geometry census doubles, red below)", () => {
   // 3.5 note: gameId is a LIVE census id ("moon-patrol") — the injected
   // record is still one the global volumeId table has never seen (the
   // seam's point), and an instruction card rides gameId (AD-10), so both
   // injected cabinets get one from the single generated record.
+  // Story 3.9 re-anchor: the never-seen record MOVED — "cabinet-B1" is now
+  // real global-table content (galaga's placed Cabinet), so the injected
+  // ghost rides an authored-but-unfilled slot (B2) under a volumeId the
+  // generator can never emit (cabinet ids are cabinet-<slotId>). The
+  // coinDoorPose seam-leg mutation keeps its bite: the ghost's volumeId is
+  // in no table.
   const second: CabinetPlacement = {
-    volumeId: "cabinet-B1",
-    slotId: "B1",
+    volumeId: "cabinet-ghost",
+    slotId: "B2",
     title: "SECOND RUN",
     screenZones: { attract: "SECOND RUN", next: "NEXT", score: [] },
     hue: GLOW_PINK,
@@ -1379,14 +1414,15 @@ test("DW-43 placement injection: opts.placements builds the injected census — 
   const w = fakeWorld();
   const handles = buildRoomScene(f.three, w.scene, w.factory, { placements: [cabinetPlacements[0]!, second] });
   // Per-placement handles follow the INJECTED list (Story 2.3 census law).
-  assert.deepEqual(handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0", "cabinet-B1"], "one cabinet-light handle per injected placement, in placement order");
-  assert.deepEqual(handles.doors.map((h) => h.id), ["cabinet-B0", "cabinet-B1"], "coin-door handles for both — the B1 door posed without any global-table lookup (mutation: coinDoorPose instead of coinDoorPoseFor throws HERE)");
+  assert.deepEqual(handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0", "cabinet-ghost"], "one cabinet-light handle per injected placement, in placement order");
+  assert.deepEqual(handles.doors.map((h) => h.id), ["cabinet-B0", "cabinet-ghost"], "coin-door handles for both — the ghost door posed without any global-table lookup (mutation: coinDoorPose instead of coinDoorPoseFor throws HERE on the ghost's table miss)");
   assert.equal(handles.screens.length, 2, "two screen handles (mutation: read cabinetPlacements directly in the loop — the injected second screen never exists, red here)");
   // Top-level cabinet groups ride the injected slots (slot centers are the
   // only group coords at world scale; sub-assemblies stay local).
-  const cabinetGroups = f.groups.filter((g) => (g.x === -4.2 && g.z === -5.85) || (g.x === -2.8 && g.z === -5.85));
-  assert.equal(cabinetGroups.length, 2, "a group stands at B0 AND at B1 (mutation: default to the shipped census inside the loop — B1 never appears)");
+  const cabinetGroups = f.groups.filter((g) => (g.x === -4.2 && g.z === -5.85) || (g.x === -1.4 && g.z === -5.85));
+  assert.equal(cabinetGroups.length, 2, "a group stands at B0 AND at the injected B2 centre (mutation: default to the shipped census inside the loop — the ghost at B2 never appears)");
   assert.equal(f.groups.filter((g) => g.x === -4.2 && g.z === -5.85).length, 1, "exactly one B0 group — the shipped placement is built once, not doubled by the seam");
+  assert.equal(f.groups.filter((g) => g.x === -1.4 && g.z === -5.85).length, 1, "exactly one group at the injected B2 centre — the injected census is built exactly once (Story 3.9: the real B1 centre, if built here, would mark the default census leaking through the seam)");
   // The shared-geometry law (brief section 7) survives injection: profiles/
   // cores/mounts are created ONCE per build, not per placement.
   assert.equal(f.geos.length, built.geos.length, "same geometry census as the shipped build — geometries shared across the injected placements (mutation: create geometries per placement and the count doubles)");
@@ -1414,8 +1450,9 @@ test("DW-43 placement injection: opts.placements builds the injected census — 
   for (const c of injectedCards) assert.equal(c.mat.params["color"], PAPER_CARD, "the card sheet stands on PAPER_CARD stock (paper family, never cabinet stock)");
   const profileMeshes = f.meshes.filter((m) => m.geo.kind === "extrude");
   assert.equal(profileMeshes.length, 6, "profiled contour extrusions repeat per placement: SIDE_PROFILE x2 + INNER_PROFILE core x1 per placement — 6 across two (mutation: mount only one side panel — 5 here, the shell stands asymmetric, red)");
-  // The default path is untouched: the shipped `built` rig still shows one.
-  assert.deepEqual(built.handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0"], "no opts.placements still means the generated shipped census exactly");
+  // The default path is untouched: the shipped `built` rig shows exactly
+  // the generated census — Story 3.9 grew it to B0 + B1 by ledger replay.
+  assert.deepEqual(built.handles.cabinetLights.map((h) => h.volumeId), ["cabinet-B0", "cabinet-B1"], "no opts.placements still means the generated shipped census exactly");
 });
 
 // Story 3.5 review pass: the OTHER leg of the cardContentFor law needs an

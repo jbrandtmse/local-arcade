@@ -1,0 +1,5 @@
+{
+  "explode": "flinch",
+  "hit": "flinch",
+  "gameover": "slam"
+}

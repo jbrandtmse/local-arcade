@@ -454,8 +454,13 @@ test("the shipped registry embeds the authored attract recipe end to end (asset 
   const authored = JSON.parse(readFileSync(assetPath, "utf8")) as { sampleRate: number; loopSeconds: number; wave: string; gain: number; notes: Array<Record<string, number>> };
   execFileSync(process.execPath, [GENERATOR], { cwd: REPO, encoding: "utf8" }); // byte-identical regeneration (the existing pin proves it)
   const text = readFileSync(path.join(REPO, "generated", "game-registry.ts"), "utf8");
-  const embed = text.match(/attractSound: (\{.*?\}) },/);
-  assert.ok(embed, "the committed module embeds attractSound (mutation: rename games/moon-patrol/assets/attract-sound.json AND regenerate - the embed vanishes, every other test stays green, red lands here)");
+  // Story 3.9 re-anchor: the census embeds TWO recipes now (galaga's entry
+  // line sorts FIRST in gameId order), so the bare first-match regex captured
+  // GALAGA's recipe and deep-equalled it against moon-patrol's asset. This
+  // pin is moon-patrol-specific — the asset it walks above is moon-patrol's
+  // — so it anchors on the entry line, never on line order.
+  const embed = text.match(/\{ id: "moon-patrol",[^\n]*?attractSound: (\{.*?\}) },/);
+  assert.ok(embed, "the committed module embeds moon-patrol's attractSound (mutation: rename games/moon-patrol/assets/attract-sound.json AND regenerate - the embed vanishes, every other test stays green, red lands here)");
   assert.deepEqual(
     JSON.parse(embed[1]!),
     {
@@ -569,6 +574,136 @@ test("3.11 identity is test-blind: a planted *.test.* file inside games/** is NO
   writeFileSync(path.join(dir, "games", "alpha", "sim", "index.test.js"), "// planted test bytes\nexport {};\n");
   runGenerator(dir);
   assert.equal(refOfIdentity(readFileSync(identityPathOf(dir), "utf8")), before, "test bytes never enter the bundle address (the shipped code ships without them)");
+});
+
+// ===========================================================================
+// Story 3.9 (DW-83's pre-registration tier): the --candidate leg. The append
+// ladder runs gen-registry with `--candidate <gameId>` — the virtual row
+// hashed off the CURRENT on-disk Manifest, spliced before the winner scan
+// (tools/candidate-row.mjs; the ci/layout-lint candidate posture
+// generalized) — so the not-yet-registered game's entry EXISTS for the
+// character/placement/L1 legs to gate on THIS push. These pins hold the
+// tier: the candidate entry lands with the on-disk Manifest's bytes; the
+// committed path stays additively byte-identical (witness 7: teach the
+// winner scan to treat the candidate as always-present and the committed-
+// path equality reddens HERE, in the same edit that reddens the pre-append
+// `npm run registry && git diff --exit-code -- generated/` witness);
+// refurbish REPLACES the entry, never double-adds; and the bootstrap /
+// op-history / unreadable-Manifest postures cite the candidate law.
+// ===========================================================================
+
+interface RawRun {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+function runRawGen(args: string[]): RawRun {
+  try {
+    const stdout = execFileSync(process.execPath, [GENERATOR, ...args], { encoding: "utf8" });
+    return { status: 0, stdout, stderr: "" };
+  } catch (err) {
+    const e = err as { status?: number; stdout?: string; stderr?: string };
+    return { status: e.status ?? null, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+  }
+}
+function runCandidateGen(cwd: string, id: string, extraArgs: string[] = []): RawRun {
+  return runRawGen(["--root", cwd, "--candidate", id, ...extraArgs, "--out", "out/game-registry.ts"]);
+}
+
+test("candidate registered: the not-yet-registered game gets its entry INSIDE the pre-append census (from the CURRENT on-disk Manifest), while the committed path excludes it AND emits byte-identically to a candidate-free tree (mutation: treat the candidate as always present in the committed winner scan — this committed-path equality reddens and the pre-append drift witness reddens with it; or drop the splice and the l1-gate leg inside the append dies 'has no entry' — the DW-83-inversion leg in ledger-append.test.ts names that posture too)", () => {
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha");
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
+  plantGame(dir, "beta-candidate", { manifest: { id: "beta-candidate", seed: 4242, controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [] } } });
+  runGenerator(dir);
+  const committed = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(!committed.includes("beta-candidate"), "no row and no --candidate: a folder on disk is not a registration (the committed posture stays ledger-driven, AD-9)");
+
+  const res = runCandidateGen(dir, "beta-candidate");
+  assert.equal(res.status, 0, `the candidate run must green:\n${res.stderr}`);
+  const withCand = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(withCand.includes('import { createSim as gBetaCandidate } from "../games/beta-candidate/sim/index.js";'), "the candidate's sim import lands beside the committed winner's");
+  assert.ok(
+    withCand.includes('{ id: "beta-candidate", seed: 4242, createSim: gBetaCandidate, controls: {"vocab":1,"axes":["move"],"buttons":["fire"],"aim":[]} },'),
+    "the candidate entry carries the CURRENT on-disk Manifest's seed/controls (the row the append will land hashes the same bytes — AD-9 sole seed source)",
+  );
+  assert.ok(withCand.includes('{ id: "alpha", seed: 7, createSim: gAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["fire"],"aim":[]} },'), "the committed winner rides unchanged");
+
+  // Additivity witness: the committed-path emission over a tree that HAS the
+  // unregistered candidate dir equals the emission over a tree without it —
+  // the candidate tier never leaks into the committed scan.
+  const dir2 = fixtureRoot();
+  plantGame(dir2, "alpha");
+  plantLedger(dir2, [{ gameId: "alpha", revision: 1 }]);
+  runGenerator(dir2);
+  assert.equal(
+    readFileSync(path.join(dir2, "out", "game-registry.ts"), "utf8"),
+    committed,
+    "committed-path bytes do not move when an unregistered game sits on disk (additivity — the pre-append `git diff --exit-code -- generated/` witness stands on exactly this equality)",
+  );
+});
+
+test("candidate refurbished REPLACES the standing entry — never a double entry — and the entry carries the in-flight (edited) Manifest while the committed path reddens on the drift (the validator's refurbish exemption rides the candidate call)", () => {
+  const dir = fixtureRoot();
+  const rev1 = { id: "alpha", seed: 7, controls: { vocab: 1, axes: ["move"], buttons: ["fire"], aim: [] } };
+  plantGame(dir, "alpha", { manifest: rev1 });
+  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]); // ref defaults to rev1's hash
+  // The refurbish's authoring edit lands FIRST (the 3.8 flow): on-disk bytes
+  // drift ahead of the committed row.
+  const rev2 = { id: "alpha", seed: 4242, controls: { vocab: 1, axes: ["move"], buttons: ["jump", "fire"], aim: [] } };
+  writeFileSync(path.join(dir, "games", "alpha", "manifest.json"), JSON.stringify(rev2, null, 2));
+  expectFailure(dir, "manifestRef does not match", "committed path: the in-flight edit IS drift until the row lands — strict, as always");
+
+  const res = runCandidateGen(dir, "alpha", ["--op", "refurbished"]);
+  assert.equal(res.status, 0, `the refurbish candidate must green on the validator's exemption:\n${res.stderr}`);
+  const text = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.equal((text.match(/\{ id: "alpha"/g) ?? []).length, 1, "ONE entry — the candidate REPLACES the standing winner (mutation: append the candidate instead of merging, and the registry declares alpha twice — createGameInstance gets two entries for one id, red here)");
+  assert.ok(
+    text.includes('{ id: "alpha", seed: 4242, createSim: gAlpha, controls: {"vocab":1,"axes":["move"],"buttons":["jump","fire"],"aim":[]} },'),
+    "the single entry carries the IN-FLIGHT rev2 Manifest — the bytes the row about to land will hash (AD-9 highest wins)",
+  );
+});
+
+test("candidate CLI postures: bootstrap (no ledger file) emits from the virtual row alone; a non-registered op on a bootstrap id refuses with the DW-86 tie (the op-history tie generalized); an unreadable candidate Manifest cites the candidate law pre-emission; --op without a candidate game is never guessed", () => {
+  // Bootstrap: no arcade-ledger.json at all — the validator has nothing to
+  // validate (the layout-lint bootstrap posture), the candidate IS the census.
+  const dir = fixtureRoot();
+  plantGame(dir, "alpha", { manifest: { id: "alpha", seed: 4242 } });
+  const boot = runCandidateGen(dir, "alpha");
+  assert.equal(boot.status, 0, `the bootstrap candidate must green:\n${boot.stderr}`);
+  const bootText = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
+  assert.ok(bootText.includes('{ id: "alpha", seed: 4242, createSim: gAlpha },'), "no history + candidate: the virtual row alone is the winner scan (validator skipped, never vacuous — the row exists)");
+
+  const bootRefurb = runCandidateGen(dir, "alpha", ["--op", "refurbished"]);
+  assert.equal(bootRefurb.status, 1, "a bootstrap tree has no slot to refurbish");
+  assert.match(bootRefurb.stderr, /no committed history exists at all/, "the DW-86 op-history tie generalized to the candidate tier:\n" + bootRefurb.stderr);
+
+  // Unreadable candidate Manifest: the row's manifestRef is the hash of the
+  // CURRENT on-disk Manifest — no bytes, no guess.
+  const dir2 = fixtureRoot();
+  plantGame(dir2, "alpha");
+  plantLedger(dir2, [{ gameId: "alpha", revision: 1 }]);
+  const ghost = runCandidateGen(dir2, "ghost");
+  assert.equal(ghost.status, 1, "a candidate without an on-disk Manifest dies");
+  assert.match(ghost.stderr, /candidate row \(ghost\): games\/ghost\/manifest\.json unreadable/, "the citation names the candidate law (tools/candidate-row.mjs):\n" + ghost.stderr);
+  assert.ok(!existsSync(path.join(dir2, "out", "game-registry.ts")), "pre-emission death — nothing written");
+
+  // Usage: --op is only read WITH --candidate, and only the canonical ops.
+  const badOp = runCandidateGen(dir2, "alpha", ["--op", "squashed"]);
+  assert.equal(badOp.status, 2, "--op outside registered|refurbished|removed is a usage error, never a verdict");
+  assert.match(badOp.stderr, /--op must be one of: registered, refurbished, removed/);
+  const dangling = runRawGen(["--root", dir2, "--candidate"]);
+  assert.equal(dangling.status, 2, "--candidate without a value exits 2");
+  assert.match(dangling.stderr, /--candidate requires a value/);
+
+  // The named "--op without a candidate game is never guessed" posture,
+  // executed (review): a candidate-less run reads the committed history and
+  // the --op value simply has no candidate to ride — the run is the plain
+  // regen, never a refurbished-candidate guess (mutation: splice an
+  // implicit-candidate read into the op path and this regen reddens or
+  // shifts its census, red here).
+  const opNoCand = runRawGen(["--root", dir2, "--op", "refurbished"]);
+  assert.equal(opNoCand.status, 0, `--op WITHOUT --candidate runs the committed regen, never a guess:\n${opNoCand.stderr}`);
 });
 
 test("3.11 repo identity leg: `node tools/gen-registry.mjs` re-emits the committed build-identity.ts byte-identical, AND an independent test-side walker recomputes the same BUNDLE_REF over the real tree (the cross-check a self-consistent generator bug cannot pass)", () => {

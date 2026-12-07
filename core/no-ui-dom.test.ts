@@ -12,7 +12,7 @@
 // dep is added here.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createServer } from "vite";
 import { ScannerDesyncError, stripComments } from "../ci/scan-support.mjs";
@@ -259,10 +259,10 @@ test("1.8 single storage owner: only core/storage.ts touches the device store, a
   assert.deepEqual(owners, ["core/storage.ts"], "core/storage.ts is the ONLY core module that touches the device store — the glue, room, input, seat, scheduler, and contract stay store-blind");
 
   const gamesSources = walk(path.join(REPO, "games"), ".js");
-  // 3.10 re-anchor (9 -> 8): the vendored wrap's helpers.js retired with the
-  // wrap; the rewrite's non-test set is config/course/rng/world/index/
-  // autoplay + adapter/sprites (the provenance scan still counts all 15 .js).
-  assert.equal(gamesSources.length, 8, "the games tree has exactly 8 non-test sources to scan (the provenance scan counts all 15 .js files) — a new game file automatically enters this ban list");
+  // 3.10 re-anchor (9 -> 8); Story 3.9 re-anchor (8 -> 13): galaga adds
+  // sim rng/world/autoplay/index + its adapter (the provenance scan counts
+  // all .js — re-anchored at its own leg).
+  assert.equal(gamesSources.length, 13, "the games tree has exactly 13 non-test sources to scan (the provenance scan counts all .js files) — a new game file automatically enters this ban list");
   // Story 3.10 split (spec line 69: the score table is read "via the Core
   // storage service from the adapter, never the sim"): the presentation half
   // LEGITIMATELY names the service seam — adapter.js imports core/storage.ts
@@ -270,10 +270,18 @@ test("1.8 single storage owner: only core/storage.ts touches the device store, a
   // third widening of this leg, recorded in the report; AD-2/AD-16: only
   // Core ever touches the device store, the adapter only ever its service).
   // The sim half keeps the FULL set — the table still never reaches it.
-  const presDir = path.join(REPO, "games", "moon-patrol", "presentation");
+  // Story 3.9 (Game #2): the seam is per-game, not per-moon-patrol — every
+  // games/<id>/presentation directory is the service-seam half; a presentation
+  // file for a game that has none would take the FULL (sim) set and red.
+  const presDirs = new Set(
+    readdirSync(path.join(REPO, "games"), { withFileTypes: true })
+      .filter((d) => d.isDirectory()) // games/ holds a .gitkeep besides the game dirs
+      .map((d) => path.join(REPO, "games", d.name, "presentation"))
+      .filter((p) => existsSync(p)),
+  );
   for (const file of gamesSources) {
     const src = strip(readFileSync(file, "utf8"));
-    const banned = path.dirname(file) === presDir
+    const banned = presDirs.has(path.dirname(file))
       ? ["localStorage", "arcade.visitor", "arcade.pb", "visitorId"]
       : ["localStorage", "arcade.visitor", "arcade.pb", "visitorId", "rowsFor", "storage."];
     for (const b of banned) {
@@ -396,9 +404,12 @@ test("the reimplemented games tree carries NO vendored provenance sha and NO PRO
     return files;
   };
   const all = walkAll(gamesDir);
-  // The shape pin survives the rewrite: the .js census stays 15 (8 sources
-  // + 7 test files — helpers.js retired, manifest-semantics.test.js joined).
-  assert.equal(all.filter((f) => f.endsWith(".js")).length, 15, "the games tree still holds exactly 15 .js files (8 sources + 7 tests) — a new games file automatically enters this scan");
+  // The shape pin survives the rewrite; Story 3.9 re-anchors 15 -> 23:
+  // galaga joins with 5 sources (rng/world/autoplay/index + adapter) and
+  // 3 test files (autoplay/index at the plan stage, adapter with the
+  // review-pass pin of the presentation half) — every one of them inside
+  // this zero-tolerance scan.
+  assert.equal(all.filter((f) => f.endsWith(".js")).length, 23, "the games tree still holds exactly 23 .js files (13 sources + 10 tests) — a new games file automatically enters this scan");
   for (const file of all) {
     const src = readFileSync(file, "utf8");
     const rel = path.relative(REPO, file);

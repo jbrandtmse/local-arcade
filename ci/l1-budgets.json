@@ -6,6 +6,11 @@
       "autoplayCap": 11686,
       "measuredEndTick": 5843,
       "measuredOn": "node v24.16.0"
+    },
+    "galaga": {
+      "autoplayCap": 2782,
+      "measuredEndTick": 1391,
+      "measuredOn": "node v24.16.0"
     }
   }
 }

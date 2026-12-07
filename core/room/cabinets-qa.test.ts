@@ -23,6 +23,7 @@ import {
   SCREEN_ATTRACT_CAP_M,
   SCREEN_NEXT_CAP_M,
   SHELL,
+  cabinetPlacements,
   coinDoorPose,
   createCabinetRuntime,
   placementByVolumeId,
@@ -368,7 +369,13 @@ test("QA AC5: the built scene carries every rebuilt SHELL part at its authored d
     };
     return { width, height, getContext: (kind) => (kind === "2d" ? ctx : null) };
   };
-  buildRoomScene(three, scene, factory);
+  // Story 3.9 re-anchor: this leg judges the per-shell ASSEMBLY table, not
+  // the census — it injects the one-cabinet census through the DW-43 seam
+  // so "exactly one front panel" keeps its assembly-law meaning while the
+  // shipped census grows (the default-census path is pinned by
+  // scene.test.ts/cabinets.test.ts; the per-placement repetition law is
+  // pinned by the DW-43 injection leg itself).
+  buildRoomScene(three, scene, factory, { placements: [cabinetPlacements[0]!] });
 
   // Box-dimension parts of the rebuilt shell (Story 2.0 numbers): every
   // count is the brief's assembly table, every colour the token NAME.

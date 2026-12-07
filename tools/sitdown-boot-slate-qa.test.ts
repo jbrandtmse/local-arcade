@@ -434,6 +434,16 @@ interface CabViewLite {
 }
 
 test("QA clone-boot: the slate personal-vs-room matrix row at census-2 room scale — two busy cabinets boot from the CLONE's shipped main.ts, the E wait-claim lands at B1's queue only, and the LIVE composite faces show QUEUED at B1's face while B0's face letters NEXT every repaint and NEVER a QUEUED (per-volume routing falsifier: key the trailing queued argument off announce or a global and B0's never-face assert reddens while every repo-tier pin stays green; the repo's generated/ is byte-untouched throughout)", async () => {
+  // Story 3.9: the repo's generated/ is legitimately DIRTY mid-story (the
+  // galaga candidate's deliverables ride there until the ledger append and
+  // the orchestrator's commit land). The law this leg guards is narrower
+  // than "clean tree": nothing THIS test spawns may touch the repo. So the
+  // porcelain is captured BEFORE the chain and compared AFTER — identical
+  // before/after means zero drift caused by this chain, whatever the
+  // baseline state (mutation: point one spawned regen at the repo instead
+  // of the scratch root and the delta reddens even on a dirty tree).
+  const baseline = spawnSync("git", ["-C", REPO, "status", "--porcelain", "--", "generated/"], { encoding: "utf8" });
+  assert.equal(baseline.status, 0, `git status over generated/ must run: ${baseline.stderr}`);
   const scratch = cloneRepo("slate");
   overlayLawFiles(scratch);
   plantSitDownWinner(scratch);
@@ -549,9 +559,12 @@ test("QA clone-boot: the slate personal-vs-room matrix row at census-2 room scal
   assert.equal(b0Face.paints.filter((p) => p.text === "QUEUED").length, 0, "the never-face holds across 15 more repaints");
   assert.ok(b1Face.paints.filter((p) => p.text === "QUEUED").length > onB1.length, "and B1 keeps lettering it while its queue stands");
 
-  // 6. The REPO's generated/ stays byte-unchanged throughout: the shipped
-  //    census law (exactly one cabinet at B0) survives the whole clone-boot.
+  // 6. The REPO's generated/ carries zero drift CAUSED BY THIS CHAIN: the
+  //    porcelain is identical before and after the clone-boot. (Story 3.9
+  //    re-anchor: the pre-3.9 assert compared to "" — a clean tree; the
+  //    mid-story candidate deliverables legitimately dirty generated/, so
+  //    the law now rides as a delta, same falsifier strength.)
   const drift = spawnSync("git", ["-C", REPO, "status", "--porcelain", "--", "generated/"], { encoding: "utf8" });
   assert.equal(drift.status, 0, `git status over generated/ must run: ${drift.stderr}`);
-  assert.equal(drift.stdout.trim(), "", "the repo's generated/ carries ZERO modifications after the whole clone boot (the shipped-census law — every regen ran only against the scratch root)");
+  assert.equal(drift.stdout.trim(), baseline.stdout.trim(), "the repo's generated/ porcelain is IDENTICAL before and after the whole clone boot (the shipped-census law as a DELTA — every regen ran only against the scratch root)");
 });

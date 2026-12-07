@@ -12,5 +12,12 @@
     "revision": 2,
     "manifestRef": "bf66b547a49c87450ad3058cbd835f2e0bef2b26206a96333d971ef20585136e",
     "op": "refurbished"
+  },
+  {
+    "gameId": "galaga",
+    "seq": 3,
+    "revision": 1,
+    "manifestRef": "671699a4ef2adb5de33c349721555e01f529a85b58d3a229afe1233b6c53b3fd",
+    "op": "registered"
   }
 ]

@@ -11,9 +11,13 @@
 //    scripts), regeneration -- then the working tree holds ONLY
 //    arcade-ledger.json + generated/game-placements.ts (zero core/), and the
 //    emitted module LOADS in Node: moon-patrol unmoved at B0 (never-move at
-//    full scale), the new game at B1 with volumeId cabinet-B1 (the next
-//    authored slot -- the collision-volume id that the one-source law derives
-//    a blocking entry from, pinned at cabinets.test.ts).
+//    full scale), the new game at the clone's next authored Wall Slot with
+//    its cabinet-<slot> volume id (the collision-volume id that the
+//    one-source law derives a blocking entry from, pinned at
+//    cabinets.test.ts). The slot/seq anchors are CENSUS-DRIVEN off the
+//    clone's own committed ledger (Story 3.9 review): the clone is at HEAD,
+//    whose census grows as Games land -- hand-anchored B1/seq-2 facts die
+//    the day a further row is committed.
 // Targets (Rule 13): the REPO's own scripts as named child processes, always
 // with an explicit --root at a scratch tree under os.tmpdir(); scratch trees
 // removed at process exit; the real repo's tree is read-only (emissions land
@@ -29,6 +33,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { GLOW_CYAN, GLOW_VIOLET } from "../core/room/tokens.ts";
+import { gamePlacements } from "../generated/game-placements.ts";
 import { spawnGate as spawnGateRetry } from "./spawn-retry.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
@@ -91,6 +96,10 @@ function plantFakeGame(root: string): void {
   };
   mkdirSync(path.join(root, "games", "fake-game", "sim"), { recursive: true });
   writeFileSync(path.join(root, "games", "fake-game", "manifest.json"), JSON.stringify(manifest, null, 2));
+  // Story 3.9: the ladder's gen-cards leg reads the rules asset the Manifest
+  // names — the candidate's card lettering is emitted (and gated) pre-append.
+  mkdirSync(path.join(root, "games", "fake-game", "assets"), { recursive: true });
+  writeFileSync(path.join(root, "games", "fake-game", "assets", "rules.txt"), "Burn the loops.\n");
   writeFileSync(
     path.join(root, "games", "fake-game", "sim", "index.js"),
     [
@@ -133,23 +142,16 @@ function overlayStory35(root: string): void {
   }
 }
 
-// The 3.3 bootstrap posture (DW-83): l1-gate reads the root's generated
-// registry, whose entry the append can only emit after it lands -- so the
-// pre-append flow pre-plants the entry in the SCRATCH registry (the fixture
-// trees do the same; the real repo's stays untouched).
-function preplantRegistryEntry(scratch: string): void {
-  const regPath = path.join(scratch, "generated", "game-registry.ts");
-  const reg = readFileSync(regPath, "utf8");
-  const importAnchor = 'import { createPresentation as pMoonPatrol } from "../games/moon-patrol/presentation/adapter.js";';
-  assert.ok(reg.includes(importAnchor), "the scratch registry carries the moon-patrol import to plant beside (mutation: regenerate the registry from a new template and this anchor moves -- the QA plant must move with it, red here)");
-  const planted = reg
-    .replace(importAnchor, `${importAnchor}\nimport { createSim as gFake } from "../games/fake-game/sim/index.js";`)
-    .replace(
-      "];\n",
-      '  { id: "fake-game", seed: 1981, createSim: gFake, controls: {"vocab":1,"axes":["move"],"buttons":["fire"],"aim":[]} },\n];\n',
-    );
-  writeFileSync(regPath, planted, "utf8");
-}
+// Story 3.9 (DW-83's gap CLOSED, workaround retired): the pre-3.9 flow
+// pre-planted the fake-game entry into the scratch registry so the ladder's
+// l1-gate leg could reach createSim before the row landed. The ladder now
+// carries the generator legs with --candidate <gameId> themselves --
+// gen-registry regrows the entry (candidate row hashed off the on-disk
+// Manifest) for the character/placement/L1 legs to gate on THIS push, and
+// DW-93 byte-restores generated/ on every ladder exit. Nothing is planted
+// here; if the candidate tier is neutered the append dies at gen-registry/
+// l1-gate, red on the ladder assert below -- the witness is executed, not
+// remembered.
 
 test("QA repo double-emit + shipped-room zero pinball: the generator run twice at repo scale is byte-identical (to itself and the committed artifact) and the shipped census holds ZERO pinball placements (AC1 twice-half, AC4 shipped-half; mutation: stamp new Date().toISOString() into gen-placements' emitted header -- the two runs differ, red here; mutation: moon-patrol manifest cabinetType -> pinball with its ledger manifestRef recomputed -- the census binds P0/GLOW_VIOLET and the zero-pinball clauses red)", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "placement-e2e-repo-"));
@@ -166,7 +168,19 @@ test("QA repo double-emit + shipped-room zero pinball: the generator run twice a
 
   // AC4's shipped half: the v1 room contains zero pinball placements.
   const recordLines = bytes1.split("\n").filter((l) => /^\s*\{ volumeId:/.test(l));
-  assert.equal(recordLines.length, 1, "the shipped census carries exactly one placement record");
+  // Story 3.9 re-anchor: the room ships TWO placements now (galaga at B1,
+  // admitted through the candidate ladder) — "exactly one" was the census-1
+  // fact. The record set is compared to the committed module's slotIds, not
+  // just its length (review: a bare length-equal could not fail while the
+  // tail byte-pin holds — length parity was the count clause's only
+  // content): one record PER placement, and the slot identities line up.
+  // mutation: emit a second record for B0 in gen-placements — the slotId
+  // list gains a duplicate the committed census does not have, red here.
+  assert.deepEqual(
+    recordLines.map((l) => (l.match(/slotId: "(B\d)"/) ?? ["", ""])[1]),
+    gamePlacements.map((p) => p.slotId),
+    `the shipped census carries exactly one placement record per committed placement, slotIds in order (${String(gamePlacements.length)} at the current census)`,
+  );
   assert.ok(!/slotId: "P\d"/.test(bytes1), "no Pinball Corner slot appears in the shipped census (mutation: make moon-patrol's Manifest cabinetType pinball -- its record binds P0, red here)");
   assert.ok(!bytes1.includes("GLOW_VIOLET"), "no violet glow appears in the shipped census bytes (zone identity never placed while the corner is unactivated, AD-25)");
   assert.ok(!bytes1.includes('cabinetType: "pinball"'), "no pinball cabinetType in the shipped census (mutation target named in the test name)");
@@ -176,7 +190,7 @@ test("QA repo double-emit + shipped-room zero pinball: the generator run twice a
   assert.equal(bytes1, committed, "fresh emission equals the committed artifact byte-for-byte (the drift witness at the second generator; .gitattributes pins *.ts eol=lf so the raw read is CRLF-safe at any checkout)");
 });
 
-test("QA scratch clone Game #2 end-to-end: candidate verdict, real append ladder, regeneration -- the registration's ONLY working-tree changes are arcade-ledger.json + generated/game-placements.ts (zero core/, FR-8/AC6 at real-repo scale), and the emitted module loads with moon-patrol unmoved at B0 and fake-game at B1 (mutation: make gen-placements also write a file under the root's core/ -- core/probe-qa.ts appears in the changed set, the zero-Core claim dies, red here)", async () => {
+test("QA scratch clone Game #2 end-to-end: candidate verdict, real append ladder, regeneration -- the registration's ONLY working-tree changes are arcade-ledger.json + generated/game-placements.ts (zero core/, FR-8/AC6 at real-repo scale), and the emitted module loads with moon-patrol unmoved at B0 and fake-game at the clone's next authored Wall Slot, census-driven off the clone's own ledger (B1 at a one-row history, B2 once galaga's row stands -- mutation: make gen-placements also write a file under the root's core/ -- core/probe-qa.ts appears in the changed set, the zero-Core claim dies, red here; mutation: hand-anchor B1 -- the leg reddens the day the census grows, not the day the law breaks)", async () => {
   const scratch = mkdtempSync(path.join(tmpdir(), "placement-e2e-clone-"));
   rmSync(scratch, { recursive: true, force: true }); // git clone wants the dir absent
   scratchRoots.push(scratch);
@@ -197,29 +211,46 @@ test("QA scratch clone Game #2 end-to-end: candidate verdict, real append ladder
 
   overlayStory35(scratch);
   plantFakeGame(scratch);
-  preplantRegistryEntry(scratch);
-  // The plant lands as a commit (game code + registry entry reach a repo that
-  // way); from here, UNCOMMITTED changes are exactly what registration +
-  // regeneration produce.
+  // The plant lands as a commit (game code reaches a repo that way); from
+  // here, UNCOMMITTED changes are exactly what registration + regeneration
+  // produce — Story 3.9: no scratch registry plant, the ladder's candidate
+  // legs own the pre-append census.
   runGit(["add", "-A"], scratch);
-  runGit(["commit", "-qm", "QA plant: fake-game authored + scratch registry entry"], scratch);
+  runGit(["commit", "-qm", "QA plant: fake-game authored"], scratch);
   assert.equal(runGit(["status", "--porcelain"], scratch).trim(), "", "the scratch tree is clean after the plant commit");
+
+  // Census-driven anchors (Story 3.9 review): the clone carries HEAD's
+  // committed history, whose census grows as Games land (moon-patrol alone
+  // at 3.4's writing; galaga's row joins after Story 3.9's commit). The
+  // fill law seats the candidate at B<standing> -- read from the clone's
+  // OWN ledger, never a frozen absolute.
+  const cloneRows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8"));
+  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
+  for (const r of cloneRows) {
+    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
+    else if (r.op === "removed") state.set(r.gameId, false);
+  }
+  const standing = [...state.values()].filter(Boolean).length;
+  const nextSlot = `B${String(standing)}`;
+  const nextVolume = `cabinet-${nextSlot}`;
 
   // 1. Candidate verdict: the placement law answers BEFORE the expensive legs.
   const cand = runNode(LAYOUT_LINT, ["--root", scratch, "--game", "fake-game"]);
   assert.equal(cand.status, 0, `candidate check must green:\n${cand.stderr}`);
-  assert.match(cand.stdout, /fake-game PLACES at B1/, "the candidate takes the next authored slot behind the standing moon-patrol (SM-2 adjacency through the real tool surface)");
+  assert.match(cand.stdout, new RegExp(`fake-game PLACES at ${nextSlot}`), `the candidate takes the next authored slot behind the standing machines (SM-2 adjacency through the real tool surface; the clone stands ${String(standing)}): ${cand.stdout}`);
 
-  // 2. The real append ladder (manifest-lint, lint-bans, depcheck,
-  //    layout-lint, l1-gate) over the scratch tree via the repo's own scripts.
+  // 2. The real append ladder (manifest-lint, lint-bans, depcheck, the
+  //    Story 3.9 generator legs --candidate, character-lint, layout-lint,
+  //    l1-gate — generated/ byte-restored on exit) over the scratch tree
+  //    via the repo's own scripts.
   const appended = runNode(APPEND, ["--root", scratch, "--game", "fake-game"]);
   assert.equal(appended.status, 0, `the append ladder must green over the scratch clone:\n${appended.stderr}`);
-  assert.match(appended.stdout, /fake-game rev 1 registered/, "the row landed (seq 2, revision 1)");
+  assert.match(appended.stdout, /fake-game rev 1 registered/, `the row landed (seq ${String(standing + 1)}, revision 1 — seq rides the clone's history, not a frozen absolute)`);
 
   // 3. Regeneration at scratch scale.
   const regen = runNode(GEN, ["--root", scratch]);
   assert.equal(regen.status, 0, `regeneration must green:\n${regen.stderr}`);
-  assert.match(regen.stdout, /emitted 2 placement\(s\)/, "the frozen answer now seats two machines");
+  assert.match(regen.stdout, new RegExp(`emitted ${String(standing + 1)} placement\\(s\\)`), `the frozen answer now seats ${String(standing + 1)} machines (the clone's history plus the new row)`);
 
   // 4. Zero-Core law at full-repo scale: what the registration flow leaves
   //    uncommitted is the ledger row + the regenerated artifact -- nothing
@@ -238,19 +269,20 @@ test("QA scratch clone Game #2 end-to-end: candidate verdict, real append ladder
   const mod = (await import(pathToFileURL(emittedPath).href)) as {
     gamePlacements: readonly { volumeId: string; slotId: string; title: string; hue: number; gameId?: string; cabinetType?: string; busy?: boolean }[];
   };
-  assert.equal(mod.gamePlacements.length, 2, "two cabinets stand in the replayed room");
-  const [mp, fake] = mod.gamePlacements;
+  assert.equal(mod.gamePlacements.length, standing + 1, `${String(standing + 1)} cabinets stand in the replayed room (the clone's standing machines plus the registered one)`);
+  const mp = mod.gamePlacements[0];
+  const fake = mod.gamePlacements[mod.gamePlacements.length - 1];
   assert.equal(mp.slotId, "B0", "moon-patrol is UNMOVED at B0 -- the existing placement survives a history edit (never-move, FR-16, at full scale)");
   assert.equal(mp.gameId, "moon-patrol");
   assert.equal(mp.title, "MOON PATROL", "the shipped record's value survived regeneration untouched");
-  assert.equal(fake.slotId, "B1", "the registered game sits at the next authored slot (SM-2 adjacency)");
+  assert.equal(fake.slotId, nextSlot, `the registered game sits at the clone's next authored slot ${nextSlot} (SM-2 adjacency, census-driven)`);
   assert.equal(fake.gameId, "fake-game");
-  assert.equal(fake.volumeId, "cabinet-B1", "the record carries the volumeId the collision one-source law derives its blocking entry from (cabinets.test.ts:104 pins that derivation); the planted winner's cabinet-B1 now EXISTS (mutation: change layout.ts' volumeId law -- this identity reds alongside it)");
+  assert.equal(fake.volumeId, nextVolume, `the record carries the volumeId the collision one-source law derives its blocking entry from (cabinets.test.ts:104 pins that derivation); the planted winner's ${nextVolume} now EXISTS (mutation: change layout.ts' volumeId law -- this identity reds alongside it)`);
   assert.equal(fake.hue, GLOW_CYAN, "a stand-up binds the wall family's cyan, not the corner violet");
   assert.equal(fake.cabinetType, "stand-up", "the additive 3.6 shell-selection field rode the chain");
 
   // 6. The L0 leg re-verdicts the NEW committed history green.
   const lint = runNode(LAYOUT_LINT, ["--root", scratch]);
   assert.equal(lint.status, 0, `layout-lint over the extended history must green:\n${lint.stderr}`);
-  assert.ok(lint.stdout.includes("B0 moon-patrol, B1 fake-game"), "the green listing shows both placements in claim order:\n" + lint.stdout);
+  assert.ok(lint.stdout.includes("B0 moon-patrol") && lint.stdout.includes(`${nextSlot} fake-game`), "the green listing shows moon-patrol at B0 and the registered game at the next slot, in claim order:\n" + lint.stdout);
 });

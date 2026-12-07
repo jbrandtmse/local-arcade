@@ -256,6 +256,73 @@ test("fixture second winner: two cards emit from two winners; the fixture's OWN 
   assert.ok(imported.gameCardContent.every((c) => c.kind === "instruction-card"), "every record declares the instruction-card family (AD-24)");
 });
 
+// --- Story 3.9 candidate tier (DW-90's zero-Core card + DW-78 on the
+// candidate) ---------------------------------------------------------------
+//
+// The append ladder runs gen-cards with `--candidate <gameId>`: the virtual
+// row (hashed off the CURRENT on-disk Manifest, law in tools/candidate-row.mjs)
+// joins the winner scan, so the not-yet-registered game's CARD exists for
+// the character leg pre-append. A candidate with no seat-key row of its own
+// composes its CONTROLS block from the seat table's UNION (DW-90) — Story
+// 3.9's Game #2 reaches its own card with ZERO Core edits; the seat-keys
+// gap never justifies touching core/input/seat-keys.ts from the pipeline.
+// DW-78 survives the tier: a slot NO row binds still dies pre-emission.
+
+function plantCandidate(root: string, id: string, opts: { title?: string; axes?: string[]; buttons?: string[]; rules: string }): void {
+  mkdirSync(path.join(root, "games", id, "assets"), { recursive: true });
+  const manifest = {
+    id,
+    title: opts.title ?? "New Game",
+    attribution: "authored by the fixture author (single-author original work)",
+    controls: { vocab: 1, axes: opts.axes ?? ["move"], buttons: opts.buttons ?? ["fire"], aim: [] },
+    rulesText: "assets/rules.txt",
+  };
+  writeFileSync(path.join(root, "games", id, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+  writeFileSync(path.join(root, "games", id, "assets", "rules.txt"), opts.rules);
+  // Deliberately NO seat-key row and NO ledger row — the candidate posture.
+}
+
+test("candidate tier (DW-90): a candidate with NO seat-key row of its own composes CONTROLS from the seat table's UNION and emits its card pre-append, while the committed path never sees it (additivity) (mutation: require the candidate's OWN seat-key row — the ladder's card leg dies on any game the seat table has no row for, and the Story 3.9 pipeline needs a Core edit per game, killing FR-8's zero-Core admission, red here)", () => {
+  const root = fixture();
+  plant(root, "mini", { rules: "Burn the loops." });
+  plantCandidate(root, "new-game", { rules: "Dodge the dives." });
+
+  const committedOut = path.join(root, "committed.ts");
+  const run0 = genCards(root, committedOut);
+  assert.equal(run0.status, 0, `committed path must green:\n${run0.stderr}`);
+  assert.ok(!readFileSync(committedOut, "utf8").includes("new-game"), "no row, no --candidate: no card — a folder is not a registration (ledger-driven, AD-9)");
+
+  const out = path.join(root, "cand.ts");
+  const res = spawnGate(TOOL, ["--root", root, "--candidate", "new-game", "--out", out]);
+  assert.equal(res.status, 0, `the candidate leg must green on the union fallback:\n${res.stderr}`);
+  const bytes = readFileSync(out, "utf8");
+  assert.ok(bytes.includes('heading: "NEW GAME"') && bytes.includes('"Dodge the dives."'), "the candidate's own card lands beside the committed winner's");
+  assert.ok(
+    bytes.includes('"move: LEFT ARROW / RIGHT ARROW"') && bytes.includes('"fire: Z"'),
+    "DW-90: the CONTROLS block composes from the UNION of the other rows' bindings — the candidate takes a seat with zero Core edits (the mini row's codes show spelled; mutation: return [] for an unrowed slot instead of the union and this card prints an empty controls block, red here)",
+  );
+  assert.match(bytes, /winner new-game rev 1 registered ref [0-9a-f]{64}/, "the candidate provenance carries the ref hashed off the CURRENT on-disk Manifest — the exact hash the append will land (AD-9 pre-registration content-addressing)");
+  assert.ok(bytes.includes('heading: "MINI MACHINE"'), "the committed winner's card rides unchanged through the candidate run");
+});
+
+test("witness 3: an unbound slot declared by the CANDIDATE kills the candidate leg BEFORE emission, naming gameId:slot against the union (DW-78 holds on the candidate tier — the union binds what existing rows bind, never a hole) (mutation: let unbound candidate slots default to empty bindings and the pre-append card prints a slot the kernel will not route — the character gate greenlights paper advertising an unreachable control, red here)", () => {
+  const root = fixture();
+  plant(root, "mini", { rules: "Burn the loops." });
+  plantCandidate(root, "new-game", { rules: "Spin the wheel.", buttons: ["fire", "spin"] });
+  const out = path.join(root, "cand.ts");
+  const res = spawnGate(TOOL, ["--root", root, "--candidate", "new-game", "--out", out]);
+  assert.equal(res.status, 1, "a declared-but-unbound candidate slot must refuse generation");
+  assert.match(res.stderr, /new-game:spin/, "citation names gameId:slot (DW-78, candidate tier):\n" + res.stderr);
+  assert.match(res.stderr, /no binding in the seat-key table/, "the refusal points at the one source — the union is the table, not an escape hatch:\n" + res.stderr);
+  assert.ok(!existsSync(out), "pre-emission death — no partial census");
+
+  // Usage: the op vocabulary rides --candidate only, checked pre-row.
+  const badOp = spawnGate(TOOL, ["--root", root, "--candidate", "new-game", "--op", "squashed", "--out", out]);
+  assert.equal(badOp.status, 2, "--op outside registered|refurbished|removed is a usage error, never a verdict");
+  assert.match(badOp.stderr, /--op must be one of: registered, refurbished, removed/);
+  assert.ok(!existsSync(out), "usage death writes nothing");
+});
+
 // --- CLI postures -----------------------------------------------------------
 
 test("usage exit 2 on flag-without-value; anti-vacuous-green: a root with neither arcade-ledger.json nor games/ verifies nothing", () => {

@@ -163,6 +163,21 @@ function fixtureRoot(): string {
   mkdirSync(path.join(root, "core", "input"), { recursive: true });
   writeFileSync(path.join(root, "core", "fixture-core.ts"), "export const CORE_MARKER = 1;\n");
   writeFileSync(path.join(root, "core", "room", "signage.ts"), 'export const signSurfaces = [{ id: "fixture-flyer", kind: "room-sign", text: "MOVE: W A S D" }];\n');
+  // Story 3.9: the append ladder now carries the generator legs (DW-83's
+  // pre-registration tier) — they rewrite the planted generated/game-
+  // placements.ts mid-run, and that regenerated module value-imports these
+  // two leaves; the character leg imports THAT module (the pre-3.9 stub
+  // census had no imports, so the ladder never needed these). Same leaf
+  // stubs as the lifecycle-e2e fixture; DW-93's byte-restore returns the
+  // planted census when the ladder exits.
+  writeFileSync(
+    path.join(root, "core", "room", "tokens.ts"),
+    "export const GLOW_CYAN = 0x5bc8ff;\nexport const GLOW_MARQUEE = 0xffc46b;\nexport const GLOW_SITDOWN = 0x6fe0c2;\nexport const GLOW_VIOLET = 0xb07cff;\nexport const PAPER_CARD = 0xf2e8d4;\n",
+  );
+  writeFileSync(
+    path.join(root, "core", "room", "slot-config.ts"),
+    'export const WALL_SLOT_REVISION = "fixture-wallslots-r1";\nexport const PINBALL_SLOT_REVISION = "fixture-pinballslots-r1";\n',
+  );
   writeFileSync(
     path.join(root, "core", "input", "seat-keys.ts"),
     "export const SEAT_KEYS = {" +

@@ -319,6 +319,14 @@ function fakeCanvases() {
 // --- the clone chain: a sit-down winner equips itself end to end ------------
 
 test("QA clone a SIT-DOWN winner through the whole chain: the real generators carry cabinetType + the GLOW_SITDOWN treatment into a two-cabinet census (the stand-up B0 record line byte-identical to the repo's), the character lint greens it, and the clone's buildRoomScene stands the sit-down shell — bench extrusions off the sit-down profiles, the shared 0.44 x 0.52 face panel seated at the sit-down centerY, the GLOW_SITDOWN halo, and its OWN card at the sit-down coin-door centerY — with the repo's generated/ untouched (DW-85/FR-11 equips-by-Manifest at repo scale)", async () => {
+  // Story 3.9: the repo's generated/ is legitimately DIRTY mid-story (the
+  // galaga candidate's deliverables until the ledger append + commit). The
+  // law: nothing THIS chain spawns may touch the repo — porcelain captured
+  // BEFORE, compared AFTER; identical before/after = zero drift caused here,
+  // whatever the baseline (mutation: point a spawned regen at the repo and
+  // the delta reddens even on a dirty tree).
+  const baseline = spawnSync("git", ["-C", REPO, "status", "--porcelain", "--", "generated/"], { encoding: "utf8" });
+  assert.equal(baseline.status, 0, `git status over generated/ must run: ${baseline.stderr}`);
   const scratch = cloneRepo("sitdown");
   overlayLawFiles(scratch);
   plantSitDownWinner(scratch);
@@ -511,10 +519,12 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
     "the sit-down marquee letters its OWN title once (the 3.5 per-cabinet marquee law rides the new shell; mutation: paint the first placement's marquee for every placement and this count is 0 while MOON PATROL doubles, red here)",
   );
 
-  // 6. The REPO's generated/ stays byte-unchanged throughout: the shipped
-  //    census (exactly one cabinet at B0) is untouched by this clone chain —
-  //    the manager.test.ts census-probe's law, proven at the source.
+  // 6. The REPO's generated/ carries zero drift CAUSED BY THIS CHAIN — the
+  //    porcelain is identical before and after (the manager.test.ts census-
+  //    probe's law, proven at the source; Story 3.9 re-anchor: compared to
+  //    the BEFORE state, not to a clean tree, because the mid-story galaga
+  //    candidate legitimately dirties generated/).
   const drift = spawnSync("git", ["-C", REPO, "status", "--porcelain", "--", "generated/"], { encoding: "utf8" });
   assert.equal(drift.status, 0, `git status over generated/ must run: ${drift.stderr}`);
-  assert.equal(drift.stdout.trim(), "", "the repo's generated/ carries ZERO modifications after the whole clone chain (the shipped-census law — every spawned regen in this file ran only against --root scratch)");
+  assert.equal(drift.stdout.trim(), baseline.stdout.trim(), "the repo's generated/ porcelain is IDENTICAL before and after the whole clone chain (the shipped-census law as a DELTA — every spawned regen in this file ran only against --root scratch)");
 });

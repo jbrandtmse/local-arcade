@@ -74,8 +74,9 @@ test("the shipped repo passes all three legs: quartet families, attribution insi
   assert.equal(res.status, 0, `the shipped lettering census must green (mutation: plant an attribution marker in a marquee title in generated/game-placements.ts — or in the Welcome Flyer's text — and this leg reddens):\n${res.stderr}`);
   assert.match(res.stdout, /attribution confined to cards, screen-zone laws hold, no banned UI markers \(GREEN\)/, "the lint's own report relayed:\n" + res.stdout);
   // 3.13 additive: the shipped repo carries the sheet law, so the family
-  // leg is gated ON — exactly one stub joins the one placement.
-  assert.match(res.stdout, /1 placement\(s\).*\+ 1 claim-check sheet\(s\)/, "the claim-check family counts against the shipped census — one stub per placed Cabinet (mutation: hand-edit generated/game-card-content.ts to drop the claimCheckSheets array and the census-death leg fires before the join can green-pass):\n" + res.stdout);
+  // leg is gated ON — one stub per placed Cabinet. Story 3.9 re-anchor
+  // (1 -> 2): galaga's placed Cabinet grows the census to two.
+  assert.match(res.stdout, /2 placement\(s\).*\+ 2 claim-check sheet\(s\)/, "the claim-check family counts against the shipped census — one stub per placed Cabinet (mutation: hand-edit generated/game-card-content.ts to drop the claimCheckSheets array and the census-death leg fires before the join can green-pass):\n" + res.stdout);
 });
 
 test("the lint's PRINT_KINDS vocabulary IS the SignKind union in the whitelist home — one taxonomy, pinned byte-for-byte (AD-24)", () => {

@@ -62,6 +62,7 @@ test("authored id set, envelope faces, closed door in the bottom-center gap, str
     [...ids].sort(),
     [
       "cabinet-B0", // 1.4's authored shell (derived from its placement record)
+      "cabinet-B1", // Story 3.9: the second placement's shell, derived the same way (ledger row, never hand-authored)
       "door-front",
       "pillar-1",
       "pillar-2",

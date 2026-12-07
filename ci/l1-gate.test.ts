@@ -272,6 +272,20 @@ test("the real ci/l1-budgets.json records moon-patrol honestly (numbers label th
   assert.ok(Number.isInteger(budgets.defaultAutoplayCap) && budgets.defaultAutoplayCap > 0);
 });
 
+// Story 3.9: the pin is per-game, not per-repo — Game #2 lands with its own
+// honest row the same day it lands in the room (the DW-80 law binds every
+// entry; a missing row would hide galaga's L1 cost behind the 40000 default).
+test("the real ci/l1-budgets.json records galaga honestly (the per-game law, Story 3.9)", () => {
+  const budgets = JSON.parse(readFileSync(path.join(REPO, "ci", "l1-budgets.json"), "utf8")) as {
+    games: Record<string, { autoplayCap: number; measuredEndTick: number; measuredOn: string }>;
+  };
+  const gl = budgets.games["galaga"];
+  assert.ok(gl, "galaga carries a recorded budget (mutation: delete the entry and the default 40000 cap hides an unbounded L1 cost — red here)");
+  assert.equal(gl!.autoplayCap, gl!.measuredEndTick * 2, "the endTick*2 headroom discipline carries into galaga's recorded cap");
+  assert.ok(gl!.autoplayCap <= 30000, `galaga's cap stays seconds-cheap (${gl!.autoplayCap})`);
+  assert.match(gl!.measuredOn, /node v\d/, "galaga's numbers name their interpreter");
+});
+
 // CR pass: the guard branches between the green path and the run
 // (manifest JSON/seed/controls, registry presence/shape/entry/createSim)
 // had no legs — the sibling gates pin every guard, one leg each now.

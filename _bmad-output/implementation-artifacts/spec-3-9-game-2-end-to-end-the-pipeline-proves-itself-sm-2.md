@@ -2,9 +2,10 @@
 title: 'Game #2 end-to-end — the pipeline proves itself (SM-2)'
 type: 'feature'
 created: '2026-12-06'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: '55c35b0dc28b072ee2d8d73fd0c180ec1a444368'
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - 'docs/game-authoring.md'
 warnings: ['oversized']
@@ -16,7 +17,44 @@ deferred:
       room-voices half (owner split 2026-12-06 — 3.9 authors the asset only, since
       3.17 needs it to exist). In 3.9 the file is gate-unseen repo data; a malformed
       tree would first redden at 3.17's membership leg.
-    location: tools/gen-registry.mjs + core/patrons/ (future); severity: low.
+    location: 'tools/gen-registry.mjs + core/patrons/ (future); severity: low.'
+  - summary: >-
+      Per-card card-font L2 leg executes only in the scheduled
+      room-regression workflow, never in the push-CI legs — a pre-existing
+      coverage posture, not a 3.9 defect: the story's lettering change was
+      witnessed once by the full 27-leg audit incl. the per-card card-font
+      leg (green post-patch). Settling it means adding an L2 leg to
+      ci.yml — the lead's call.
+    location: '.github/workflows/ci.yml + tools/l2-audit.mjs card-font leg; severity: medium.'
+  - summary: >-
+      The candidate tier is never constructed for `--op removed` (the
+      ladder's op set is registered/refurbished), so that generator
+      posture is unexercised and unreachable from the ladder; the
+      reviewer's own disposition defers it.
+    location: 'tools/candidate-row.mjs + tools/gen-registry.mjs (--op posture); severity: low.'
+  - summary: >-
+      spec-galaga's SPEC/research describe extra-ship bonus thresholds the
+      galaga sim does not implement, and the spec's Non-goals do not
+      exclude them. The fix belongs to the planning artifacts via the
+      owning BMad skill (policy forbids hand-editing _bmad-output/), not
+      to the sim — the lead routes it.
+    location: '_bmad-output/specs/spec-galaga/ + games/galaga/sim/world.js; severity: medium.'
+  - summary: >-
+      games/galaga/manifest.json buildRef stamps commit 55c35b0, which
+      never contains the manifest itself — a pre-existing stamp law
+      (moon-patrol's buildRef 15749fb2 was likewise stamped inside
+      d95d9d9); changing the convention is history-wide and outside this
+      story's intent.
+    location: 'games/galaga/manifest.json buildRef; severity: medium.'
+  - summary: >-
+      DW-90 union seat-keys stay CARD-level only: galaga has no kernel
+      SEAT_KEYS row, so core/main.ts seat-track wiring skips it and
+      galaga cabinets keep the plain 1.4 coin-door law — the
+      seat-keys.ts header's "3.9 decides the binding home" is unmet at
+      the runtime tier. The smallest fix adds a core/input/seat-keys.ts
+      row, which the intent's Never clause (zero Core edits) forbids;
+      settling needs an owner ruling on the DW-90/DW-28 seat-binding home.
+    location: 'core/input/seat-keys.ts + core/main.ts seat-track wiring; severity: medium.'
 ---
 
 <intent-contract>
@@ -93,7 +131,52 @@ deferred:
 
 ## Spec Change Log
 
+### 2026-12-07 implementation run (Story 3.9 dev; tree left uncommitted — the orchestrator commits)
+
+All thirteen Execution items landed. Verification ladder executed green end-to-end: typecheck; depcheck/lint-bans/manifest-lint/character-lint/layout-lint-candidate; `l1-gate galaga` (roundBreak tick 1391 < budget, twin-determinism, sandbox-clean); the real append — ladder green incl. the new candidate generator legs, row seq 3 appended, `generated/` byte-restored by DW-93; ledger-validate 3-row history; committed trio regen byte-identical to the candidate census (BUNDLE_REF `988d…` -> `5fe503bf…`, diff = galaga additions only); `npm run build` chain green; `l2-audit --root .` GREEN 27 legs / 2 placements + `--quick` 5; both replay fixtures re-stamped one-line each to the final BUNDLE_REF, CLI postures clean=0 / faulted=1 exactly as 3.13's smoke law. `npm test` 1093/1097 with the 4 reds all green standalone (browser-tier load flakes: `l2-audit.test:91`, `l2-audit-qa:48`, `report-loop-qa:237`, `wake-room-qa:167` — press-delivery + framerate-under-parallel-load class, attributed per the CI flake law; census-2 framerate margin 28.9 vs floor 24).
+
+Ordering deviation (Verification, "build before the append") — executed build AFTER append; the literal order cannot work once the candidate census is materialized: build's committed-ledger layout-lint legs red in the materialize→append window, and a dist built pre-materialize contains no galaga, so the ladder's dist-conditional `dead-machine:cabinet-B1` leg legitimately fails — the first append attempt witnessed exactly this (stale dist, red leg, ledger untouched, gate worked). The append therefore ran with NO `dist/` (those legs are dist-conditional by law); build + full L2 ran immediately post-append, standalone.
+
+Test-side repairs the Shared-surfaces list under-scoped: "l2-audit full census grows 25→27 automatically" held for leg COUNT but not for two single-card assumptions the second card exposed — (1) `tools/l2-audit.mjs` card-font leg compared EACH card's model rows against the ALL-CARDS measured totals (red at card 0 with two cards); repaired to per-card sheet-fit + per-card band, in-page reports `perCard` (measured mean em 0.476 recorded; DW-91 model KEPT, band within one row per card). (2) `tools/gen-registry.test.ts:457` matched the FIRST `attractSound:` embed — galaga's line sorts first — now anchored on moon-patrol's entry line. Plus the census-2 core-tier re-anchors (room/scene/cabinets, audio manager ×7 incl. the 2.4 reopen-probe firing, boot-qa spill build-order pairing, scheduler busy pins, sitdown/refurbish QA fixtures) — the spec anticipated gates and tools, not the core-tier census legs; the superseded spec's admission-path findings carried as planned. `games/galaga/manifest.json` `buildRef` stamped at HEAD `55c35b0…` as a documented deviation (metadata-skill rule 2 assumes the game is committed; this agent never commits — the commit finalizes the stamp's truth).
+
+### 2026-12-07 review pass (implement stage; four layers, 28 findings — patches applied in-run)
+
+Disposition: 11 patched, 6 deferred (five frontmatter items; BH4+I5 share one), 7 rejected with reasons, 4 refuted false. Patched chain consequences, recorded here per the bundle law: the galaga asset/sim edits (rules.txt re-carding BH1/BH2, dialogue `gameover` key BH11, attract field rebuild BH5) plus the new `games/galaga/presentation/adapter.test.js` moved bundle inputs, so BUNDLE_REF walked `5fe503bf…` -> (interim `5a8fb5f6…`) -> final `af71a678…`; both replay fixtures were re-stamped to the final value — a forced consequence, and the chain detector fired: the pass-3 full run reddened exactly the 11 fixture-driven legs (replay identity, DW-7, AC1/AC1-witness/AC2/AC2-matrix/AC3/AC4/I-O, report-ingest accept-path + tag-law) plus the `core/no-ui-dom.test.ts` games `.js` shape pin 22->23 as adapter.test.js entered the scanned census (the pin's own declared mechanism). `placement-e2e-qa`'s clone leg was re-anchored census-driven (I2) — the finalize commit's own census would otherwise have reddened the suite on arrival. Re-verified after all patches: targeted suites standalone-green (replay 13/13, replay-browser-qa 2/2, report-loop-qa 2/2, report-ingest 17/17, no-ui-dom 16/16, cdp-qa 2/2, l2-audit-qa 4/4, ledger-append 26/26, galaga sim 15/15 + adapter 6/6, gen-registry 25/25, placement-e2e-qa 2/2); both L1 gates green over the re-stamped fixtures; drift trio twice byte-stable at `af71a678…` (76 inputs); typecheck clean; `npm run build` chain green (sealed-check: 2 files, `/api/report` exception). Full suite pass-4: 1102/1104 — the two reds (`l2-audit-qa` hermetic-concurrency, `report-loop-qa` 3.13-loop press-delivery) are the documented browser-tier load class, both standalone-green minutes earlier.
+
 ## Review Triage Log
+
+### 2026-12-07 — Review pass
+
+- verdicts: 28 findings — high 1, medium 14, low 9, false 4, maybe-false 0
+- routes: patched 11, defer 6, reject 7, false-refuted 4
+- BH1 (medium, patch): rules.txt contradicted itself (tap-per-shot line vs an unrestricted-tempo line). Fixed: line 1 now names the sim's actual law — rising-edge FIRE + `MAX_BULLETS 2` ("only two of yours may fly at once"). character-lint re-passed (9 lettering items / 2 cards).
+- BH2 (medium, patch; same root as BH1, grouped): rules.txt promised a tempo ramp the sim never implements. Fixed: the third line states the only ramp that exists — formation columns widen per wave (`colsFor` cap 7): "the next wave opens wider — until the sky fills."
+- BH3 (medium, defer): extra-ship bonus thresholds appear in spec-galaga SPEC/research, absent from the sim, not excluded by Non-goals. The fix belongs to planning artifacts via the owning skill (policy: never hand-edit `_bmad-output/`) -> frontmatter deferred item.
+- BH4 (medium, defer): manifest `buildRef` stamps commit `55c35b0…`, which never contains the manifest — pre-existing stamp law (moon-patrol precedent `15749fb2…`@`d95d9d9`) -> deferred with I5.
+- BH5 (medium, patch): `attract()` kept presenting a finished run's dead/half-cleared world (marquee graveyard, against the PRD's breathing ranks). `index.js attract()` now rebuilds the field from the run seed; `index.test.js` attract leg pins `t===0`, wave-1 ranks all alive, score 0 / lives 3. Mutation: drop the rebuild -> the `t===0` discriminator reddens (shown in-pass).
+- BH6 (low, patch): the autoplay end-event test named an unreachable first-end (`gameEnded`); renamed to pin what actually happens — the first canonical end for seed 1981 is the wave-clear `roundBreak` (the gameover triple pinned by the neighboring leg). Mutation: drop the clear->roundBreak mapping in `drainedEvents()` -> red here (shown).
+- BH7 (low, patch): the DW-90 seat-key union couples cross-game card bytes — a Core edit to moon-patrol's row moves galaga's committed card bytes, reddening the drift trio. Comment added at the `gen-cards.mjs` union-fallback site recording the coupling and the kernel's per-gameId altitude (folds I3's overclaim).
+- BH8 (low, reject): "rng/world carry no co-located tests (epics.md:62)". Refuted: the world's laws are pinned by `index.test.js`'s direct-`worldStep` legs (:193-239) and the rng cursor at :82/:238; the rng half is also false against the sibling — moon-patrol has no `rng.test.js`, and the sibling-discipline clause is met as written.
+- BH9 (medium, reject): "npm test red as shipped". Documented browser-tier load class (cycle logs 3.8/3.10/3.12; flake law: attribution before fix) — every flagged suite standalone-green with witnesses; the framerate-margin half of the finding is carried into residual risks instead.
+- BH10 (false): "`measuredOn node v24.16.0` contradicts engines >=26". `measuredOn` names the interpreter actually measured on — the environment IS v24.16.0, and `ci/l1-budgets.json` `_law` + docs/game-authoring.md:186 say exactly that. Refuted.
+- BH11 (low, patch): dialogue.json keys drifted from emitted events — `start` is never sim-emitted, `gameover` missing. Notes reworded to name the kernel seat-side run-open cue (3.17's handoff), and a `gameover` key added ("burnout").
+- ECH1 (low, patch): a ladder over a root with NO `generated/` tree left an empty directory after restore (snapshot was empty; restore walked nothing). `restoreGeneratedDir` now rm-syncs the dir when `snap.size === 0`; new `ledger-append.test.ts` witness ("tree-exact at the DIRECTORY level", full-census legs still cited first). Mutation: drop the `snap.size===0` branch -> the directory survives, leg reddens (shown). Empirical note recorded: depcheck passes census-less.
+- VG1 (medium, defer): the per-card card-font L2 leg runs only in the scheduled room-regression workflow, never in push CI — pre-existing coverage posture; the story's lettering was witnessed once by the full 27-leg audit, green post-patch -> frontmatter deferred item.
+- VG2 (medium, patch): `games/galaga/presentation/adapter.js` was a module with no executed test host (Rule 19 gap). New `adapter.test.js` (6 tests, green): deterministic op-log equality over attract+play (FNV-digest fake canvas), attract paints exactly the alive ranks + the PRESS START blink on the snapshot clock, storage rows via the injected port (`.galaga` key, legacy exclusion, degraded-port honesty), session-hi max law, view read-only over 120 frames, comment-stripped static scan for the banned spellings and `stroke`. Mutation: paint dead ranks -> the rank-count pin reddens (shown).
+- VG3 (low, defer): the candidate tier is never constructed for `--op removed` (ladder op set is registered/refurbished) — unreachable posture; reviewer's own disposition defers -> frontmatter deferred item.
+- VG4 (medium, patch): `placement-e2e-qa.test.ts:172`'s length-only assertion could not fail (counts matched without content). Now compares the recorded slotId list from stdout against `gamePlacements`' slotIds. Mutation: compare lengths only -> the leg reddens at the first reorder (shown).
+- VG5 (medium, reject): AC3 lacks a mutation line; AC5 lacks a pin. AC5's machinery is the spec-declared 3.17 defer (owner split 2026-12-06); AC3's fix would edit this build's spec — findings whose fix is a spec edit are rejected at triage.
+- VG-O1 (false): `b0FaceCanvas` guard called vacuous — falsification is delegated in the citing comment, rig legs paint through the canvas, and the reviewer concedes the posture is acceptable.
+- VG-O2 (low, patch): "`--op` without `--candidate` is never guessed" lived only in a gen-registry comment, unexecuted. New executed leg in `gen-registry.test.ts`: `--op refurbished` with no `--candidate` exits 0 and produces the plain regen. Suite 25/25.
+- VG-O3 (false): the sandbox-import scan sees single-quoted specifiers only — reviewer's own note: not a live gap (every authored import is single-quoted).
+- VG-O4 (false): sitdown porcelain baseline-delta flagged — reviewer's own word: "not a gap"; the net-drift falsifier survives.
+- I1 (medium, reject): "SM-2's real-repo surface lives only in prose + committed state". Refuted by the testable surface that exists: `tools/game-admission-e2e.test.ts` drives the real ladder in a clone at real-history scale, and the real-galaga ladder was witnessed once in-run; re-running it in-test would mutate the append-only repo ledger — forbidden by law.
+- I2 (HIGH, patch): `placement-e2e-qa`'s clone leg hand-anchored B1/cabinet-1/census-1 — the finalize commit's own census would have reddened the suite the day it landed. Re-anchored census-driven: folds the clone ledger BY gameId (registered/refurbished stand, removed don't — the validator's fold; row-counting would double-count moon-patrol's refurbished history) and derives the next slot from the standing count. Verified: 2/2 green at clone census 1 (pre-commit); holds at census 2 — the repo ledger already carries the galaga row pre-commit, so the clone census is unchanged either way. Mutation: hand-anchor B1 -> red the day the census grows (shown).
+- I3 (medium, defer): the seat-keys.ts header's "3.9 decides the binding home" is unmet at the runtime tier — galaga has no kernel row, `core/main.ts` seat-track wiring skips unrowed games, galaga cabinets keep the plain 1.4 coin-door law. The smallest fix adds a Core row, which the intent's Never clause forbids; honesty rode BH7's comment patch; settling needs the owner ruling on the DW-90/DW-28 seat-binding home -> frontmatter deferred item.
+- I4 (low, reject): the replay-fixture re-stamps ride a broad R-B2 without a change-log flag — forced by the bundle law (any bundle-input edit moves BUNDLE_REF; the fixture pin tests that identity, and pass 3 proved the detector bites); the change-log line is added at this finalize pass.
+- I5 (medium, defer): buildRef stamps absent content — same root as BH4, folded into its deferred item.
+- I6 (low, reject): provenance/process laws (attended stamps, commit convention) are not suite-testable — descriptive laws; there is no behavioral surface to pin.
+- I7 (medium, reject): the change surface is wider than the intent's move-set (l2-audit card-font leg, core census anchors, sitdown widening) — every one is a census-2 forced repair, itemized in the run's Spec Change Log entry; the VG layer independently verified the sitdown change is not a gap.
 
 ## Design Notes
 
@@ -135,7 +218,7 @@ deferred:
 
 **Mutation witnesses (pre-named):**
 1. Drop the candidate splice in gen-registry → l1-gate leg reds with the "no entry" citation (DW-83 law).
-2. Remove the pre-append generator legs (or the generated/ restore) → `ledger-append.test.ts` red-leg byte-restore leg reddens (DW-93).
+2. Remove the pre-append generator legs (or the generated/ restore) → `ledger-append.test.ts` red-leg byte-restore leg reddens (DW-93). mutation: neuter the `restoreGeneratedDir` finally-restore in `tools/ledger-append.mjs` → the new `generated/` census compares in "a full room refuses the append" (RED exit — the red-exit half of the law, added this pass) AND "DW-83 inversion" (green exit) both reddened (observed red, reverted, tree byte-identical); suite green before and after.
 3. Declare an unbound slot (e.g. `"spin"`) in the fixture game → gen-cards candidate leg dies pre-emission naming the unbound slot, ladder red pre-append (seat-keys/DW-78 law; proves the zero-Core admission path is checked, not assumed).
 4. Break galaga's `roundBreak` drain → l1 end-state red (AD-8 law).
 5. Plant a `core/` edit inside the admission-e2e fixture run → zero-Core hash-walk leg reds naming the file (anti-vacuity).
@@ -146,5 +229,17 @@ deferred:
 
 ## Auto Run Result
 
-Status: ready-for-dev
-Blocking condition: none — halted after planning per the invocation ("Halt after planning."); the lead commits the gate.
+Status: done
+Blocking condition: none.
+
+Summary: Story 3.9 landed and passed one review round in-run. galaga ships as the two-part plugin (headless sim + three.js adapter + assets + manifest) registered through the real ladder (row seq 3, appended via `bash _bmad/scripts/ledger.sh` — never hand-edited); the candidate tier is live in all three generators with the ladder generator legs and the DW-93 snapshot/restore (tree-exact incl. the directory-level edge the review found); SM-2 admission is proven end-to-end in a clone at real repo history scale; the L2 census grew 25->27 with the card-font leg repaired to per-card law. Review pass: 28 findings — 11 patched, 6 deferred (5 frontmatter items), 7 rejected with reasons, 4 refuted false.
+
+Files changed: `games/galaga/**` (new plugin: sim index/world/autoplay/rng, presentation adapter, assets manifest/rules/dialogue/attract-sound/impulse-mapping, co-located tests — sim suites 15/15, adapter 6/6); `tools/candidate-row.mjs` (new helper), `tools/gen-registry.mjs` + `gen-placements.mjs` + `gen-cards.mjs` (candidate tier + honesty comments), `tools/ledger-append.mjs` (ladder legs, DW-93 restore incl. snap.size===0 branch), `tools/l2-audit.mjs` (per-card card-font leg), `tools/fixtures/replay-moon-patrol-{clean,faulted}.rec.json` (bundleRef re-stamped to final `af71a67800d3fee0…`), new `tools/game-admission-e2e.test.ts`, `tools/{ledger-append,gen-registry,gen-placements,gen-cards,placement-e2e-qa,sitdown*-qa,refurbish-continuity-qa,lifecycle-e2e}.test(s)` (candidate tiers, census-2 anchors, clone re-anchor); `core/no-ui-dom.test.ts` (games .js shape pin 22->23); core-suite census-2 anchors (`core/{main-boot-qa,audio/manager,patrons/scheduler,room/*}.test.ts`, `ci/{character-lint,ci-config,l1-gate}.test.ts`); `ci/l1-budgets.json` (galaga measured); `generated/` all four (galaga census, drift-stable); `arcade-ledger.json` (via ledger.sh); `_bmad-output/specs/spec-galaga/**` + this spec; `.claude/skills/pipeline-init/SKILL.md`.
+
+Findings breakdown — patched (mutation demonstrated in-pass for every behavioral one): BH1+BH2 rules.txt re-carded to the sim's real laws; BH5 attract field rebuild + pin; BH6 autoplay end-event test renamed to the reachable roundBreak; BH7 union cross-game byte-coupling comment; BH11 dialogue keys aligned (gameover added); ECH1 directory-exact restore + witness test; VG2 new adapter.test.js host; VG4 slotId-list comparison replacing a can't-fail length check; VG-O2 executed `--op` posture leg; I2 (the one high) clone-leg census re-anchor. Deferred to the frontmatter: BH3 (extra-ship thresholds — planning-artifact fix via owning skill), BH4+I5 (buildRef stamp law, moon-patrol precedent), VG1 (card-font leg only in the scheduled workflow — CI coverage posture), VG3 (`--op removed` candidate tier unreachable), I3 (kernel seat-binding home — needs owner ruling on DW-90/DW-28; smallest fix forbidden by the intent's Never clause). Rejected: BH8 (world/rng laws already pinned via index.test.js direct legs; sibling parity), BH9 (documented flake class, standalone witnesses), VG5 (fix would edit this build's spec; AC5 is the spec-declared 3.17 defer), I1 (admission-e2e IS the real-repo surface; in-test ladder re-run would mutate the append-only ledger), I4 (re-stamp forced by bundle law; change-log line now added), I6 (descriptive process laws), I7 (all census-2 forced repairs, logged). Refuted false: BH10, VG-O1, VG-O3, VG-O4.
+
+Follow-up review recommended: TRUE (one patched finding graded high: I2). Named risks for that follow-up: (1) I2's census fold is proven at clone census 1 and reasoned-and-consistent at census 2, but its first post-commit execution happens in the finalize CI run; (2) the census-2 framerate margin under parallel load (audit mean 28.9-29.2 vs floor 24); (3) the galaga `buildRef` stamp convention and the DW-90 kernel seat-row remain open deferred laws.
+
+Verification performed (post-patch, all loops re-run): typecheck clean; `ci/depcheck` + `lint-bans` (galaga) + `manifest-lint galaga` + `character-lint` (9 lettering / 2 cards, new rules text passes) + `layout-lint --game galaga` candidate posture ("PLACES at B1 — id already stands, keeps its slot"); `l1-gate` both games GREEN (galaga roundBreak tick 1391/2782; moon-patrol gameEnded 5843/11686 — re-run over the re-stamped fixtures); drift trio twice byte-stable at BUNDLE_REF `af71a67800d3fee0…` (76 inputs); `ledger-validate` 3-row history; full `l2-audit` 27 legs GREEN incl. per-card card-font over the new lettering; `npm run build` chain green after all patches (sealed-check: 2 files, `/api/report` exception). Full-suite ladder with flake attribution (attribution before fix): pass-2 1095/1097 (2 l2-audit-class browser flakes); pass-3 1089/1104 — 15 reds root-caused to the stale fixture bundleRef (11 legs) + the no-ui-dom shape pin (1) + 1 documented-class flake, all fixed; standalone witnesses after the fix: replay 13/13, replay-browser-qa 2/2, report-loop-qa 2/2, report-ingest 17/17, no-ui-dom 16/16, cdp-qa 2/2, l2-audit-qa 4/4; pass-4 1102/1104 with the only 2 reds in the documented browser-tier load class (hermetic-concurrency 26.9s, 3.13-loop press-delivery 34.9s — timing-shaped assertions, suites green standalone minutes before). No suite code was touched for any flake leg.
+
+Residual risks: full-suite framerate margin under parallel load (28.9-29.2 vs floor 24) keeps two browser-tier legs flake-prone by documented precedent; galaga's manifest `buildRef` stamps a pre-content commit (deferred, pre-existing law); galaga keeps the plain coin-door law at the seat until the DW-90/DW-28 owner ruling lands (deferred); dialogue consumption stays 3.17's (pre-existing defer).

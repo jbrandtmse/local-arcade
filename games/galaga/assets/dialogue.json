@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "notes": "Authored banter tree for Story 3.17 (Patron dialogue at cabinets). Keyed on the sim's emitted/canonical event types, plus the kernel seat-side 'start' run-open cue (the sim never emits start; 3.17's kernel-side handoff reads it). Consumption machinery lives with 3.17, nothing here is gate-read. Lines are short spoken asides, diegetic to the cabinet.",
+  "tree": {
+    "start": [
+      { "id": "greeting", "line": "Fighter's hot. Watch the first dives." },
+      { "id": "greeting-alt", "line": "Three wings. Make them count." }
+    ],
+    "fire": [
+      { "id": "supp-port", "line": "Ammo's free down here." }
+    ],
+    "explode": [
+      { "id": "trash-talk", "line": "That one won't dive again." },
+      { "id": "trash-talk-double", "line": "Caught it mid-dive. Double." }
+    ],
+    "hit": [
+      { "id": "burned", "line": "Wing's gone. Step out of the lane." }
+    ],
+    "roundBreak": [
+      { "id": "wave-clear", "line": "Field's clear. Here comes a wider one." },
+      { "id": "wave-clear-tired", "line": "Breathe. The next formation won't." }
+    ],
+    "gameover": [
+      { "id": "burnout", "line": "Wipe logged. The board keeps the number." }
+    ],
+    "scoreSubmitted": [
+      { "id": "ledger", "line": "Score's on the board." }
+    ],
+    "gameEnded": [
+      { "id": "last-wing", "line": "Last wing burned. The cabinet remembers." }
+    ]
+  }
+}

@@ -716,10 +716,13 @@ test("seated Visitor's game over: the scheduler flips the busy machine to attrac
 // --- scheduler data laws: validation + the busy flag as placement data -------
 
 test("the busy flag is placement data, and track()/claimWait die loudly on authoring gaps (duplicate, unknown volume, not-busy, per-game uniqueness, non-integer seed)", () => {
+  // Story 3.9 re-anchor: two busy placements — galaga's Manifest busy 0.5
+  // rides through the generated census (AC3's busy Cabinet at B1). AC1's
+  // given survives as "every placed Cabinet is busy", B0 first.
   assert.deepEqual(
     cabinetPlacements.filter((p) => p.busy === true).map((p) => p.volumeId),
-    ["cabinet-B0"],
-    "exactly one busy placement in the authored room, and it is B0 (AC1's given)",
+    ["cabinet-B0", "cabinet-B1"],
+    "every placement in the authored room is busy — B0 and (Story 3.9) B1 (AC1's given, grown by ledger replay)",
   );
 
   const seat = createSeatService({ player: createPlayerController(collisionVolumes, ENTRY_SPAWN), cabinets: createCabinetRuntime() });

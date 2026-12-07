@@ -31,6 +31,16 @@
 //   <root>/core/input/seat-keys.ts): the generator writes nothing under
 //   core/ — a fixture second winner changes only that fixture's own table
 //   row, never the repo's Core (FR-8 posture + the 3.9 deferred tension).
+//   Story 3.9 (DW-90) resolved that tension: an id with NO row of its own
+//   composes CONTROLS from the UNION of every row's bindings (first-seen
+//   per slot, deterministic) — admission touches zero Core source; a slot
+//   no row binds still refuses exactly as before (DW-78 intact).
+// - Candidate tier (Story 3.9, DW-83): `--candidate <gameId>` (with
+//   `--op`, default registered) splices the virtual row the append ladder
+//   is about to land into the winner scan (law in tools/candidate-row.mjs,
+//   shared with the sibling generators) — the candidate's card is composed
+//   and pre-emission-gated on the same run that lands the row. Without
+//   --candidate the committed path is byte-identical.
 // - Story 3.13 (gate ruling 8: exactly +1 record family): claim-check
 //   sheets, one per PLACED Cabinet (AD-25: the fixture rides placements).
 //   The whole family is GATED on the root carrying BOTH the sheet law
@@ -55,6 +65,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { validateLedger } from "./ledger-validate.mjs";
+import { buildCandidateRow, mergeCandidateWinners, CANDIDATE_OPS } from "./candidate-row.mjs";
 import {
   CARD_BODY_CAP_M,
   CARD_HEADING_CAP_M,
@@ -83,9 +94,33 @@ function unwrappableSource(rec) {
   return "a card source line";
 }
 
+// Story 3.9 (DW-90): the DW-78-safe union fallback for ids with no seat-key
+// row of their own — every slot ANY row binds, alternatives appended in
+// table order, first-seen per slot (deterministic, never the table's
+// insertion churn into a different game's bytes). A slot no row binds
+// produces no entry, so cardControlsLines still names it unbound and the
+// DW-78 refusal fires. Used ONLY when seatKeys[id] is absent — committed
+// emissions never touch this path.
+function unionSeatKeys(seatKeys) {
+  const axes = {};
+  const buttons = {};
+  for (const row of Object.values(seatKeys)) {
+    for (const [slot, spec] of Object.entries(row?.axes ?? {})) {
+      const at = (axes[slot] ??= { minus: [], plus: [] });
+      for (const code of spec?.minus ?? []) if (!at.minus.includes(code)) at.minus.push(code);
+      for (const code of spec?.plus ?? []) if (!at.plus.includes(code)) at.plus.push(code);
+    }
+    for (const [slot, codes] of Object.entries(row?.buttons ?? {})) {
+      const bt = (buttons[slot] ??= []);
+      for (const code of codes ?? []) if (!bt.includes(code)) bt.push(code);
+    }
+  }
+  return { axes, buttons };
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  for (const flag of ["--root", "--out"]) {
+  for (const flag of ["--root", "--out", "--candidate", "--op"]) {
     const i = args.indexOf(flag);
     if (i >= 0 && args[i + 1] === undefined) {
       console.error(`gen-cards: ${flag} requires a value`);
@@ -96,6 +131,10 @@ async function main() {
   const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
   const outIdx = args.indexOf("--out");
   const outPath = path.resolve(outIdx >= 0 ? args[outIdx + 1] : path.join(root, "generated", "game-card-content.ts"));
+  const candidateIdx = args.indexOf("--candidate");
+  const candidateId = candidateIdx >= 0 ? args[candidateIdx + 1] : undefined;
+  const opIdx = args.indexOf("--op");
+  const candidateOp = opIdx >= 0 ? args[opIdx + 1] : "registered";
 
   // Anti-vacuous-green (the depcheck/layout-lint posture): a root with
   // neither tree verifies NOTHING.
@@ -106,12 +145,44 @@ async function main() {
     process.exit(1);
   }
 
-  // One validator, never two.
-  const { errors, winners } = validateLedger(root);
-  if (errors.length > 0) {
-    for (const e of errors) console.error(`gen-cards: ${e}`);
-    console.error(`gen-cards: ${errors.length} ledger violation(s) — cards derive from a valid history (AD-9/AD-11)`);
-    process.exit(1);
+  if (candidateId !== undefined && !CANDIDATE_OPS.includes(candidateOp)) {
+    console.error(`gen-cards: --op must be one of: ${CANDIDATE_OPS.join(", ")} (got ${JSON.stringify(candidateOp)})`);
+    process.exit(2);
+  }
+
+  // One validator, never two. Story 3.9 candidate tier: `--candidate
+  // <gameId>` splices the virtual row the append is about to land into the
+  // winner scan (tools/candidate-row.mjs; the layout-lint posture) — the
+  // candidate's card is composed and lettering-gated on THIS push, not the
+  // next (DW-83's pre-registration tier inside the append ladder). The
+  // committed path (no --candidate) is byte-identical, and the ledger is
+  // never written here (AD-9: ledger-append is the only writer).
+  let winners;
+  if (candidateId !== undefined) {
+    const built = buildCandidateRow(root, candidateId, candidateOp);
+    if (built.fatal !== undefined) {
+      console.error(`gen-cards: ${built.fatal}`);
+      process.exit(1);
+    }
+    if (built.bootstrap) {
+      winners = mergeCandidateWinners([], built.row);
+    } else {
+      const { errors, winners: committed } = validateLedger(root, built.row);
+      if (errors.length > 0) {
+        for (const e of errors) console.error(`gen-cards: ${e}`);
+        console.error(`gen-cards: ${errors.length} ledger violation(s) — cards derive from a valid history (AD-9/AD-11)`);
+        process.exit(1);
+      }
+      winners = mergeCandidateWinners(committed, built.row);
+    }
+  } else {
+    const { errors, winners: committed } = validateLedger(root);
+    if (errors.length > 0) {
+      for (const e of errors) console.error(`gen-cards: ${e}`);
+      console.error(`gen-cards: ${errors.length} ledger violation(s) — cards derive from a valid history (AD-9/AD-11)`);
+      process.exit(1);
+    }
+    winners = committed;
   }
   const live = winners.filter((w) => w.op === "registered" || w.op === "refurbished");
 
@@ -178,10 +249,25 @@ async function main() {
       }
     }
     // CONTROLS block: derived from the seat-key table; an unbound declared
-    // slot refuses generation (DW-78).
+    // slot refuses generation (DW-78). Story 3.9 (DW-90): an id with NO row
+    // of its own in the table (a candidate admitted with zero Core edits —
+    // the seat-key table's Core home is exactly what 3.9 refuses to move)
+    // falls back to the UNION of every row's bindings, first-seen per slot
+    // in table order (deterministic bytes). Honest altitude, recorded at
+    // review: this is CARD-level composition only. The kernel routes seat
+    // keys PER gameId (the seat-track wiring reads SEAT_KEYS[gameId]), so a
+    // table-unrowed game keeps the plain coin-door law at runtime — its
+    // seat-binding home is the DW-90/DW-28 follow-up, not this story. The
+    // union is also a cross-game byte coupling: a Core edit to ANY row's
+    // bindings (e.g. moon-patrol's) moves the unrowed game's committed card
+    // bytes and reddens the drift trio through no change of that game's —
+    // deliberate under the zero-Core-edit ruling, recorded so the coupling
+    // never surprises. A slot NO row binds still throws (the DW-78 refusal
+    // is untouched). An id WITH its own row never sees the fallback —
+    // committed emissions stay byte-identical (additivity).
     let controlsLines = [];
     try {
-      controlsLines = cardControlsLines(id, manifest.controls ?? {}, seatKeys[id]);
+      controlsLines = cardControlsLines(id, manifest.controls ?? {}, seatKeys[id] ?? unionSeatKeys(seatKeys));
     } catch (err) {
       fatal.push(`${String(err)} — games/${id}/manifest.json controls vs core/input/seat-keys.ts`);
     }

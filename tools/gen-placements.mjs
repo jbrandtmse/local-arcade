@@ -22,6 +22,16 @@
 // - AD-1: the emitted module imports NO game code — records carry gameId
 //   only; the imports land on core/room type + slot-config revision +
 //   tokens (a leaf triangle, never the games/ tree).
+// - Candidate tier (Story 3.9, DW-83's pre-registration posture):
+//   `--candidate <gameId>` (with `--op`, default registered) virtual-appends
+//   the row the append ladder is about to land (law in
+//   tools/candidate-row.mjs — the ci/layout-lint.mjs `--game` candidate
+//   generalized): it rides validateLedger's candidate tie-check and is
+//   replayed as the LAST row through the same fill law, so the not-yet-
+//   registered game lands at the next free Wall Slot exactly as the
+//   committed replay will after the row lands. Without --candidate the
+//   committed path is byte-identical to before (additivity).
+
 // Conventions (the ci/gate sibling law): `--root` points at a repo root and
 // `--out` at the emission path; a flag without its value is a usage error
 // (exit 2); citations name the row/manifest; deterministic script (AD-18),
@@ -33,6 +43,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { validateLedger } from "./ledger-validate.mjs";
+import { buildCandidateRow, CANDIDATE_OPS } from "./candidate-row.mjs";
 import { layoutRoom } from "../core/room/layout.ts";
 import { GLOW_CYAN, GLOW_MARQUEE, GLOW_SITDOWN, GLOW_VIOLET } from "../core/room/tokens.ts";
 import { PINBALL_SLOT_REVISION, WALL_SLOT_REVISION } from "../core/room/slot-config.ts";
@@ -96,7 +107,7 @@ export function collectManifestViews(root, rows) {
 
 function main() {
   const args = process.argv.slice(2);
-  for (const flag of ["--root", "--out"]) {
+  for (const flag of ["--root", "--out", "--candidate", "--op"]) {
     const i = args.indexOf(flag);
     if (i >= 0 && args[i + 1] === undefined) {
       console.error(`gen-placements: ${flag} requires a value`);
@@ -107,19 +118,52 @@ function main() {
   const root = path.resolve(rootIdx >= 0 ? args[rootIdx + 1] : process.cwd());
   const outIdx = args.indexOf("--out");
   const outPath = path.resolve(outIdx >= 0 ? args[outIdx + 1] : path.join(root, "generated", "game-placements.ts"));
+  const candidateIdx = args.indexOf("--candidate");
+  const candidateId = candidateIdx >= 0 ? args[candidateIdx + 1] : undefined;
+  const opIdx = args.indexOf("--op");
+  const candidateOp = opIdx >= 0 ? args[opIdx + 1] : "registered";
+  if (candidateId !== undefined && !CANDIDATE_OPS.includes(candidateOp)) {
+    console.error(`gen-placements: --op must be one of: ${CANDIDATE_OPS.join(", ")} (got ${JSON.stringify(candidateOp)})`);
+    process.exit(2);
+  }
 
-  // One validator, never two (ledger-validate is the history's law).
-  const { errors } = validateLedger(root);
-  if (errors.length > 0) {
+  const dieLedger = (errors) => {
     for (const e of errors) console.error(`gen-placements: ${e}`);
     console.error(`gen-placements: ${errors.length} ledger violation(s) — the placement history derives from a valid ledger (AD-9/AD-11)`);
     process.exit(1);
-  }
+  };
 
-  // Rows in seq order = the history to replay (validateLedger proved seq is
-  // 1..n; read the file again only for that order — the rows are never
-  // re-validated here).
-  const rows = JSON.parse(readFileSync(path.join(root, "arcade-ledger.json"), "utf8"));
+  // One validator, never two (ledger-validate is the history's law).
+  // Story 3.9 candidate tier: `--candidate <gameId>` virtual-appends the
+  // row the append is about to land (tools/candidate-row.mjs; the layout-
+  // lint posture) — it rides the validator's candidate tie-check and joins
+  // the replay as the LAST row (the :307/:325 layout-lint pattern). The
+  // bootstrap posture mirrors layout-lint: no ledger file at all + a
+  // candidate = validator skipped, only `registered` legal (refused above
+  // the row build). No --candidate: the committed path byte-unchanged.
+  const ledgerPath = path.join(root, "arcade-ledger.json");
+  let rows;
+  if (candidateId !== undefined) {
+    const built = buildCandidateRow(root, candidateId, candidateOp);
+    if (built.fatal !== undefined) {
+      console.error(`gen-placements: ${built.fatal}`);
+      process.exit(1);
+    }
+    if (built.bootstrap) {
+      rows = [built.row];
+    } else {
+      const { errors } = validateLedger(root, built.row);
+      if (errors.length > 0) dieLedger(errors);
+      rows = [...JSON.parse(readFileSync(ledgerPath, "utf8")), built.row];
+    }
+  } else {
+    const { errors } = validateLedger(root);
+    if (errors.length > 0) dieLedger(errors);
+    // Rows in seq order = the history to replay (validateLedger proved seq
+    // is 1..n; read the file again only for that order — the rows are never
+    // re-validated here).
+    rows = JSON.parse(readFileSync(ledgerPath, "utf8"));
+  }
 
   // Manifest views: every id a claiming row (registered/refurbished) names
   // gets its on-disk Manifest; validateLedger proved the live winners' files
