@@ -1,11 +1,13 @@
 // Story 3.5 QA end-to-end (AC1/AC3/AC4/AC5): the Instruction Card chain
 // consumed as a DELIVERY CHAIN at repo scale — the two tiers the unit/fixture
 // passes could not carry:
-// 1. Two DISTINCT cards meeting two cabinets. The shipped census holds ONE
-//    card, so every per-placement scoping pin (scene.test.ts's injected pair
-//    uses the same gameId twice; scene-qa.test.ts's index scoping) is
-//    unfalsifiable against content misattribution until 3.9 seats cabinet #2.
-//    Here a scratch CLONE of the real repo gains a second winner (manifest +
+// 1. DISTINCT cards meeting DISTINCT cabinets. The shipped census grew from
+//    ONE card (this file's writing) to two (galaga's committed row) and the
+//    clone tier is where the scoping pins stay falsifiable — every per-
+//    placement pin (scene.test.ts's injected pair uses the same gameId
+//    twice; scene-qa.test.ts's index scoping) is unfalsifiable against
+//    content misattribution below the clone tier.
+//    Here a scratch CLONE of the real repo gains a planted winner (manifest +
 //    rules asset + a SEAT_KEYS row in the CLONE's core/input/seat-keys.ts —
 //    the FR-8 Core-row tension the spec frontmatter defers to 3.9, made
 //    visible, never touched in the repo), regenerates BOTH censuses through
@@ -154,6 +156,23 @@ function plantSecondWinner(scratch: string, title: string): void {
   writeFileSync(skPath, sk.slice(0, close) + row + sk.slice(close));
 }
 
+// Census-driven baseline (the placement-e2e-qa.test.ts fold, Story 3.9
+// review I2 law): the clone carries HEAD's committed history, whose census
+// grows as Games land — galaga's row joined after this file was written and
+// reddened every frozen count in it. The planted winner seats at
+// B<standing>; every count rides the clone's OWN ledger, never a frozen
+// absolute (mutation: hand-anchor the counts and these legs redden the day
+// the census grows, not the day the law breaks — witnessed, 2026-12-07).
+function cloneStanding(scratch: string): number {
+  const rows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8")) as Array<{ gameId: string; op: string }>;
+  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
+  for (const r of rows) {
+    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
+    else if (r.op === "removed") state.set(r.gameId, false);
+  }
+  return [...state.values()].filter(Boolean).length;
+}
+
 interface CardRecLite {
   gameId: string;
   kind: string;
@@ -298,18 +317,20 @@ function fakeCanvases() {
 
 // --- leg 1: two distinct cards, two cabinets (clone chain at repo scale) ---
 
-test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-card census, the character lint greens it (second marker-bearing attribution INSIDE its own card), and the clone's buildRoomScene stands one PAPER_CARD sheet per cabinet — each canvas rebuilding the record of ITS OWN cabinet (the content-scoping falsifier the one-cabinet room could not carry)", async () => {
+test("QA clone Game #2 through the CARD chain: the real tools regenerate the clone's enlarged card census (anchors census-driven off the clone's own ledger — it grows as Games land), the character lint greens it (second marker-bearing attribution INSIDE its own card), and the clone's buildRoomScene stands one PAPER_CARD sheet per cabinet — each canvas rebuilding the record of ITS OWN cabinet (the content-scoping falsifier the one-cabinet room could not carry)", async () => {
   const scratch = cloneRepo("game2");
   overlayLawFiles(scratch);
+  const standing = cloneStanding(scratch);
+  const winners = standing + 1; // the clone's standing winners + the planted one
   plantSecondWinner(scratch, "Fake Game");
 
   // 1. Regeneration at repo scale: the second winner seats AND papers itself.
   const regenP = runNode(GEN_PLACEMENTS, ["--root", scratch]);
   assert.equal(regenP.status, 0, `gen-placements over the extended history must green:\n${regenP.stderr}`);
-  assert.match(regenP.stdout, /emitted 2 placement\(s\)/, "two cabinets stand (the 3.4 chain's placement half, now feeding the card law):\n" + regenP.stdout);
+  assert.match(regenP.stdout, new RegExp(`emitted ${winners} placement\\(s\\)`), `every standing machine plus the planted winner seats (the 3.4 chain's placement half, now feeding the card law; the clone stands ${standing}):\n` + regenP.stdout);
   const regenC = runNode(GEN_CARDS, ["--root", scratch]);
   assert.equal(regenC.status, 0, `gen-cards over the extended history must green:\n${regenC.stderr}`);
-  assert.match(regenC.stdout, /emitted 2 instruction card\(s\) from 2 live winner\(s\)/, "one card per LIVE winner at repo scale (mutation: iterate live.slice(0, 1) in gen-cards' composition loop and the second winner silently loses its paper — this line reddens, red here):\n" + regenC.stdout);
+  assert.match(regenC.stdout, new RegExp(`emitted ${winners} instruction card\\(s\\) from ${winners} live winner\\(s\\)`), "one card per LIVE winner at repo scale (mutation: iterate live.slice(0, 1) in gen-cards' composition loop and the planted winner silently loses its paper — this line reddens, red here):\n" + regenC.stdout);
 
   // 2. The second card's VALUES: heading uppercased, rules verbatim CRLF-
   //    clean, CONTROLS derived from the planted seat-key row, attribution
@@ -322,8 +343,8 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
   };
   const fake = cardsMod.gameCardContent.find((c) => c.gameId === "fake-game");
   const moon = cardsMod.gameCardContent.find((c) => c.gameId === "moon-patrol");
-  assert.ok(fake && moon, "two card records, one per winner");
-  assert.equal(cardsMod.gameCardContent.length, 2, "exactly two cards — no duplicates, no orphans");
+  assert.ok(fake && moon, "the planted winner and the shipped one each have their own card record");
+  assert.equal(cardsMod.gameCardContent.length, winners, `exactly one card per live winner (${winners}) — no duplicates, no orphans`);
   assert.equal(fake.kind, "instruction-card", "the second record declares the instruction-card family (AD-24)");
   assert.equal(fake.heading, "FAKE GAME", "heading = Manifest.title uppercased at GENERATION (mutation: emit the title untransformed and the painter's re-upper is the only thing saving it — the GENERATED bytes pin reddens)");
   assert.deepEqual([...fake.rulesLines], ["Burn the loops.", "Grab the coins."], "the CRLF rules asset composed VERBATIM line-for-line, carriage returns nowhere in the emitted bytes (mutation: split on \\n only and the CRLF asset emits one blob-line with a trailing \\r — this deep-equal reddens, red here)");
@@ -334,11 +355,14 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
   //    cross-join (two placements <-> two cards), and BOTH marker-bearing
   //    attributions pass because both sit INSIDE their cards.
   const lint = runNode(CHARACTER_LINT, ["--root", scratch]);
-  assert.equal(lint.status, 0, `the two-card census must green (mutation: delete the card allowlist from leg B and the second card's honest 'not model-authored' reddens here — the same law, second card):\n${lint.stderr}`);
+  assert.equal(lint.status, 0, `the enlarged card census must green (mutation: delete the card allowlist from leg B and the planted card's honest 'not model-authored' reddens here — the same law, second card):\n${lint.stderr}`);
   // Story 3.13 re-anchor: the clone at 3.13 HEAD carries the claim-check
   // sheet law, so the lint's count clause gains its sheet count (ruling 8)
-  // — the relay law itself is unchanged, two cards AND two sheets counted.
-  assert.match(lint.stdout, /2 instruction card\(s\) \+ 2 claim-check sheet\(s\) — families declared, attribution confined to cards/, "the lint's own count relays the two-card room:\n" + lint.stdout);
+  // — the relay law itself is unchanged: one card AND one sheet per live
+  // winner, counted census-driven (galaga's committed row moved these
+  // totals once the frozen 2s reddened; mutation: hand-anchor them and the
+  // relay assert redden at the next census growth, red here).
+  assert.match(lint.stdout, new RegExp(`${winners} instruction card\\(s\\) \\+ ${winners} claim-check sheet\\(s\\) — families declared, attribution confined to cards`), "the lint's own count relays the clone's room census:\n" + lint.stdout);
 
   // 4. The scene tier over the CLONE: the only census where two DISTINCT
   //    card records meet two cabinets. Card content must ride the placement
@@ -353,7 +377,7 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
   sceneMod.buildRoomScene(f.three, room, w.factory);
 
   const cardMeshes = f.meshes.filter((m) => m.geo.w === CARD_SHEET_WIDTH_M && m.geo.h === CARD_SHEET_HEIGHT_M);
-  assert.equal(cardMeshes.length, 2, "one instruction-card sheet per cabinet — the mesh census law at scale (mutation: paint the card only for gameIds already in the shipped census and the B1 sheet is missing, red here)");
+  assert.equal(cardMeshes.length, winners, "one instruction-card sheet per cabinet — the mesh census law at scale (mutation: paint the card only for gameIds already in the shipped census and the planted sheet is missing, red here)");
   assert.equal(cardMeshes[0]!.geo, cardMeshes[1]!.geo, "one shared sheet geometry; only the painted texture is per-cabinet (brief section 7 law, riding the card)");
   for (const m of cardMeshes) {
     assert.equal(m.mat.params["color"], PAPER_CARD, "PAPER_CARD stock, never cabinet stock");
@@ -403,7 +427,7 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
   // titled "CONTROLS" would otherwise have its ONE-line marquee exempted
   // from this off-card scan below.
   const cardCanvases = w.created.filter((c) => c.texts.length >= 4 && c.texts.includes(CARD_CONTROLS_HEADING));
-  assert.equal(cardCanvases.length, 2, "exactly two CONTROLS-bearing canvases — one per cabinet (the shipped room could never falsify this count)");
+  assert.equal(cardCanvases.length, winners, `exactly ${winners} CONTROLS-bearing canvases — one per cabinet (the shipped one-cabinet room could never falsify this count)`);
   for (const c of w.created) {
     if (cardCanvases.includes(c)) continue;
     for (const s of c.texts) {
@@ -419,6 +443,9 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate a two-c
 
 test("QA candidate-marker posture at scale: a candidate Manifest bearing a model token greens the character lint BEFORE regeneration (its lettering is not in the frozen census the ladder leg judges — the 2026-12-01 review correction, first executed witness), and the CI drift posture (regenerate, then lint) reddens citing the NEW marquee (mutation: delete the placement-title scan from ci/character-lint.mjs leg B — the after-regen citation loses its marquee leg and exits 0, red here; mutation: teach the lint to scan games/*/manifest.json candidate text directly — the BEFORE half reddens, the append-time claim the review pass corrected is exactly what this pin refuses to overstate)", () => {
   const scratch = cloneRepo("marker");
+  // Census-driven: the candidate lands at the clone's next Wall Slot, not a
+  // frozen B1 (galaga's row moved it; see the cloneStanding law above).
+  const nextSlot = `B${String(cloneStanding(scratch))}`;
   plantSecondWinner(scratch, "Claude Engine");
 
   // BEFORE regeneration: the candidate's lettering lives only in its own
@@ -435,5 +462,5 @@ test("QA candidate-marker posture at scale: a candidate Manifest bearing a model
   // AFTER regeneration: the token entered the census; L0 reddens, cited.
   const after = runNode(CHARACTER_LINT, ["--root", scratch]);
   assert.equal(after.status, 1, "the regenerated two-cabinet census carries the model token on the marquee — the drift step's regeneration is what makes the candidate's lettering judgeable (matrix rows 6-7 at repo scale)");
-  assert.match(after.stderr, /game-placements\.ts: cabinet-B1 marquee title: attribution marker "CLAUDE"/, "the citation names the NEW placement's marquee lettering — quoted at the census's uppercased form, the placement title law riding through (mutation: drop scanForMarker(p?.title, ...) from leg B and the attract citation survives while the marquee half vanishes — this exact-citation assert reddens, red here):\n" + after.stderr);
+  assert.match(after.stderr, new RegExp(`game-placements\\.ts: cabinet-${nextSlot} marquee title: attribution marker "CLAUDE"`), "the citation names the NEW placement's marquee lettering at its census-driven slot — quoted at the census's uppercased form, the placement title law riding through (mutation: drop scanForMarker(p?.title, ...) from leg B and the attract citation survives while the marquee half vanishes — this exact-citation assert reddens, red here):\n" + after.stderr);
 });

@@ -252,7 +252,7 @@ function pump(count: number): void {
 }
 
 // --- the clone chain (the sitdown-e2e-qa idiom, widened with the game
-// halves so the CLONE's gen-registry stands a real second entry) -----------
+// halves so the CLONE's gen-registry stands a real entry for the plant) ----
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const GEN_REGISTRY = path.join(REPO, "tools", "gen-registry.mjs");
@@ -351,8 +351,9 @@ function overlayLawFiles(scratch: string): void {
 // Plant the sit-down winner — Manifest + CRLF rules + ledger row + seat-key
 // row (the sitdown-e2e-qa plant verbatim) PLUS the two game halves (sim +
 // presentation) the boot's registry half needs. The sim is contract-shaped:
-// gated tick clock, empty events (the Patron run at B1 NEVER breaks — the
-// wait-claim therefore stands, which is exactly the row's premise),
+// gated tick clock, empty events (the Patron run at the planted cabinet
+// NEVER breaks — the wait-claim therefore stands, which is exactly the
+// row's premise),
 // snapshot; the presentation half is a no-op canvas so the face takes the
 // live-composite path (the fallback path would skip the per-frame queued
 // read the row is about). Its canvas size (320x240) is deliberately NOT the
@@ -427,13 +428,31 @@ function plantSitDownWinner(scratch: string): void {
   writeFileSync(skPath, sk.slice(0, close) + row + sk.slice(close));
 }
 
+// Census-driven baseline (the placement-e2e-qa.test.ts fold, Story 3.9
+// review I2 law): the clone carries HEAD's committed history, whose census
+// grows as Games land — galaga's row joined after this file was written,
+// took B1 for itself, and reddened every frozen B1/2 in this leg. The
+// planted sit-down winner seats at B<standing>; the room's volumeIds and
+// counts ride the clone's OWN ledger, never a frozen absolute (mutation:
+// hand-anchor them and the leg redden the day the census grows, not the day
+// the law breaks — witnessed, 2026-12-07).
+function cloneStanding(scratch: string): number {
+  const rows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8")) as Array<{ gameId: string; op: string }>;
+  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
+  for (const r of rows) {
+    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
+    else if (r.op === "removed") state.set(r.gameId, false);
+  }
+  return [...state.values()].filter(Boolean).length;
+}
+
 interface CabViewLite {
   volumeId: string;
   occupancy: string;
   queue: number[];
 }
 
-test("QA clone-boot: the slate personal-vs-room matrix row at census-2 room scale — two busy cabinets boot from the CLONE's shipped main.ts, the E wait-claim lands at B1's queue only, and the LIVE composite faces show QUEUED at B1's face while B0's face letters NEXT every repaint and NEVER a QUEUED (per-volume routing falsifier: key the trailing queued argument off announce or a global and B0's never-face assert reddens while every repo-tier pin stays green; the repo's generated/ is byte-untouched throughout)", async () => {
+test("QA clone-boot: the slate personal-vs-room matrix row at the clone's room scale (anchors census-driven off the clone's own ledger — it grows as Games land) — every busy cabinet boots from the CLONE's shipped main.ts, the E wait-claim lands at the sit-down cabinet's queue only, and the LIVE composite faces show QUEUED at the sit-down face while every OTHER face letters NEXT every repaint and NEVER a QUEUED (per-volume routing falsifier: key the trailing queued argument off announce or a global and the never-face asserts redden while every repo-tier pin stays green; the repo's generated/ is byte-untouched throughout)", async () => {
   // Story 3.9: the repo's generated/ is legitimately DIRTY mid-story (the
   // galaga candidate's deliverables ride there until the ledger append and
   // the orchestrator's commit land). The law this leg guards is narrower
@@ -446,16 +465,20 @@ test("QA clone-boot: the slate personal-vs-room matrix row at census-2 room scal
   assert.equal(baseline.status, 0, `git status over generated/ must run: ${baseline.stderr}`);
   const scratch = cloneRepo("slate");
   overlayLawFiles(scratch);
+  const standing = cloneStanding(scratch);
+  const winners = standing + 1; // the clone's standing winners + the planted sit-down one
+  const sitSlot = `B${String(standing)}`; // the fill law seats the planted winner next
+  const sitVolume = `cabinet-${sitSlot}`;
   plantSitDownWinner(scratch);
 
   // 1. Regenerate the clone's registry (the boot reads it) + placements +
-  //    cards — the two-cabinet census is BUILT by the chain, never typed.
+  //    cards — the enlarged census is BUILT by the chain, never typed.
   const regenR = runNode(GEN_REGISTRY, ["--cwd", scratch]);
   assert.equal(regenR.status, 0, `gen-registry over the planted sim must green:\n${regenR.stderr}`);
-  assert.match(regenR.stdout, /2 entr/, "the registry grew a second entry for sitty:\n" + regenR.stdout);
+  assert.match(regenR.stdout, new RegExp(`${winners} entr`), `the registry carries an entry for sitty beside the clone's ${standing} committed games:\n` + regenR.stdout);
   const regenP = runNode(GEN_PLACEMENTS, ["--root", scratch]);
   assert.equal(regenP.status, 0, `gen-placements must green:\n${regenP.stderr}`);
-  assert.match(regenP.stdout, /emitted 2 placement\(s\)/, "two cabinets stand, the second one sit-down:\n" + regenP.stdout);
+  assert.match(regenP.stdout, new RegExp(`emitted ${winners} placement\\(s\\)`), `the clone's machines plus the planted sit-down one stand (${winners}):\n` + regenP.stdout);
   const regenC = runNode(GEN_CARDS, ["--root", scratch]);
   assert.equal(regenC.status, 0, `gen-cards must green:\n${regenC.stderr}`);
 
@@ -473,14 +496,19 @@ test("QA clone-boot: the slate personal-vs-room matrix row at census-2 room scal
   }
   assert.equal(debug.entry.phase(), "control", "the clone room reached entry phase control on the pump clock");
 
-  // 3. Both cabinets tracked and busy in the clone's scheduler view.
+  // 3. Every tracked cabinet busy in the clone's scheduler view — the set
+  //    is the scheduler's own, never a typed volumeId list (the census
+  //    grows; moon-patrol's volumeId law keeps it at B0 and the planted
+  //    sit-down cabinet stands at its census slot).
   const cabs = (): CabViewLite[] => debug.scheduler.state().cabinets;
   const cab = (volumeId: string): CabViewLite => {
     const c = cabs().find((e) => e.volumeId === volumeId);
-    assert.ok(c, `the clone scheduler tracks ${volumeId} (two busy placements)`);
+    assert.ok(c, `the clone scheduler tracks ${volumeId} (every placement is busy)`);
     return c;
   };
-  for (const id of ["cabinet-B0", "cabinet-B1"]) {
+  const tracked = cabs().map((c) => c.volumeId);
+  assert.ok(tracked.includes("cabinet-B0") && tracked.includes(sitVolume), `the scheduler tracks the shipped cabinet at B0 and the planted sit-down cabinet at ${sitVolume}: ${tracked.join(", ")}`);
+  for (const id of tracked) {
     let guard = 0;
     while (cab(id).occupancy !== "patron-autoplay" && guard < 3000) {
       pump(1);
@@ -488,76 +516,89 @@ test("QA clone-boot: the slate personal-vs-room matrix row at census-2 room scal
     }
     assert.equal(cab(id).occupancy, "patron-autoplay", `${id} launched a Patron run through the shipped scheduler`);
   }
-  assert.equal(cab("cabinet-B0").queue.length, 0, "no claim anywhere yet (the row's baseline)");
-  assert.equal(cab("cabinet-B1").queue.length, 0, "no claim anywhere yet (the row's baseline)");
+  for (const c of cabs()) {
+    assert.equal(c.queue.length, 0, `no claim anywhere yet (${c.volumeId}'s baseline)`);
+  }
 
-  // 4. The E wait-claim AT B1 ONLY. B1 is the clone's sit-down placement —
-  //    its geometry reads off the clone's OWN cabinets module (the same
-  //    instance its main.ts imported).
+  // 4. The E wait-claim AT THE SIT-DOWN CABINET ONLY. It is the clone's
+  //    sit-down placement at its census slot — its geometry reads off the
+  //    clone's OWN cabinets module (the same instance its main.ts imported).
   const cloneCabs = (await import(pathToFileURL(path.join(scratch, "core", "room", "cabinets.ts")).href)) as unknown as typeof import("../core/room/cabinets.ts");
   const cloneSurf = (await import(pathToFileURL(path.join(scratch, "core", "room", "surfaces.ts")).href)) as unknown as typeof import("../core/room/surfaces.ts");
   const faceW = Math.round(cloneCabs.SHELL.screen.width * cloneSurf.SURFACE_PX_PER_M);
   const faceH = Math.round(cloneCabs.SHELL.screen.height * cloneSurf.SURFACE_PX_PER_M);
-  const b1Geom = cloneCabs.placementGeometry("B1", "sit-down");
-  const near = { x: b1Geom.front.x + b1Geom.facing.x * 0.45, z: b1Geom.front.z + b1Geom.facing.z * 0.45 };
+  const sitGeom = cloneCabs.placementGeometry(sitSlot, "sit-down");
+  const near = { x: sitGeom.front.x + sitGeom.facing.x * 0.45, z: sitGeom.front.z + sitGeom.facing.z * 0.45 };
   // The stance rides the sit-down shell's own scale: the cabinet top (1.45 m)
   // is UNDER the 1.6 m eye, so the center-of-view ray must dip toward the
   // screen the shell was sized for (pitch -0.45 clears the top slab and lands
   // inside the front face well within TARGET_REACH — the play-pose law's own
   // atan2 re-aim is steeper still; this is the aim the sit-down room hands a
   // standing Visitor).
-  debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(b1Geom.facing.x, b1Geom.facing.z), pitch: -0.45 });
+  debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(sitGeom.facing.x, sitGeom.facing.z), pitch: -0.45 });
   const pressE = (): void => {
     fireWindow("keydown", { code: "KeyE", repeat: false });
     pump(1);
     fireWindow("keyup", { code: "KeyE" });
   };
   pressE(); // first press at an occupied game Cabinet: the 1.4 coin-door law
-  assert.equal(debug.player.state.targetId, "cabinet-B1", "the center-of-view ray targets B1 — the sit-down cabinet's own volume, not B0 and not nothing");
-  pressE(); // second press mid-play: the DW-67 wait-claim — AT B1
-  assert.equal(cab("cabinet-B1").queue.length, 1, "the wait-claim landed at B1 (queue 1)");
-  assert.equal(cab("cabinet-B0").queue.length, 0, "B0's queue stayed EMPTY — the claim is a per-cabinet fact, not a room fact");
+  assert.equal(debug.player.state.targetId, sitVolume, `the center-of-view ray targets ${sitVolume} — the sit-down cabinet's own volume, not a neighbour and not nothing`);
+  pressE(); // second press mid-play: the DW-67 wait-claim — AT the sit-down cabinet
+  assert.equal(cab(sitVolume).queue.length, 1, `the wait-claim landed at ${sitVolume} (queue 1)`);
+  for (const c of cabs()) {
+    if (c.volumeId === sitVolume) continue;
+    assert.equal(c.queue.length, 0, `${c.volumeId}'s queue stayed EMPTY — the claim is a per-cabinet fact, not a room fact`);
+  }
   assert.equal(debug.seat.state().seated, false, "the wait-claim does not seat the Visitor");
-  // B1's Patron run never breaks (the planted sim emits no events) — the
-  // claim stands; no handover can flip this witness mid-leg.
+  // The sit-down cabinet's Patron run never breaks (the planted sim emits
+  // no events) — the claim stands; no handover can flip this witness
+  // mid-leg.
   assert.equal(debug.instances.get("sitty") !== undefined, true, "the clone boot attached a live sitty instance (the registry half is real, not stubbed)");
 
-  // 5. Read the LIVE faces. Both shells carry the same face panel (the two
+  // 5. Read the LIVE faces. All shells carry the same face panel (the two
   //    shells' shared 0.44 x 0.52 m law); the titles separate them
-  //    ("SITTY"/"NIGHTS" letter ONLY on B1's face; the sitty presentation
-  //    canvas is 320x240 and never letters either).
+  //    ("SITTY"/"NIGHTS" letter ONLY on the sit-down cabinet's face; the
+  //    sitty presentation canvas is 320x240 and never letters either).
   const faces = bootCanvases.filter((cv) => cv.width === faceW && cv.height === faceH);
-  assert.equal(faces.length, 2, "exactly two 0.44 x 0.52 m face canvases at census 2 (both shells carry the shared face panel)");
-  const b1Face = faces.find((cv) => cv.paints.some((p) => p.text === "SITTY"));
+  assert.equal(faces.length, winners, `exactly ${winners} 0.44 x 0.52 m face canvases at the clone census (every shell carries the shared face panel)`);
+  const sitFace = faces.find((cv) => cv.paints.some((p) => p.text === "SITTY"));
   const b0Face = faces.find((cv) => cv.paints.some((p) => p.text === "MOON"));
-  assert.ok(b1Face, "B1's face letters its own two-word attract title (the clone scene stood the sit-down shell)");
+  assert.ok(sitFace, "the sit-down face letters its own two-word attract title (the clone scene stood the sit-down shell)");
   assert.ok(b0Face, "B0's face letters MOON PATROL (the shipped face)");
-  assert.ok(b1Face !== b0Face, "the two faces are distinct canvases — per-volume composite, not one shared texture");
+  assert.ok(sitFace !== b0Face, "the faces are distinct canvases — per-volume composite, not one shared texture");
   // The claim flipped the queued flag BEFORE this point; repaints run every
   // frame for presented faces, so one bounded pump window covers the flip.
-  b0Face.clearPaints();
-  b1Face.clearPaints();
+  for (const cv of faces) cv.clearPaints();
   let repaintGuard = 0;
-  while ((b1Face.paints.length === 0 || b0Face.paints.length === 0) && repaintGuard < 60) {
+  while (faces.some((cv) => cv.paints.length === 0) && repaintGuard < 60) {
     pump(1);
     repaintGuard += 1;
   }
-  assert.ok(repaintGuard < 60, "both faces repainted within the paint bound (the claim's flip rode the live composite, not a build-time paint)");
-  const onB1 = b1Face.paints.filter((p) => p.text === "QUEUED");
-  const nextRowsB1 = b1Face.paints.filter((p) => p.text === "NEXT").length;
-  assert.ok(nextRowsB1 >= 1, "B1's face keeps its announced NEXT row (the claim announces, DW-68 law intact)");
-  assert.equal(onB1.length, nextRowsB1, "one QUEUED slate per repaint on B1's live face (the trailing queued argument rides EVERY composite, not once)");
-  assert.equal(onB1[0]!.x, b1Face.width / 2, "the slate is centered on B1's face axis (the shared lettering law at clone scale)");
-  // THE row: B0's face repaints on every pump (it carries NEXT — it is alive)
-  // but NEVER letters the slate.
+  assert.ok(repaintGuard < 60, "every face repainted within the paint bound (the claim's flip rode the live composite, not a build-time paint)");
+  const onSit = sitFace.paints.filter((p) => p.text === "QUEUED");
+  const nextRowsSit = sitFace.paints.filter((p) => p.text === "NEXT").length;
+  assert.ok(nextRowsSit >= 1, "the sit-down face keeps its announced NEXT row (the claim announces, DW-68 law intact)");
+  assert.equal(onSit.length, nextRowsSit, "one QUEUED slate per repaint on the sit-down cabinet's live face (the trailing queued argument rides EVERY composite, not once)");
+  assert.equal(onSit[0]!.x, sitFace.width / 2, "the slate is centered on the sit-down face axis (the shared lettering law at clone scale)");
+  // THE row: EVERY other cabinet's face repaints on every pump (they carry
+  // NEXT — they are alive) but NONE letters the slate.
   assert.ok(b0Face.paints.filter((p) => p.text === "NEXT").length >= 1, "B0's face is ALIVE — announced NEXT letters on every repaint (announce TRUE is NOT enough to letter the slate)");
-  assert.equal(b0Face.paints.filter((p) => p.text === "QUEUED").length, 0, "THE MATRIX ROW: queue only at B1 -> slate at B1's face ONLY — B0's live face never letters QUEUED (mutation: feed the trailing queued argument from announceByVolume instead of queue-length>0 and B0 letters QUEUED while its queue stays empty — red here; a global flag reddens it too)");
-  assert.equal(cab("cabinet-B0").queue.length, 0, "and B0's queue was empty for every one of those repaints (the scheduler view, not a snapshot)");
+  for (const other of faces) {
+    if (other === sitFace) continue;
+    assert.equal(other.paints.filter((p) => p.text === "QUEUED").length, 0, "THE MATRIX ROW: queue only at the sit-down cabinet -> slate at ITS face ONLY — every other live face never letters QUEUED (mutation: feed the trailing queued argument from announceByVolume instead of queue-length>0 and a neighbour letters QUEUED while its queue stays empty — red here; a global flag reddens them all too)");
+  }
+  for (const c of cabs()) {
+    if (c.volumeId === sitVolume) continue;
+    assert.equal(c.queue.length, 0, `and ${c.volumeId}'s queue was empty for every one of those repaints (the scheduler view, not a snapshot)`);
+  }
   // Pump a little longer: the isolation holds over multiple repaints, not
   // one lucky frame.
   pump(15);
-  assert.equal(b0Face.paints.filter((p) => p.text === "QUEUED").length, 0, "the never-face holds across 15 more repaints");
-  assert.ok(b1Face.paints.filter((p) => p.text === "QUEUED").length > onB1.length, "and B1 keeps lettering it while its queue stands");
+  for (const other of faces) {
+    if (other === sitFace) continue;
+    assert.equal(other.paints.filter((p) => p.text === "QUEUED").length, 0, "the never-face holds across 15 more repaints");
+  }
+  assert.ok(sitFace.paints.filter((p) => p.text === "QUEUED").length > onSit.length, "and the sit-down face keeps lettering it while its queue stands");
 
   // 6. The REPO's generated/ carries zero drift CAUSED BY THIS CHAIN: the
   //    porcelain is identical before and after the clone-boot. (Story 3.9

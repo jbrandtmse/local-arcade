@@ -156,6 +156,23 @@ function plantSitDownWinner(scratch: string): void {
   writeFileSync(skPath, sk.slice(0, close) + row + sk.slice(close));
 }
 
+// Census-driven baseline (the placement-e2e-qa.test.ts fold, Story 3.9
+// review I2 law): the clone carries HEAD's committed history, whose census
+// grows as Games land — galaga's row joined after this file was written and
+// reddened every frozen count in it. The planted winner seats at
+// B<standing>; every count rides the clone's OWN ledger, never a frozen
+// absolute (mutation: hand-anchor the counts and these legs redden the day
+// the census grows, not the day the law breaks — witnessed, 2026-12-07).
+function cloneStanding(scratch: string): number {
+  const rows = JSON.parse(readFileSync(path.join(scratch, "arcade-ledger.json"), "utf8")) as Array<{ gameId: string; op: string }>;
+  const state = new Map<string, boolean>(); // gameId -> stands (the validator's fold: ops per id, not rows)
+  for (const r of rows) {
+    if (r.op === "registered" || r.op === "refurbished") state.set(r.gameId, true);
+    else if (r.op === "removed") state.set(r.gameId, false);
+  }
+  return [...state.values()].filter(Boolean).length;
+}
+
 interface PlacementLite {
   volumeId: string;
   slotId: string;
@@ -318,7 +335,7 @@ function fakeCanvases() {
 
 // --- the clone chain: a sit-down winner equips itself end to end ------------
 
-test("QA clone a SIT-DOWN winner through the whole chain: the real generators carry cabinetType + the GLOW_SITDOWN treatment into a two-cabinet census (the stand-up B0 record line byte-identical to the repo's), the character lint greens it, and the clone's buildRoomScene stands the sit-down shell — bench extrusions off the sit-down profiles, the shared 0.44 x 0.52 face panel seated at the sit-down centerY, the GLOW_SITDOWN halo, and its OWN card at the sit-down coin-door centerY — with the repo's generated/ untouched (DW-85/FR-11 equips-by-Manifest at repo scale)", async () => {
+test("QA clone a SIT-DOWN winner through the whole chain: the real generators carry cabinetType + the GLOW_SITDOWN treatment into the clone's enlarged census (anchors census-driven off the clone's own ledger — it grows as Games land; the stand-up B0 record line byte-identical to the repo's), the character lint greens it, and the clone's buildRoomScene stands the sit-down shell — bench extrusions off the sit-down profiles, the shared 0.44 x 0.52 face panel seated at the sit-down centerY, the GLOW_SITDOWN halo, and its OWN card at the sit-down coin-door centerY — with the repo's generated/ untouched (DW-85/FR-11 equips-by-Manifest at repo scale)", async () => {
   // Story 3.9: the repo's generated/ is legitimately DIRTY mid-story (the
   // galaga candidate's deliverables until the ledger append + commit). The
   // law: nothing THIS chain spawns may touch the repo — porcelain captured
@@ -329,6 +346,9 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   assert.equal(baseline.status, 0, `git status over generated/ must run: ${baseline.stderr}`);
   const scratch = cloneRepo("sitdown");
   overlayLawFiles(scratch);
+  const standing = cloneStanding(scratch);
+  const winners = standing + 1; // the clone's standing winners + the planted one
+  const nextSlot = `B${String(standing)}`;
   plantSitDownWinner(scratch);
 
   // 1. Regeneration at repo scale: the sit-down winner SEATS itself (layout
@@ -336,10 +356,10 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   //    placement anywhere in the chain.
   const regenP = runNode(GEN_PLACEMENTS, ["--root", scratch]);
   assert.equal(regenP.status, 0, `gen-placements over the extended history must green:\n${regenP.stderr}`);
-  assert.match(regenP.stdout, /emitted 2 placement\(s\)/, "two cabinets stand, the second one sit-down:\n" + regenP.stdout);
+  assert.match(regenP.stdout, new RegExp(`emitted ${winners} placement\\(s\\)`), `the clone's standing machines plus the planted sit-down one seat (the clone stands ${standing}):\n` + regenP.stdout);
   const regenC = runNode(GEN_CARDS, ["--root", scratch]);
   assert.equal(regenC.status, 0, `gen-cards over the extended history must green:\n${regenC.stderr}`);
-  assert.match(regenC.stdout, /emitted 2 instruction card\(s\) from 2 live winner\(s\)/, "the sit-down winner gets its card automatically:\n" + regenC.stdout);
+  assert.match(regenC.stdout, new RegExp(`emitted ${winners} instruction card\\(s\\) from ${winners} live winner\\(s\\)`), "the sit-down winner gets its card automatically:\n" + regenC.stdout);
 
   // The clone's OWN cabinets module (the same instance its scene.ts imports
   // — the profile-array identity joins below ride it). It resolves against
@@ -352,11 +372,11 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   const placementsMod = (await import(pathToFileURL(path.join(scratch, "generated", "game-placements.ts")).href)) as {
     gamePlacements: readonly PlacementLite[];
   };
-  assert.equal(placementsMod.gamePlacements.length, 2, "exactly two placements — the shipped census + the planted winner");
+  assert.equal(placementsMod.gamePlacements.length, winners, `exactly the clone's census + the planted winner (${winners} placements)`);
   const sitty = placementsMod.gamePlacements.find((p) => p.gameId === "sitty");
   assert.ok(sitty, "the sit-down winner is in the census");
   assert.equal(sitty.cabinetType, "sit-down", "the Manifest's cabinetType rides the record end to end (the one-geometry-source key)");
-  assert.equal(sitty.slotId, "B1", "the sit-down winner claims the WALL pool (B1) like any standard placement — never a pinball corner");
+  assert.equal(sitty.slotId, nextSlot, `the sit-down winner claims the WALL pool at the clone's next authored Wall Slot (${nextSlot}) like any standard placement — never a pinball corner`);
   assert.equal(sitty.hue, GLOW_SITDOWN, "the layout branch gave it the NEW sit-down treatment token (DW-85; mutation: revert the layout treatment ternary to one hue and the emitted hue drifts here, red)");
   assert.equal(sitty.marqueeHue, GLOW_MARQUEE, "the marquee family is shared across shells (unchanged law)");
   assert.equal(sitty.busy, true, "busy emission unchanged (AD-12 carrier)");
@@ -372,7 +392,7 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   const cardsMod = (await import(pathToFileURL(path.join(scratch, "generated", "game-card-content.ts")).href)) as {
     gameCardContent: readonly CardRecLite[];
   };
-  assert.equal(cardsMod.gameCardContent.length, 2, "one card per live winner at scale");
+  assert.equal(cardsMod.gameCardContent.length, winners, "one card per live winner at scale");
   const card = cardsMod.gameCardContent.find((c) => c.gameId === "sitty");
   assert.ok(card, "the sit-down winner has its own card record");
   assert.equal(card.kind, "instruction-card", "the sit-down winner's record declares the instruction-card family (AD-24 rides the new shell)");
@@ -383,11 +403,14 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   // 4. L0 greens the two-cabinet two-shell census (the second marker-bearing
   //    attribution sits inside ITS card).
   const lint = runNode(CHARACTER_LINT, ["--root", scratch]);
-  assert.equal(lint.status, 0, `the two-shell census must green at L0:\n${lint.stderr}`);
+  assert.equal(lint.status, 0, `the enlarged mixed-shell census must green at L0:\n${lint.stderr}`);
   // Story 3.13 re-anchor: the clone at 3.13 HEAD carries the claim-check
   // sheet law, so the lint's count clause gains its sheet count (ruling 8)
-  // — the relay law itself is unchanged, two cards AND two sheets counted.
-  assert.match(lint.stdout, /2 instruction card\(s\) \+ 2 claim-check sheet\(s\) — families declared, attribution confined to cards/, "the lint's own count relays the two-cabinet room:\n" + lint.stdout);
+  // — the relay law itself is unchanged: one card AND one sheet per live
+  // winner, counted census-driven (galaga's committed row moved these
+  // totals once the frozen 2s reddened; mutation: hand-anchor them and the
+  // relay assert redden at the next census growth, red here).
+  assert.match(lint.stdout, new RegExp(`${winners} instruction card\\(s\\) \\+ ${winners} claim-check sheet\\(s\\) — families declared, attribution confined to cards`), "the lint's own count relays the clone's room census:\n" + lint.stdout);
 
   // 5. The scene tier over the CLONE: the sit-down shell stands. A THROW
   //    from drawScreen's fit law on the two-word attract would kill THIS
@@ -401,29 +424,35 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
   sceneMod.buildRoomScene(f.three, room, w.factory);
 
   // Mesh census law at scale (the scene.test.ts formula, run over a MIXED
-  // two-shell census): the cabinet term is the per-type part lists summed —
-  // the sit-down branch ADDS, it never restyles the stand-up count.
+  // two-shell census): the cabinet term is the per-type part lists summed
+  // over the CLONE's own generated placements — the sit-down branch ADDS,
+  // it never restyles the stand-up count, and the stand-up term grows with
+  // the committed census (the collisionVolumes terms above are census-
+  // independent: placement-derived entries are kind "cabinet" and stay
+  // outside both filters).
+  const standUps = placementsMod.gamePlacements.filter((p) => p.cabinetType === "stand-up").length;
+  const sitDowns = placementsMod.gamePlacements.filter((p) => p.cabinetType === "sit-down").length;
   const expectedMeshes =
     collisionVolumes.filter((v) => v.kind !== "cabinet").length +
     collisionVolumes.filter((v) => v.kind === "wall").length +
     2 + // ceiling + floor
     wallSlots.length +
     signSurfaces.length +
-    SHELL_PART_MESHES +
-    SITDOWN_PART_MESHES +
-    2 + // one instruction card per placement, world-mounted outside the shell parts
+    standUps * SHELL_PART_MESHES +
+    sitDowns * SITDOWN_PART_MESHES +
+    placementsMod.gamePlacements.length + // one instruction card per placement, world-mounted outside the shell parts
     FRONT_DOOR_FURNITURE_MESHES;
   assert.equal(
     f.meshes.length,
     expectedMeshes,
-    "the mesh count follows the authored-data formula with SHELL_PART_MESHES + SITDOWN_PART_MESHES for the mixed pair (mutation: drop the sit-down coin-door family from the scene branch and the count leaves the formula while every stand-up rig stays green — red here)",
+    "the mesh count follows the authored-data formula with standUps x SHELL_PART_MESHES + sitDowns x SITDOWN_PART_MESHES over the clone census (mutation: drop the sit-down coin-door family from the scene branch and the count leaves the formula while every stand-up rig stays green — red here)",
   );
 
   // The bench: profiled extrusions + the seat box the envelope law sizes.
   const benchPanels = f.meshes.filter((m) => (m.geo as ExtrudeRec).points === cloneCabs.SITDOWN_BENCH_SIDE_PROFILE);
-  assert.equal(benchPanels.length, 2, "two bench side extrusions off the sit-down BENCH profile (the hard-corner idiom on the new shell)");
+  assert.equal(benchPanels.length, sitDowns * 2, "two bench side extrusions per sit-down cabinet off the sit-down BENCH profile (the hard-corner idiom on the new shell)");
   const sidePanels = f.meshes.filter((m) => (m.geo as ExtrudeRec).points === cloneCabs.SITDOWN_SIDE_PROFILE);
-  assert.equal(sidePanels.length, 2, "two body side extrusions off the sit-down SIDE profile");
+  assert.equal(sidePanels.length, sitDowns * 2, "two body side extrusions per sit-down cabinet off the sit-down SIDE profile");
   const panelT = (benchPanels[0]!.geo as ExtrudeRec).depth; // the panel thickness feeds the seat-box law
   // DW-96 re-anchor (Story 3.7): the slab's front edge starts clear of the
   // coin-door/slot sheet (frontOffset + door half-thickness + 0.02 m), not
@@ -441,7 +470,7 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
       Math.abs(g.d - (SITDOWN_SHELL.collision.depth / 2 - benchFrontEdge)) < 1e-9
     );
   });
-  assert.equal(seat.length, 1, "exactly one bench seat box: body width minus the panel thickness, spanning the DOOR-SHEET clearance to the ENVELOPE back edge (DW-96: the collision-box-equals-slot-footprint law, witnessed across the clone chain)");
+  assert.equal(seat.length, sitDowns, "exactly one bench seat box per sit-down cabinet: body width minus the panel thickness, spanning the DOOR-SHEET clearance to the ENVELOPE back edge (DW-96: the collision-box-equals-slot-footprint law, witnessed across the clone chain)");
   assert.ok(Math.abs(seat[0]!.z - (benchFrontEdge + SITDOWN_SHELL.collision.depth / 2) / 2) < 1e-12, "the seat box is centred between the door-sheet clearance and the envelope back edge, behind the body's front plane");
   assert.ok(seat[0]!.y > 0.2 && seat[0]!.y < 0.8, `the seat top rides seated-hip height (${String(seat[0]!.y)} m), not body height (mutation: hoist the bench seat to stand-up eye height in the repo's scene.ts mount and the sit-down comfort story dies HERE first, red)`);
 
@@ -458,27 +487,26 @@ test("QA clone a SIT-DOWN winner through the whole chain: the real generators ca
     const e = m.mat.params["emissive"];
     return g.w === SHELL.screen.width && g.h === SHELL.screen.height && e != null;
   });
-  assert.equal(faceMeshes.length, 2, "exactly two emissive screen-face panels — both shells carry the 0.44 x 0.52 face (mutation: shrink the sit-down face in the working tree's cabinets.ts — the overlay carries it into the clone and either the build THROWS in drawScreen or this census reddens, red here)");
+  assert.equal(faceMeshes.length, winners, `exactly ${winners} emissive screen-face panels — one per placement, both shells carry the 0.44 x 0.52 face (mutation: shrink the sit-down face in the working tree's cabinets.ts — the overlay carries it into the clone and either the build THROWS in drawScreen or this census reddens, red here)`);
   // The face MESHES sit local inside the screen sub-group; the seated eye
   // line rides the GROUP's pose — the sit-down screen group at 1.04, the
   // stand-up's at 1.28 (control sub-groups ride deck heights, never these).
-  const screenGroupYs = f.groups
-    .map((g) => g.y)
-    .filter((y) => Math.abs(y - SITDOWN_SHELL.screen.centerY) < 1e-12 || Math.abs(y - SHELL.screen.centerY) < 1e-12)
-    .sort((a, b) => a - b);
-  assert.deepEqual(screenGroupYs, [SITDOWN_SHELL.screen.centerY, SHELL.screen.centerY], "exactly one screen sub-group per seated eye line — the sit-down face rides its shell's centerY (lower), the stand-up face its own; one map keyed by cabinetType, never a retyped height (mutation: key the screen group's position off SHELL unconditionally in the repo's scene.ts — the sit-down screen group rises to 1.28, the filter finds a doubled 1.28, red here)");
+  const sitGroups = f.groups.filter((g) => Math.abs(g.y - SITDOWN_SHELL.screen.centerY) < 1e-12);
+  const standGroups = f.groups.filter((g) => Math.abs(g.y - SHELL.screen.centerY) < 1e-12);
+  assert.equal(sitGroups.length, sitDowns, "exactly one screen sub-group per sit-down placement at the seated eye line 1.04 — the face rides its shell's centerY (lower), never a retyped height (mutation: key the screen group's position off SHELL unconditionally in the repo's scene.ts — the sit-down screen group rises to 1.28, this count drops to 0 and the stand-up count doubles, red here)");
+  assert.equal(standGroups.length, standUps, "exactly one screen sub-group per stand-up placement at eye line 1.28 — the stand-up faces ride their own shell's centerY");
 
   // The treatment rides the room: exactly one halo in the NEW token; the
   // stand-up halo keeps its token byte-unchanged. (The room's own zone and
   // door lights share marquee/red hues — only the per-cabinet halo hues are
   // cabinet-typed, so those are the counted families.)
-  assert.equal(f.lights.filter((l) => l.color === GLOW_SITDOWN).length, 1, "the sit-down halo lights in GLOW_SITDOWN (DW-85 through to the shipped rig; mutation: reuse GLOW_CYAN for the sit-down treatment in layout.ts and a NEW token never ships — this count is 0, red here)");
-  assert.equal(f.lights.filter((l) => l.color === GLOW_CYAN).length, 1, "exactly one GLOW_CYAN halo — the stand-up's own (the stand-up treatment unchanged)");
+  assert.equal(f.lights.filter((l) => l.color === GLOW_SITDOWN).length, sitDowns, "every sit-down halo lights in GLOW_SITDOWN (DW-85 through to the shipped rig; mutation: reuse GLOW_CYAN for the sit-down treatment in layout.ts and a NEW token never ships — this count is 0, red here)");
+  assert.equal(f.lights.filter((l) => l.color === GLOW_CYAN).length, standUps, `exactly one GLOW_CYAN halo per stand-up machine (${standUps} at the clone census — the stand-up treatment unchanged)`);
 
   // The card per cabinet at the SHELL-KEYED coin-door centerY — the sit-down
   // card rides the SIT-DOWN centerY (0.45), not the stand-up 0.67 line.
   const cardMeshes = f.meshes.filter((m) => m.geo.w === CARD_SHEET_WIDTH_M && m.geo.h === CARD_SHEET_HEIGHT_M);
-  assert.equal(cardMeshes.length, 2, "one instruction-card sheet per cabinet");
+  assert.equal(cardMeshes.length, winners, "one instruction-card sheet per cabinet");
   const matched: Array<{ mesh: MeshRec; placement: PlacementLite }> = [];
   for (const p of placementsMod.gamePlacements) {
     const g = placementGeometry(p.slotId, p.cabinetType);
