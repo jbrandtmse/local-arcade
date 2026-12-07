@@ -55,6 +55,7 @@ import { discoverBrowser, launch } from "./browser/chrome.mjs";
 import { CdpClient } from "./browser/cdp.mjs";
 import { loadRecording, replayRecording } from "../core/contract/index.ts";
 import { buildReportPayload, submitReport } from "../core/report.ts";
+import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
 import { cabinetPlacements, placementGeometry } from "../core/room/cabinets.ts";
 import { BUNDLE_REF } from "../generated/build-identity.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
@@ -303,8 +304,19 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     // behind the site page; the recorder/scheduler laws run without any
     // entry click — the loop scripts the LAW path, zero UI (l2's replay-
     // live idiom, l2-audit.mjs:970–1001).
+    // DW-144-class re-anchor (Story 3.9 CI rework): the control-wait budget
+    // is the ENTRY LAW's own ceiling (core/entry.ts: ENTRY_TIMEOUT_MS =
+    // 90_000 wall, ENTRY_TIMEOUT_TICKS = 5400 ticks), NOT a hand-picked
+    // census-1 budget — a test's wall allowance may never be tighter than
+    // the law it witnesses. The old 40_000 died on the 2-core runner (CI
+    // run 47872792173, leg 46 014/47 309 ms) once Story 3.9 made the shipped
+    // room two Cabinets. Measured healthy reach at the rework: load→control
+    // 6.6 s idle, 8.4 s under 6-core CPU contention — the wait also starts
+    // AFTER arcadeDebug is up (mid-beat), so 90 s is strictly more generous
+    // than the law's whole-boot ceiling. Wall-clock allowance only; every
+    // semantic bar below is byte-untouched.
     await waitPage("window.arcadeDebug != null", 30_000, "window.arcadeDebug (a missing surface means the boot THREW)");
-    await waitPage("window.arcadeDebug.entry.phase() === 'control'", 40_000, 'entry.phase() === "control"');
+    await waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control"');
 
     const vid = await cdp.evaluate("window.arcadeDebug.claimCheck.state()[0].volumeId", s);
     assert.equal(typeof vid, "string", "the claim-check service is placement-keyed — main wired it at boot");

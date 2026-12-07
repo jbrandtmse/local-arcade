@@ -935,3 +935,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: lead CI-gate investigation at the Story 3.9 head (the ci.yml half of DW-144, which the 3.9 rework deliberately did not touch) | severity: med | fix-risk: low | footprint: out-of-footprint
 - evidence: .github/workflows/ci.yml declares no timeout-minutes on any job (checked at bc8eaad and at the 3.9 rework head); tools/browser/cdp.mjs CONNECT_OPEN_TIMEOUT_MS/RESPONSE_TIMEOUT_MS bound only the CDP tier; cancelled run 47872792173 attempts 1 and 2 spent 49 min and 30 min inside Run npm test
 - 2026-12-07T21:51:23Z status=escalated owner=burndown by=lead note=Needs the owner ruling: adding timeout-minutes changes gate posture (a slow-but-legitimate leg would read timed_out instead of running), so decide it once alongside DW-137 (push-CI has no L2 leg)
+
+### DW-146: 120 s CDP per-command ceiling is not linked to the 90 s real-browser leg budgets: a second wedge mid-leg would still time that leg out anonymously instead of naming the command
+- source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 | severity: low | fix-risk: low | footprint: in-story
+- evidence: cdp-qa wedged/killed legs ride timeout 90_000 while default-capped send() runs 120 s; only a double-wedge reaches it, today no leg sits exposed
+- 2026-12-07T23:14:15Z status=wontfix-accepted owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=cr note=reopen_if=a cdp-qa real-browser leg reds as test timed out while a send() deadline would have named the command

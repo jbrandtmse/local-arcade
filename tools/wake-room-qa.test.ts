@@ -50,6 +50,7 @@ import { createServer } from "vite";
 import { discoverBrowser, launch } from "./browser/chrome.mjs";
 import { CdpClient } from "./browser/cdp.mjs";
 import { cabinetPlacements, placementGeometry } from "../core/room/cabinets.ts";
+import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
 import { IDLE_PULSE_PERIOD_TICKS, NEAR_RADIUS_M } from "../core/tuning.ts";
 import { BUNDLE_REF } from "../generated/build-identity.ts";
 import type { RunRecording } from "../core/recorder.ts";
@@ -134,7 +135,17 @@ async function bootRoom(): Promise<{
     }
   };
   await waitPage("window.arcadeDebug != null", 30_000, "window.arcadeDebug (a missing surface means the boot THREW)");
-  await waitPage("window.arcadeDebug.entry.phase() === 'control'", 40_000, 'entry.phase() === "control"');
+  // DW-144-class re-anchor (Story 3.9 CI rework): the control-wait budget
+  // rides the ENTRY LAW's own ceiling (core/entry.ts: ENTRY_TIMEOUT_MS =
+  // 90_000 wall, ENTRY_TIMEOUT_TICKS = 5400 ticks) — a test's wall
+  // allowance may never be tighter than the law it witnesses. The census-1
+  // 40_000 died on the 2-core runner once Story 3.9 made the shipped room
+  // two Cabinets (CI run 47872792173, leg 46 014/47 309 ms). Measured
+  // healthy reach: load→control 6.6 s idle, 8.4 s under 6-core CPU
+  // contention; the wait starts mid-beat (after arcadeDebug is up), so 90 s
+  // is strictly more generous than the law's whole-boot ceiling.
+  // Wall-clock allowance only — every semantic bar below is untouched.
+  await waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control"');
   return { vite, browser, cdp, s, base, waitPage };
 }
 
@@ -338,7 +349,14 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
 });
 
 test("Story 3.14 room tier (DW-35's second arm, EXECUTED): a webglcontextlost fired on the live room canvas synthesizes exactly ONE receipt at hook \"render\", mounts the terminal workbench exactly ONCE (room canvas out, panel canvas in), no render is ever retried (one-shot latch + frame guard — never a per-frame flood), the kernel loop keeps ticking behind the panel, and a second loss event books its own receipt but cannot remount", {
-  timeout: 180_000,
+  // Outer budget DERIVED from the boot law bootRoom() can legitimately
+  // spend (Story 3.9 CI rework, DW-144 legibility): launch()'s 20 s
+  // port-file bound + the 30 s arcadeDebug wait + the ENTRY_TIMEOUT_MS
+  // control wait + this leg's body allowance — so the outer node:test
+  // timeout can never bite a slow-but-alive boot before the wait grammar
+  // reds naming itself (the SMOKE_LEG_TIMEOUT_MS derivation idiom at
+  // tools/l2-audit.test.ts; value unchanged at today's law: 180 s).
+  timeout: 20_000 + 30_000 + ENTRY_TIMEOUT_MS + 40_000,
   skip: haveBrowser ? false : "loud skip: no Chrome binary — webglcontextlost is a browser DOM event; its registration is source-pinned (main-glue), its execution needs the live canvas (the boot shim's addEventListener is a no-op — this tier is the arm's executed home)",
 }, async () => {
   const { vite, browser, cdp, s, waitPage } = await bootRoom();

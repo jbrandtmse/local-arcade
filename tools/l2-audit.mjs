@@ -56,6 +56,7 @@ import { placementGeometry } from "../core/room/cabinets.ts";
 import { SPILL_REACH_M } from "../core/room/atmosphere.ts";
 import { AISLE_MIN_CLEARANCE } from "../core/room/layout.ts";
 import { WAIT_LEAVE_DWELL_TICKS } from "../core/patrons/scheduler.ts";
+import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
 import { gamePlacements } from "../generated/game-placements.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
 import { gameCardContent } from "../generated/game-card-content.ts";
@@ -369,7 +370,14 @@ try {
     await cdp.pageNavigate(base, s);
     await loaded;
     await waitPage("window.arcadeDebug != null", 20000, "window.arcadeDebug (a missing surface means the boot THREW — the site-page failure path is DW-12/15 evidence, not an audit crash)");
-    await waitPage("window.arcadeDebug.entry.phase() === 'control'", 30000, 'entry.phase() === "control" (the entry beat completes unattended)');
+    // DW-144-class re-anchor (Story 3.9 CI rework): the control-wait budget
+    // is the ENTRY LAW's own ceiling (core/entry.ts ENTRY_TIMEOUT_MS =
+    // 90_000 wall / ENTRY_TIMEOUT_TICKS = 5400 ticks), never a hand-picked
+    // census-1 constant — a boot leg's wall allowance may never be tighter
+    // than the entry law it witnesses, and the census-2 room booted past
+    // 30–46 s on the 2-core runner (CI run 47872792173). Pinned at
+    // tools/l2-audit.test.ts against this exact source.
+    await waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control" (the entry beat completes unattended)');
     if (pageErrors.length > 0) throw new AuditRed("boot", `the shipped page threw at boot: ${pageErrors[0]}`);
     return `dist/ booted over ${base} on ${env}; entry reached phase "control" unattended (site page open over the live room)`;
   });

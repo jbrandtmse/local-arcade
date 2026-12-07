@@ -1,0 +1,44 @@
+===== LEAD WEDGE PROBES (DW-144 bounds, out-of-band) =====
+node:internal/modules/esm/load:199
+    throw new ERR_UNSUPPORTED_ESM_URL_SCHEME(parsed, schemes);
+          ^
+
+Error [ERR_UNSUPPORTED_ESM_URL_SCHEME]: Only URLs with a scheme in: file, data, and node are supported by the default ESM loader. On Windows, absolute paths must be valid file:// URLs. Received protocol 'c:'
+    at throwIfUnsupportedURLScheme (node:internal/modules/esm/load:199:11)
+    at defaultLoadSync (node:internal/modules/esm/load:146:3)
+    at #loadAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:770:12)
+    at #loadSync (node:internal/modules/esm/loader:790:49)
+    at ModuleLoader.load (node:internal/modules/esm/loader:756:26)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:488:31)
+    at #getOrCreateModuleJobAfterResolve (node:internal/modules/esm/loader:549:36)
+    at afterResolve (node:internal/modules/esm/loader:597:52)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:603:12)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:163:33) {
+  code: 'ERR_UNSUPPORTED_ESM_URL_SCHEME'
+}
+
+Node.js v24.16.0
+===== FULL L2 AUDIT (27 legs, real headless browser over the real dist/) =====
+l2_full_exit=0
+l2-audit: reduced-motion-boot: emulated prefers-reduced-motion reaches the REAL window.matchMedia at boot (matches=true); the first-visit seed law (settings.ts PRESET_SEED_REDUCED: reduced -> full) seeded preset "full" (its felt comfort is the L3 seat)
+l2-audit: liveness-audit: wake read-back over http://127.0.0.1:49763/?audit=1: audit=true, 2 placement(s) all awake and advancing (cabinet-B0, cabinet-B1), state().tick moving 3778 -> 3801 across 400 ms — the wake core runs in the sealed bundle, and the audit posture is the all-awake forcing, not a frozen read-back
+l2-audit: replay-live: cabinet-B0 (moon-patrol): scripted replay window reads LIVE — arcadeDebug.containment.injectFault fault-sealed the live autoplay row (1 -> 2 sealed rows; cabinet-B0 lifted back to attract by the fault law), arcadeDebug.replay.enter swapped a fresh re-seeded instance into the face, and the face stateHash advanced ed27e914227743bb -> 52d01038f31e99cc -> 774dd4ed0fad03d5 over ~800 ms at the SAME seam the dead-machine legs read (never the 08f44b07b5901a25 quarantine stub — the Dead-Machine predicate inverted, CAP-7; session kind "replay", tick 648); sealed-row census unchanged across the window (2 -> 2, CAP-13); faultClosed [["moon-patrol"]]
+l2-audit: L2 GREEN — 27 legs (incl. 4 per-placement legs over 2 placement(s)) on Chrome/157.0.8103.79 (headless) via chrome at C:\Program Files\Google\Chrome\Application\chrome.exe; node v24.16.0; dist/ untouched, ledger + generated artifacts byte-unchanged by this tool
+===== QUICK L2 (5 legs) =====
+l2_quick_exit=0
+l2-audit: framerate: measured 29.1 fps (rAF count over 2000 ms) vs floor 24 — measured@Chrome/157.0.8103.79 (headless) via chrome at C:\Program Files\Google\Chrome\Application\chrome.exe; node v24.16.0
+l2-audit: screenshot-proxy: two screenshots 350 ms apart DIFFER (338212 vs 336344 base64 bytes) (the site page was open at the capture and closed programmatically first — the room itself is what moved) — the shipped animation reaches the canvas; this witness doubles as the fault-marker fallback for dead-machine legs (AD-26)
+l2-audit: L2 GREEN — 5 legs (quick smoke subset) on Chrome/157.0.8103.79 (headless) via chrome at C:\Program Files\Google\Chrome\Application\chrome.exe; node v24.16.0; dist/ untouched, ledger + generated artifacts byte-unchanged by this tool
+l2-audit: replay-live: cabinet-B0 (moon-patrol): scripted replay window reads LIVE — arcadeDebug.containment.injectFault fault-sealed the live autoplay row (1
+l2-audit: L2 GREEN — 27 legs (incl. 4 per-placement legs over 2 placement(s)) on Chrome/157.0.8103.79 (headless) via chrome at C:\Program Files\Google\Chrome\
+===== LEAD WEDGE PROBES (DW-144 bounds, out-of-band from the suite; node v24.16.0 locally, CI runs node 26) =====
+ceilings exported: { CONNECT_OPEN_TIMEOUT_MS: 15000, RESPONSE_TIMEOUT_MS: 120000 }
+browser up: (version not reported)
+PROBE_1 RESULT=reddened_in_5004 ms message=CDP Runtime.evaluate response deadline: no reply within 5000 ms (DW-144: a wedged responder reddens, never parks)
+PROBE_2 RESULT=rejects_in_2 ms message=CDP websocket connect failed: ws://127.0.0.1:1/devtools/browser/never
+PROBE_DONE — if the process exits now, no timer held it open
+--- probe 2: the CI failure mode, an endpoint that accepts but never upgrades ---
+black-hole listener on 127.0.0.1:53536 (accepts, never upgrades)
+PROBE_3 RESULT=reddened_in_4048 ms message=CDP websocket connect to ws://127.0.0.1:53536/devtools/browser/stalled never OPENED within 4000 ms (DW-144: a wedged browser reddens, never parks)
+PROBE_DONE — exiting now means the half-dial was closed and no timer held the process
+exit=0

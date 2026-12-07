@@ -10,7 +10,11 @@
 // tier swaps it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CdpClient } from "./cdp.mjs";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ENTRY_TIMEOUT_MS } from "../../core/entry.ts";
+import { CdpClient, CONNECT_OPEN_TIMEOUT_MS, RESPONSE_TIMEOUT_MS } from "./cdp.mjs";
 import {
   BROWSER_KINDS,
   ENV_OVERRIDE,
@@ -108,6 +112,125 @@ test("connect() resolves only after the socket OPENS (a dial failure rejects, ne
   } finally {
     (globalThis as Record<string, unknown>).WebSocket = Real;
   }
+});
+
+// ---- DW-144 (Story 3.9 CI rework): the never-park law ---------------------
+// CI run 47872792173: two attempts sat 30–49 min inside Run npm test with
+// three live Chrome trees — a wedged browser kept its socket OPEN but
+// stopped answering, and the client had no socket-open and no per-command
+// deadline. These legs pin the two deadlines plus their sizing law: each
+// bound must sit ABOVE every legitimate slow command (so the deadline
+// reddens wedging, never healthy slowness) yet finite (so a wedge reddens
+// naming its command instead of parking the gate).
+
+test("DW-144 deadline law, both directions: RESPONSE_TIMEOUT_MS rides the imported entry law it must outlive (ENTRY_TIMEOUT_MS — the shipped ceiling the room-tier waits and their 90 s in-page runways ride) yet stays tight enough that a wedge reddens before an outer leg budget can time out anonymously; every awaited in-page budget under tools/ is DISCOVERED by walking for the budget grammar (the law, not a remembered three-file census) and must stay under the ceiling, in either spelling — plain digits or digit separators (mutation: grow a runway literal past the ceiling, in either spelling, and this pin reddens naming the site; planted probe: a fourth budget file anywhere under tools/ is discovered by the walk, never missed by a stale census). Interpolated budgets (Date.now() + ${CONST}, e.g. the l2-audit dwell release) are a manual class: they ride their own source constants, not literals the scan can read; CONNECT_OPEN_TIMEOUT_MS towers over the measured healthy loopback dial (78–789 ms observed at the Story 3.9 CI rework) yet stays inside launch()'s own 20 s port-file bound", () => {
+  assert.ok(RESPONSE_TIMEOUT_MS > ENTRY_TIMEOUT_MS, `a response ceiling at or under the ${String(ENTRY_TIMEOUT_MS)} ms entry law would KILL a healthy runway wait mid-command (${String(RESPONSE_TIMEOUT_MS)} ms) — the deadline bounds wedges, not slow-but-alive browsers`);
+  assert.ok(RESPONSE_TIMEOUT_MS <= 120_000, `a response ceiling looser than 120 s crowds the tightest law-derived outer budget — the executed-smoke leg rides SMOKE_LEG_TIMEOUT_MS = 20 s + ENTRY_TIMEOUT_MS + 190 s = 300 s at tools/l2-audit.test.ts — and a wedge reds as an anonymous test timeout instead of naming its command (while every legitimate slow command stays under the floor law above, so the ceiling never bites healthy slowness) — mutation: loosen RESPONSE_TIMEOUT_MS past 120 s, or grow the runway literal at tools/wake-room-qa.test.ts past the ceiling, and this pin reddens`);
+  assert.ok(CONNECT_OPEN_TIMEOUT_MS >= 15_000 && CONNECT_OPEN_TIMEOUT_MS < 20_000, `the connect ceiling must tower over the healthy dial yet stay inside launch()'s own 20 s port-file bound (${String(CONNECT_OPEN_TIMEOUT_MS)} ms)`);
+  const HERE = path.dirname(fileURLToPath(import.meta.url));
+  const sites: string[] = [];
+  const walkBudgets = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walkBudgets(p);
+      else if (/\.(mjs|cjs|js|ts)$/.test(e.name) && /Date\.now\(\) \+ \d[\d_]*/u.test(readFileSync(p, "utf8"))) sites.push(p);
+    }
+  };
+  walkBudgets(path.resolve(HERE, ".."));
+  assert.ok(sites.length >= 3, `the scan must DISCOVER the browser-tier awaited-budget files under tools/ — found ${String(sites.length)} (${sites.join(", ")}); if the budget grammar was renamed, fix the scan with it or this guard goes silently vacuous`);
+  for (const site of sites) {
+    const src = readFileSync(site, "utf8");
+    let seen = 0;
+    for (const m of src.matchAll(/Date\.now\(\) \+ (\d[\d_]*)/gu)) {
+      seen += 1;
+      assert.ok(Number(m[1].replace(/_/gu, "")) < RESPONSE_TIMEOUT_MS, `${site}: an awaited in-page budget of ${m[1]} ms must stay under RESPONSE_TIMEOUT_MS (${String(RESPONSE_TIMEOUT_MS)} ms) — a grown wait would be cut mid-command and red as a fake wedge`);
+    }
+    assert.ok(seen > 0, `${site}: the budget scan found no Date.now() + <budget> site — a template drift would silence this witness`);
+  }
+});
+
+test("DW-144 connect(): a socket that neither opens nor errors within the deadline REJECTS naming the url and CLOSES the half-dialled socket (a wedged browser must never park the caller); a late open after the red cannot resolve anything (settled guard)", { timeout: 20_000 }, async () => {
+  const Real = (globalThis as { WebSocket: unknown }).WebSocket;
+  const dialled: FakeSocket[] = [];
+  class WedgedWs extends FakeSocket {
+    constructor(url: string) {
+      super(url);
+      dialled.push(this); // NO open, NO error — exactly the CI wedge shape
+    }
+  }
+  (globalThis as Record<string, unknown>).WebSocket = WedgedWs;
+  try {
+    const t0 = Date.now();
+    await assert.rejects(
+      CdpClient.connect("ws://127.0.0.1:9/devtools/browser/wedged", { openTimeoutMs: 500 }),
+      /CDP websocket connect to ws:\/\/127\.0\.0\.1:9\/devtools\/browser\/wedged never OPENED within 500 ms/u,
+      "the open deadline REJECTS naming the url",
+    );
+    assert.ok(Date.now() - t0 < 10_000, "the red arrives on the deadline, not after the test budget");
+    assert.equal(dialled.length, 1);
+    assert.equal(dialled[0]!.closed, true, "the red path closes the half-dialled socket (no leaked dial behind the failure)");
+    dialled[0]!.fire("open"); // the wedge "recovers" late — the settled guard must swallow it
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(dialled[0]!.listeners.has("message"), false, "the late open constructed NO live client over the half-dialled socket (the CdpClient constructor would attach its message listener here — drop the settled guard in cdp.mjs and this reds)");
+  } finally {
+    (globalThis as Record<string, unknown>).WebSocket = Real;
+  }
+});
+
+test("DW-144 send(): a command whose response never arrives REJECTS on the per-command deadline NAMING the command, drains the pending map, and a late real response then no-ops (mutation: drop the setTimeout arm in cdp.mjs send() and this leg strands to its timeout — RED; shrink RESPONSE_TIMEOUT_MS under 90 s and the floor pin above reddens)", { timeout: 20_000 }, async () => {
+  const ws = new FakeSocket("ws://x");
+  const client = clientOver(ws);
+  const doomed = client.send("Runtime.evaluate", { expression: "1" }, "S1", { responseTimeoutMs: 500 });
+  const frame = ws.lastFrame();
+  let outcome = "PENDING";
+  doomed.then(() => (outcome = "resolved"), (e: Error) => (outcome = `rejected: ${e.message}`));
+  await new Promise((r) => setTimeout(r, 1_000));
+  assert.match(outcome, /^rejected: CDP Runtime\.evaluate response deadline: no reply within 500 ms/u, "the wedged command reddens NAMING the method (the gate fails legibly)");
+  assert.equal(client.pending.size, 0, "the deadline drains the pending id — nothing is stranded");
+  ws.emitMessage({ id: Number(frame.id), result: { ok: true } }); // the late answer must find nothing to settle
+  assert.equal(client.pending.size, 0, "the late response re-registers nothing — the drained id stays drained after the late frame lands (mutation: drop the pending.delete in send()'s deadline arm and the late response re-enters the map — this reds)");
+  // The healthy posture survives the plumbing: a answered command still
+  // resolves normally under the default ceiling.
+  const healthy = client.send("Page.enable");
+  ws.emitMessage({ id: Number(ws.lastFrame().id), result: { ok: true } });
+  assert.deepEqual(await healthy, { ok: true });
+});
+
+test("DW-144 send(): the deadline timer is DISARMED the moment the reply arrives — a green command must never hold the test process open (counted against the live Timeout handles around the command)", { timeout: 20_000 }, async () => {
+  const ws = new FakeSocket("ws://x");
+  const client = clientOver(ws);
+  const count = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
+  const before = count();
+  const p = client.send("Page.enable", {}, undefined, { responseTimeoutMs: 60_000 });
+  assert.equal(count(), before + 1, "an in-flight command arms exactly one deadline timer");
+  ws.emitMessage({ id: Number(ws.lastFrame().id), result: { ok: true } });
+  assert.deepEqual(await p, { ok: true });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(count(), before, "the resolved command cleared its timer (mutation: resolve without clearTimeout and the process stays held open behind green legs)");
+});
+
+test("DW-144 send(): the deadline timer is DISARMED on the REJECT settle too — when the socket close/error abort path fails a pending command through the reject wrapper, the command must not hold the test process open for the rest of the response ceiling (the never-park law on its abort leg; mutation: drop the clearTimeout in cdp.mjs send()'s pending reject wrapper and this leg reds at the handle-count assert)", { timeout: 20_000 }, async () => {
+  const ws = new FakeSocket("ws://x");
+  const client = clientOver(ws);
+  const count = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
+  const before = count();
+  const doomed = client.send("Page.enable");
+  assert.equal(count(), before + 1, "an in-flight command arms exactly one deadline timer");
+  const settled = doomed.catch(() => undefined);
+  ws.fire("close"); // the constructor's failPending rejects every pending command through the same wrapper
+  await settled;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(count(), before, "the rejected command cleared its timer — an aborted command never parks the runner for the remaining ceiling (mutation: remove the wrapper's clearTimeout and a live Timeout survives)");
+  assert.equal(client.pending.size, 0, "the abort path drains the pending map");
+});
+
+test("DW-144 evaluate(): a responseTimeoutMs handed to the evaluate seam REACHES the command deadline — headless, so a browserless runner cannot lose the pass-through (the real-browser wedged leg also owns it, but only where Chrome exists; mutation: drop the responseTimeoutMs pass-through in cdp.mjs evaluate() and the command rides the 120 s default — no red within the race, this leg reddens)", { timeout: 20_000 }, async () => {
+  const ws = new FakeSocket("ws://x");
+  const client = clientOver(ws);
+  let outcome = "PENDING";
+  client.evaluate("1 + 1", "S1", { responseTimeoutMs: 500 }).then(() => (outcome = "resolved"), (e: Error) => (outcome = `rejected: ${e.message}`));
+  await new Promise((r) => setTimeout(r, 1_000));
+  assert.match(outcome, /^rejected: CDP Runtime\.evaluate response deadline: no reply within 500 ms/u, "the seam forwards the ceiling — the deadline bit at 500 ms, not at the 120 s default");
 });
 
 test("command promises: each send() frames an incrementing id; the matching response resolves it; an error response REJECTS with the method named (a red CDP verdict never surfaces as undefined)", async () => {

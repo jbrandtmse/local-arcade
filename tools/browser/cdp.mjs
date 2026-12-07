@@ -8,14 +8,55 @@
 // ci/l1-gate.mjs (which POISONS globalThis.WebSocket inside its sandbox) —
 // per-file process isolation under node --test makes that structural.
 
+// DW-144 (Story 3.9 CI rework): a WEDGED browser (alive socket, dead
+// responder) must REDDEN the gate, never park it — observed in CI run
+// 47872792173, where two attempts sat 30–49 min inside Run npm test with
+// three live Chrome trees because connect() had no socket-open deadline
+// and send() bounded an in-flight command only by socket close/error.
+// Both legs now carry labelled deadlines; every one clears its timer on
+// any settle so a resolved command never holds the test process open.
+
+/** Socket-open ceiling: the dial is loopback to a browser launch() already
+ * proved is publishing DevToolsActivePort (chrome.mjs bounds that wait at
+ * 20 s) — measured healthy connects here run 78–789 ms, so 15 s is ~20x
+ * the worst observation and still reddens a wedged dial in seconds. */
+export const CONNECT_OPEN_TIMEOUT_MS = 15_000;
+
+/** Per-command response ceiling. It may NEVER be tighter than the longest
+ * legitimate in-page awaitPromise the suites ride: the largest is 90 000 ms
+ * (tools/wake-room-qa.test.ts's autoplay-runway wait; l2-audit's waits run
+ * 60 s and its dwell release 38 s), so 120 s = that bound plus a 33 %
+ * transport margin under contention. A wedged responder therefore reddens
+ * the leg naming its command instead of parking the run (DW-144). */
+export const RESPONSE_TIMEOUT_MS = 120_000;
+
 export class CdpClient {
   /** Connect to a browser-level webSocketDebuggerUrl. Resolves once the
-   * socket is OPEN (the CDP handshake is just frames). */
-  static connect(wsUrl) {
+   * socket is OPEN (the CDP handshake is just frames). DW-144: a socket
+   * that neither opens nor errors within openTimeoutMs REJECTS (naming the
+   * url) and closes the dial — a wedged browser cannot park the caller. */
+  static connect(wsUrl, { openTimeoutMs = CONNECT_OPEN_TIMEOUT_MS } = {}) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(wsUrl);
-      ws.addEventListener("open", () => resolve(new CdpClient(ws)));
-      ws.addEventListener("error", () => reject(new Error(`CDP websocket connect failed: ${wsUrl}`)));
+      let settled = false;
+      const settle = (fn, arg) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(arg);
+      };
+      const timer = setTimeout(() => {
+        settle(() => {
+          try {
+            ws.close(); // never leave a half-dialled socket behind on the red path
+          } catch {
+            // already gone
+          }
+          reject(new Error(`CDP websocket connect to ${wsUrl} never OPENED within ${String(openTimeoutMs)} ms (DW-144: a wedged browser reddens, never parks)`));
+        }, reject);
+      }, openTimeoutMs);
+      ws.addEventListener("open", () => settle(() => resolve(new CdpClient(ws)), resolve));
+      ws.addEventListener("error", () => settle(() => reject(new Error(`CDP websocket connect failed: ${wsUrl}`)), reject));
     });
   }
 
@@ -75,7 +116,11 @@ export class CdpClient {
     return () => set.delete(cb);
   }
 
-  send(method, params = {}, sessionId = undefined) {
+  // DW-144: responseTimeoutMs bounds an IN-FLIGHT command, not just the
+  // socket — a browser that keeps the socket open but stops answering
+  // reddens the leg NAMING the command instead of parking the run. It is
+  // sized from the longest legitimate awaited command (see RESPONSE_TIMEOUT_MS).
+  send(method, params = {}, sessionId = undefined, { responseTimeoutMs = RESPONSE_TIMEOUT_MS } = {}) {
     // A closed/closing socket DROPS sent frames silently (observed at the
     // cdp-qa tier: after a killed browser, ws.send neither throws nor
     // answers) — reject at once instead of stranding a pending id.
@@ -84,7 +129,26 @@ export class CdpClient {
     const frame = { id, method, params };
     if (sessionId != null) frame.sessionId = sessionId;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, method });
+      const timer = setTimeout(() => {
+        // Whoever settles first owns the id: the deadline deletes the
+        // pending entry, so a late real response no-ops and the
+        // close/error abort path (which rejects through this same
+        // wrapper) clears the timer instead of racing it.
+        if (this.pending.delete(id)) {
+          reject(new Error(`CDP ${method} response deadline: no reply within ${String(responseTimeoutMs)} ms (DW-144: a wedged responder reddens, never parks)`));
+        }
+      }, responseTimeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+        method,
+      });
       this.ws.send(JSON.stringify(frame));
     });
   }
@@ -98,11 +162,12 @@ export class CdpClient {
 
   /** Runtime.evaluate with a returnByValue JSON round-trip (the page QA
    * surface reads — arcadeDebug rows — are plain data by law, AD-24). */
-  async evaluate(expression, sessionId, { awaitPromise = false } = {}) {
+  async evaluate(expression, sessionId, { awaitPromise = false, responseTimeoutMs = undefined } = {}) {
     const r = await this.send(
       "Runtime.evaluate",
       { expression, returnByValue: true, awaitPromise },
       sessionId,
+      responseTimeoutMs == null ? {} : { responseTimeoutMs },
     );
     if (r.exceptionDetails != null) {
       throw new Error(`page eval threw: ${String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)}`);

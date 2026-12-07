@@ -10,7 +10,7 @@
 // scratch profile, own ephemeral port), depends on no other leg.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CdpClient } from "./cdp.mjs";
+import { CdpClient, CONNECT_OPEN_TIMEOUT_MS } from "./cdp.mjs";
 import { discoverBrowser, launch } from "./chrome.mjs";
 
 // A minimal transport with the one field the law reads: readyState.
@@ -47,6 +47,40 @@ test("dead-socket law (fake transport): the close event REJECTS every pending co
   assert.equal(client.pending.size, 0, "the pending map drains - nothing is stranded");
   const post = client.send("Page.enable");
   await assert.rejects(post, /CDP Page\.enable not sent: connection closed/u, "a fresh command on a dead socket rejects at once instead of being dropped into it");
+});
+
+// DW-144 (Story 3.9 CI rework): the WEDGED-responder posture — the socket
+// stays open, the browser process stays alive, but a command never gets a
+// response (the shape behind CI run 47872792173's 30-49 min park). The
+// kill legs above own the close/error paths; this leg owns the deadline:
+// an in-page promise that never settles must REDDEN the send within its
+// responseTimeoutMs, naming the command, while the browser is otherwise
+// perfectly healthy (every other command still answers).
+test("wedged responder (REAL browser, bounded): an in-page promise that never settles reddens the send on its per-command deadline NAMING Runtime.evaluate within the bound - and the same still-live client keeps answering later commands (the deadline bounds the wedge, not the session; mutation: drop the setTimeout arm in cdp.mjs send() and this leg strands to its timeout, RED)", { timeout: 90_000, skip: discoverBrowser("chrome") == null ? "loud skip: no Chrome binary via the standard paths or ARCADE_CHROME - on a browser box this leg must execute" : false }, async () => {
+  const b = await launch("chrome");
+  try {
+    const t0 = Date.now();
+    const cdp = await CdpClient.connect(b.wsUrl);
+    const connectMs = Date.now() - t0;
+    assert.ok(connectMs < CONNECT_OPEN_TIMEOUT_MS, `a healthy loopback dial measured ${String(connectMs)} ms - the CONNECT_OPEN_TIMEOUT_MS ceiling itself must never bite a live browser (DW-144 sizing witness: the assert rides the ceiling it names, never a tighter hand-picked budget)`);
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    const s = await cdp.attachTo(targetId);
+    await cdp.pageEnable(s);
+    await cdp.runtimeEnable(s);
+    const load = cdp.waitFor("Page.loadEventFired", 15_000, s);
+    await cdp.pageNavigate("about:blank", s);
+    await load;
+    const wedged = cdp.evaluate("new Promise(() => {})", s, { awaitPromise: true, responseTimeoutMs: 3_000 });
+    const outcome = await Promise.race([
+      wedged.then(() => "resolved").catch((e: Error) => `rejected: ${e.message}`),
+      new Promise((r) => setTimeout(() => r("HANG > 6 s"), 6_000)),
+    ]);
+    assert.match(outcome, /^rejected: CDP Runtime\.evaluate response deadline: no reply within 3000 ms/u, `a never-settling command must REJECT on its deadline naming the command (observed: ${outcome})`);
+    const stillAlive = await cdp.evaluate("1 + 1", s);
+    assert.equal(stillAlive, 2, "the browser answers the NEXT command - the deadline cut the wedge, it did not break the session");
+  } finally {
+    await b.close().catch(() => undefined);
+  }
 });
 
 test("killed browser mid-run (REAL browser, bounded): with a command in flight, process.kill of the launched browser REJECTS that command within 6 s (never HANGs), and the launch handle's close() completes on the external kill (teardown law, hermetic profile removal)", { timeout: 90_000, skip: discoverBrowser("chrome") == null ? "loud skip: no Chrome binary via the standard paths or ARCADE_CHROME - on a browser box this leg must execute" : false }, async () => {

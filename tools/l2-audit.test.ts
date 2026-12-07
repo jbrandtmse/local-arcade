@@ -9,10 +9,11 @@
 // with no dist/ it says so loudly rather than passing quietly.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
 import { contrastRatio, flipsPerSecond, parseRgb } from "./l2-audit.mjs";
 import { discoverBrowser } from "./browser/chrome.mjs";
 import { spawnGate } from "./spawn-retry.ts";
@@ -52,6 +53,40 @@ test("flipsPerSecond: only DISCRETE boolean flips count — a steady series and 
   assert.equal(flipsPerSecond([false, true, true, true, false], 4), 0.5, "one swell = one on + one off");
 });
 
+// --- boot-wait law anchor (Story 3.9 CI rework, DW-144 class) -------------
+// The audit's boot leg waits for entry.phase() === "control". Its budget
+// may never be tighter than the entry law it witnesses (core/entry.ts
+// ENTRY_TIMEOUT_MS = 90_000 / ENTRY_TIMEOUT_TICKS = 5400): the census-1
+// 30 000 was already below that law, and the 2-core CI boot of the
+// two-Cabinet room ran past it (CI run 47872792173). The budget must ride
+// the imported constant, never a hand-picked number.
+
+test("boot-wait anchor: EVERY room-tier control-wait budget in tools/ IS the entry-law constant ENTRY_TIMEOUT_MS — the scan DISCOVERS the wait sites (the law, not a remembered census), every discovered site must carry a budget token (per-site arm: a multi-line, indirect, numeric or arithmetic call shape escapes the token grammar and reddens HERE at its own site), and the token must be the bare constant followed by its delimiter (no ENTRY_TIMEOUT_MS arithmetic, no renamed alias; the anchor file itself is excluded so its own grammar strings cannot pad the count) (mutation: swap ENTRY_TIMEOUT_MS at any wait site for a numeric literal, an alias, an arithmetic expression or a reflowed call and this pin reddens naming that site — re-witnessed at tools/report-loop-qa.test.ts with ENTRY_TIMEOUT_MS + 1_000; the CI-run witness is the boot leg's red under contention)", () => {
+  const SELF = fileURLToPath(import.meta.url);
+  const sites: string[] = [];
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (p !== SELF && /\.(mjs|cjs|js|ts)$/.test(e.name) && readFileSync(p, "utf8").includes("entry.phase() === 'control'")) sites.push(p);
+    }
+  };
+  walk(path.join(ROOT, "tools"));
+  assert.ok(sites.length >= 3, `the scan must find the room-tier control-wait sites — found ${String(sites.length)} (${sites.join(", ")}); if the wait grammar was renamed, fix the scan with it or this anchor goes silently vacuous`);
+  let tokens = 0;
+  for (const site of sites) {
+    const src = readFileSync(site, "utf8");
+    let siteTokens = 0;
+    for (const m of src.matchAll(/entry\.phase\(\) === 'control'",\s*([A-Za-z0-9_]+)(?=[,)])/gu)) {
+      siteTokens += 1;
+      tokens += 1;
+      assert.equal(m[1], "ENTRY_TIMEOUT_MS", `${site}: the control-wait budget must ride the entry law (wall allowance never tighter than the ENTRY_TIMEOUT_MS it witnesses; Rule 2: no hand-picked census-1 budget survives)`);
+    }
+    assert.ok(siteTokens >= 1, `${site}: the grammar match found NO wait-budget token at this site — the call shape drifted (numeric/alias/arithmetic/reflowed budget) and the anchor would miss it; fix the scan with the grammar or ride the constant`);
+  }
+  assert.ok(tokens >= 3, `found ${String(tokens)} wait tokens across ${String(sites.length)} sites — the call-site grammar drifted, and this anchor would miss new sites`);
+});
+
 // --- gate grammar (spawned: exit 2 usage edges, never a silent anything) ----
 
 test("usage grammar (spawned): a flag without its value and an unknown --browser exit 2 with the USAGE line; missing dist/ exits 2 NAMING the build step (red=1, green=0, usage=2 — the audit is a gate)", () => {
@@ -88,7 +123,16 @@ test("browser-miss wiring (I/O matrix row): the CLI's null-discovery branch answ
 const haveBrowser = discoverBrowser("chrome") != null;
 const haveDist = existsSync(path.join(ROOT, "dist", "index.html"));
 
-test("executed smoke: --quick runs the boot/posture/framerate/screenshot/ax legs in a REAL headless browser over the REAL dist/ and prints L2 GREEN with the full 5-leg census (this also proves the harness leaves no process: the spawn RETURNS)", { timeout: 180_000 }, (t) => {
+// Outer budget vs the law-anchored inner one (DW-144 legibility): the boot
+// leg can legitimately spend the arcadeDebug wait (20 s) plus the full entry
+// law (ENTRY_TIMEOUT_MS), and the remaining four legs plus spawn need room —
+// a wedge or a slow-but-alive boot must redden INSIDE the audit (naming the
+// leg/command), never as an anonymous node:test timeout. Deriving the leg
+// budget from the law keeps the two halves one budget (the entry.test.ts
+// drift-guard idiom).
+const SMOKE_LEG_TIMEOUT_MS = 20_000 + ENTRY_TIMEOUT_MS + 190_000;
+
+test("executed smoke: --quick runs the boot/posture/framerate/screenshot/ax legs in a REAL headless browser over the REAL dist/ and prints L2 GREEN with the full 5-leg census (this also proves the harness leaves no process: the spawn RETURNS; mutation note (witness limit, measured 2026-12-07): the derived SMOKE_LEG_TIMEOUT_MS cannot be witnessed by shrinking it — spawnGate is SYNCHRONOUS, and a blocked event loop means node:test's timeout never fires mid-spawn (probed: a 5 000 ms budget still went green at 13.2 s, while an async probe with a 10 ms budget reds 'test timed out after 10ms'). The wedge bound therefore lives INSIDE the audit — the DW-144 per-command deadline, witnessed at the cdp tier — and the derived outer budget's law is the other direction: it must stay >= the boot law (20 s + ENTRY_TIMEOUT_MS + legs) so a slow-but-alive boot never reddens here as an anonymous timeout)", { timeout: SMOKE_LEG_TIMEOUT_MS }, (t) => {
   if (!haveBrowser) {
     t.diagnostic("l2-audit smoke SKIPPED loudly: no Chrome/Edge binary found via the standard paths or ARCADE_CHROME — on a machine WITH a browser this leg must execute");
     return;
