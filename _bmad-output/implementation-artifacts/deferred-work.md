@@ -957,6 +957,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: tools/run-tests.mjs docstring is the accurate text; the census is now 108 test files = 101 headless + 7 browser-tier, and the agent-facing run contract in AGENTS.md names a command that no longer exists
 - 2026-12-08T04:23:05Z status=routed owner=burndown by=harvest note=AGENTS.md is a root file and the owner applies root-file edits on the lead's order (owner ruling earlier in this epic) — the lead will put the one-line replacement on the epic-close decision sheet rather than edit it. Not a defect: a documentation-drift row.
 - 2026-12-08T06:11:48Z occurrence=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2
+- 2026-12-08T10:02:26Z status=routed owner=burndown by=cr note=iter-3 cap now CONSTANT 1 at every core count (entry formula stale); AGENTS.md text must read current run-tests.mjs docstring
+- 2026-12-08T10:02:26Z occurrence=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 note=cap-1 npm test wall ~10min may exceed the 10-min foreground cap — record the batch guidance in the run contract
 
 ### DW-149: npm test positional args ride BOTH phases ahead of the phase file lists, so a named browser-tier file also runs once in the uncapped headless phase (double-run for that file, and its live room shares the tier cap's cores from the wrong phase)
 - source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 | severity: low | fix-risk: med | footprint: in-story
