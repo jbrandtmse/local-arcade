@@ -17,13 +17,17 @@
 //
 // The arrangement: two node --test phases, run in order, never overlapping.
 // Phase 1 — the headless census at node's own default parallelism.
-// Phase 2 — the browser-QA tier, capped so two live rooms never share a
-// small runner: one room wants roughly 4 cores to advance near the entry
-// law's rate, so the cap is max(1, floor(cores/4)) — 1 on the 2-core class
-// (serialized: prevention, not a rate promise) and 2 on an 8-core dev box
-// (the witnessed healthy posture). Tier law, not a census: a test file
-// belongs to the
-// browser-QA tier when its source imports the browser launch seam — a
+// Phase 2 — the browser-QA tier, capped at ONE SUITE at a time at EVERY
+// core count: the tier never co-schedules two live-room suites on one box
+// (a suite's own in-suite concurrency — e.g. the hermetic two-CLI-audit
+// law in l2-audit-qa — rides that suite's law). The measured class: with
+// two live rooms co-running under npm-test census load on an 8-core
+// desktop the audits fell to 19.7/21.1 fps against the FRAMERATE_FLOOR_FPS
+// floor of 24, and even an idle-box pair of audits holds only 26.2-26.4
+// fps — the live-room frame budget is single-digit-fps margin, so cores
+// buy headless throughput, never live-room slots. Tier law, not a census:
+// a test file belongs to the browser-QA tier when its source imports the
+// browser launch seam — a
 // specifier ending in chrome.mjs (discoverBrowser/launch); a co-located
 // pin for the law lives at tools/run-tests.test.ts. Any extra args to
 // `npm test -- …` ride BOTH phases verbatim (--test-name-pattern etc.).
@@ -58,14 +62,19 @@ export function isBrowserTierSource(src) {
 }
 
 /** Each live-room suite brings up Chrome plus a served room and waits on
- * TICK progress, and one such room wants roughly 4 cores to advance near
- * the entry law's rate; scale the tier's concurrency with the cores that
- * exist so two live rooms never share the 2-core class. The 2-core CI
- * class -> 1 (serialized: one room owns both cores — run 47951715471's
- * two-shared-rooms measurement is what this prevents, not a rate promise);
- * 8-core dev box -> 2 (the witnessed healthy posture). Never 0. */
-export function browserTierConcurrency(availableParallelism) {
-  return Math.max(1, Math.floor(availableParallelism / 4));
+ * TICK progress; one such room is the box's frame-rate budget. The cap is
+ * the constant 1 at EVERY core count — never two live-room SUITES
+ * co-scheduled on one box (a suite's own in-suite concurrency rides that
+ * suite's law):
+ * run 47951715471 measured ~2.5-3 ticks/s when two rooms shared the
+ * 2-core class, and an 8-core desktop measured 19.7/21.1 fps against the
+ * floor of 24 when two live renderers co-ran there (2026-12-08 smoke
+ * forensics) — cores buy headless throughput, not live-room slots. The
+ * parameter stays in the signature (the phase label and the call sites
+ * pass the core count) but the law deliberately no longer scales with it.
+ * Never 0. */
+export function browserTierConcurrency(_availableParallelism) {
+  return 1;
 }
 
 /** The headless census rides node's own default (availableParallelism) —

@@ -1,7 +1,9 @@
-// Story 3.9 (CI rework iteration 2): the pins behind tools/run-tests.mjs —
-// the browser-QA tier arrangement. The CI law this enforces: two live-room
-// suites never co-run on the 2-core runner class (run 47951715471's ~2.5-3
-// ticks/s measurement is the price of letting them), and the tier is a LAW
+// Story 3.9 (CI rework iteration 2 + smoke rework iteration 3): the pins
+// behind tools/run-tests.mjs — the browser-QA tier arrangement. The CI law
+// this enforces: two live-room suites never co-run on ONE box at any core
+// count (run 47951715471's ~2.5-3 ticks/s measurement is the price on the
+// 2-core class; the 2026-12-08 smoke forensics' 19.7/21.1 fps against the
+// floor of 24 is the price on an 8-core desktop), and the tier is a LAW
 // (the chrome.mjs launch seam), never a remembered file list. These legs
 // run headless (tier law puts run-tests.test.ts itself in the headless
 // phase — it spawns no browser here); the orchestrator's executed shape is
@@ -51,11 +53,12 @@ test("the tier law is the chrome.mjs IMPORT (the law, not a census): the launch 
   assert.equal(isBrowserTierSource('import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";'), false, "core imports are no tier signal");
 });
 
-test("the concurrency law: the 2-core CI class runs the browser-QA tier ONE suite at a time — never two live rooms on the same 2 cores — while the headless census keeps node's own default; the cap never reaches 0", () => {
+test("the concurrency law: the browser-QA tier runs ONE live-room suite at a time at EVERY core count — never two live rooms co-scheduled on one box, at any core count — while the headless census keeps node's own default; the cap never reaches 0 (mutation: restore the core-scaled cap max(1, floor(cores/4)) and the 8-core and 16-core arms redden — the tier co-schedules two live rooms again, the 19.7/21.1-fps-under-floor class the 2026-12-08 smoke forensics closed)", () => {
+  assert.equal(browserTierConcurrency(1), 1, "a single core still runs the tier — serialized, never starved");
   assert.equal(browserTierConcurrency(2), 1, "2-core runner class: one live room at a time (the run 47951715471 class — both attempts measured ~2.5-3 ticks/s with the tier shared)");
   assert.equal(browserTierConcurrency(4), 1, "4 cores is not yet two 4-core live rooms");
-  assert.equal(browserTierConcurrency(8), 2, "8-core dev box: the witnessed healthy two-live-room posture");
-  assert.equal(browserTierConcurrency(1), 1, "a single core still runs the tier — serialized, never starved");
+  assert.equal(browserTierConcurrency(8), 1, "8-core dev box: cap 2 was measured UNSOUND — two co-running live audits measured 19.7/21.1 fps against FRAMERATE_FLOOR_FPS=24 (2026-12-08 smoke forensics); cores do not buy live-room slots");
+  assert.equal(browserTierConcurrency(16), 1, "even a 16-core box serializes the tier — the cap law is the constant, not a cores/4 scale (the tier's own hermetic arm may still run its audits concurrently INSIDE one suite; that is that suite's law, not the tier's)");
   assert.equal(headlessConcurrency(2), 2, "the headless census rides the node default the old single-line script got");
   assert.ok(browserTierConcurrency(os.availableParallelism()) >= 1 && headlessConcurrency(os.availableParallelism()) >= 1, "both caps are finite and at least 1 on THIS box");
 });

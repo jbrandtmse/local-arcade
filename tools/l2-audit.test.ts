@@ -87,6 +87,37 @@ test("boot-wait anchor: EVERY room-tier control-wait budget in tools/ IS the ent
   assert.ok(tokens >= 3, `found ${String(tokens)} wait tokens across ${String(sites.length)} sites — the call-site grammar drifted, and this anchor would miss new sites`);
 });
 
+// --- framerate warmup anchor (Story 3.9 smoke rework iteration 3) ---------
+// The 2000 ms rAF count must open only AFTER a discarded settle window: the
+// 2026-12-08 smoke forensics measured the leg 2-5 fps under
+// FRAMERATE_FLOOR_FPS=24 when a live room co-ran under census load
+// (19.7/21.1 fps) or when the count opened mid page-settle. This anchor
+// keeps the settle half; the tier cap in tools/run-tests.mjs (one live-
+// room SUITE at a time) bounds the scheduling half at the tier, while one
+// suite's own in-suite concurrency rides that suite's law. The window
+// duration, the imported floor and the citation grammar are the leg's
+// byte-stable law. Witness limit, stated honestly: this pin is a source-
+// grammar anchor (the boot-wait-anchor idiom) — a gutted discard that left
+// the pinned substrings in order would pass it; the executed smoke leg
+// (spawned real-browser audit over real dist/) is the semantic side, and
+// the citation arms below keep the citation witnessed even on a dist-less
+// runner where the smoke leg loud-skips.
+
+test("framerate warmup anchor: the framerate leg discards FRAMERATE_WARMUP_MS (a named constant >= 250 ms, never an in-script digit) of rAF frames BEFORE its 2000 ms count opens, the 2000 ms window, the fps >= FRAMERATE_FLOOR_FPS pass bar and the measured-fps-vs-floor citation grammar stay — the citation pinned in the SOURCE so a dist-less runner witnesses it too (mutation: delete the settle wrapper — the settle-window EXISTENCE arm reddens, observed 'the leg opens its settle window before any measured rAF count'; an in-script reorder that opens the count before the settle setup reddens the ordering arm; strip 'vs floor' from the citation and the citation arm reddens)", () => {
+  const src = readFileSync(AUDIT, "utf8");
+  const warm = /const FRAMERATE_WARMUP_MS = (\d+);/u.exec(src);
+  assert.ok(warm != null, "the settle window is a NAMED constant (the AUDIT_*_WAIT_MS posture), not an in-script digit");
+  assert.ok(Number(warm[1]) >= 250, `FRAMERATE_WARMUP_MS must span boot/settle noise — got ${String(warm[1])} ms`);
+  const warmAt = src.indexOf("performance.now() + ${String(FRAMERATE_WARMUP_MS)}");
+  assert.ok(warmAt >= 0, "the leg opens its settle window before any measured rAF count");
+  const measureAt = src.indexOf("performance.now() - t0 < 2000");
+  assert.ok(measureAt >= 0, "the measured window stays 2000 ms — the leg's pass law does not move");
+  assert.ok(warmAt < measureAt, "the warmup precedes the count — an in-script reorder that opens the count before the settle setup reddens HERE");
+  assert.match(src, /fps >= FRAMERATE_FLOOR_FPS/u, "the pass bar stays the imported tuning floor (DW-104 owner seat — this leg may not reroll it)");
+  assert.ok(src.includes("`measured ${fps.toFixed(1)} fps"), "the citation stays in the measured-fps grammar (green and red arms)");
+  assert.ok(src.includes("vs floor ${String(FRAMERATE_FLOOR_FPS)}"), "the green citation names the floor it measured against (mutation: strip 'vs floor' and this arm reddens — headless, unlike the executed-smoke regex that loud-skips without dist/browser)");
+});
+
 // --- gate grammar (spawned: exit 2 usage edges, never a silent anything) ----
 
 test("usage grammar (spawned): a flag without its value and an unknown --browser exit 2 with the USAGE line; missing dist/ exits 2 NAMING the build step (red=1, green=0, usage=2 — the audit is a gate)", () => {

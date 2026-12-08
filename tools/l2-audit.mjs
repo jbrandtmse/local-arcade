@@ -83,6 +83,17 @@ const AUDIT_OCCUPANCY_WAIT_MS = 60_000; // wait-claim: Patron reaches patron-aut
 const AUDIT_RUNWAY_WAIT_MS = 60_000; // replay-live: OPEN autoplay row reaches 240 cycles
 const AUDIT_LIFT_WAIT_MS = 8_000; // replay-live: the fault chain lifts the Cabinet back to attract
 
+// Story 3.9 smoke rework iteration 3: the framerate leg discards this many
+// ms of rAF frames BEFORE its 2000 ms count opens — boot/settle frames (GL
+// warm-up, first-paint scheduling) must never sit inside the measured
+// window (the measured class sits 2-5 fps under the floor whenever a
+// second live renderer co-runs OR the window opens mid page-settle — the
+// settle component is closed here, the tier-scheduling component in
+// tools/run-tests.mjs). The window duration, the FRAMERATE_FLOOR_FPS pass
+// bar and the fps citation are the leg's byte-stable law; only the discard
+// window is new.
+const FRAMERATE_WARMUP_MS = 600;
+
 // --- args (usage grammar: exit 2; the CHECKS run in main() — importing this
 // module from tools/l2-audit.test.ts must never exit or side-effect the
 // test process) -----------------------------------------------------------------
@@ -563,11 +574,11 @@ try {
 
   // ---- framerate ----
   await leg("framerate", async () => {
-    const fps = await evalIn(`new Promise((resolve) => { let n = 0; const t0 = performance.now(); const step = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(step); else resolve(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(step); })`, { awaitPromise: true });
+    const fps = await evalIn(`new Promise((resolve) => { const warmUntil = performance.now() + ${String(FRAMERATE_WARMUP_MS)}; const settle = () => { if (performance.now() < warmUntil) requestAnimationFrame(settle); else { let n = 0; const t0 = performance.now(); const step = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(step); else resolve(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(step); } }; requestAnimationFrame(settle); })`, { awaitPromise: true });
     if (!(fps >= FRAMERATE_FLOOR_FPS)) {
-      throw new AuditRed("framerate", `measured ${fps.toFixed(1)} fps over 2000 ms — under the configured floor FRAMERATE_FLOOR_FPS=${String(FRAMERATE_FLOOR_FPS)} (core/tuning.ts)`);
+      throw new AuditRed("framerate", `measured ${fps.toFixed(1)} fps over 2000 ms after a ${String(FRAMERATE_WARMUP_MS)} ms discarded settle window — under the configured floor FRAMERATE_FLOOR_FPS=${String(FRAMERATE_FLOOR_FPS)} (core/tuning.ts)`);
     }
-    return `measured ${fps.toFixed(1)} fps (rAF count over 2000 ms) vs floor ${String(FRAMERATE_FLOOR_FPS)} — measured@${env}`;
+    return `measured ${fps.toFixed(1)} fps (rAF count over 2000 ms after ${String(FRAMERATE_WARMUP_MS)} ms discarded) vs floor ${String(FRAMERATE_FLOOR_FPS)} — measured@${env}`;
   });
 
   // ---- screenshot-proxy ----
