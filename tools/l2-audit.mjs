@@ -61,6 +61,28 @@ import { gamePlacements } from "../generated/game-placements.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
 import { gameCardContent } from "../generated/game-card-content.ts";
 
+// --- in-page long-poll allowances (Story 3.9 CI rework iteration 2) --------
+// The awaited in-page poll idiom must never carry a bare wall literal: the
+// tools/browser/cdp.test.ts ceiling walk now REJECTS the class (a bare
+// in-page deadline at wake-room-qa:235 died there — and an awaited in-page
+// wait can never outlive DW-144's 120 s per-command ceiling in cdp.mjs
+// anyway, so any allowance that must ride the runner-class tick floor
+// belongs node-side). These four stay IN-PAGE because each is a short
+// healthy-slowness bound on the audit posture whose budgets are
+// byte-unchanged from the iteration-1 audit (witnessed 27-leg GREEN in
+// this tree's full local run) — their runner-class witness is the
+// SCHEDULED room-regression run, which executes this audit as its own
+// step after npm test (room-regression-scheduled.yml); push CI's npm test
+// census runs only the quick-subset legs (l2-audit.test.ts and
+// l2-audit-qa.test.ts both spawn --quick, never these legs). So they ride
+// named constants (values byte-unchanged, manually reviewable) instead of
+// bare digits, exactly like the dwell release below already did via
+// dwellMs.
+const AUDIT_CAUSALITY_WAIT_MS = 60_000; // patron-causality: first registry-impulse dispatch
+const AUDIT_OCCUPANCY_WAIT_MS = 60_000; // wait-claim: Patron reaches patron-autoplay
+const AUDIT_RUNWAY_WAIT_MS = 60_000; // replay-live: OPEN autoplay row reaches 240 cycles
+const AUDIT_LIFT_WAIT_MS = 8_000; // replay-live: the fault chain lifts the Cabinet back to attract
+
 // --- args (usage grammar: exit 2; the CHECKS run in main() — importing this
 // module from tools/l2-audit.test.ts must never exit or side-effect the
 // test process) -----------------------------------------------------------------
@@ -572,10 +594,10 @@ try {
 
   // ---- patron-causality ----
   await leg("patron-causality", async () => {
-    const got = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + 60000; const poll = () => { if (window.__l2.dispatches.length >= 1) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
+    const got = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + ${String(AUDIT_CAUSALITY_WAIT_MS)}; const poll = () => { if (window.__l2.dispatches.length >= 1) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
     const all = await evalIn("window.__l2.dispatches");
     if (!got) {
-      throw new AuditRed("patron-causality", `60 s produced NO dispatch carrying a registry-impulse sim event — the Patron never played, or the impulse law stopped firing (placements: ${JSON.stringify(gamePlacements.map((p) => ({ slot: p.slotId, busy: p.busy })))})`);
+      throw new AuditRed("patron-causality", `${String(AUDIT_CAUSALITY_WAIT_MS)} ms (AUDIT_CAUSALITY_WAIT_MS) produced NO dispatch carrying a registry-impulse sim event — the Patron never played, or the impulse law stopped firing (placements: ${JSON.stringify(gamePlacements.map((p) => ({ slot: p.slotId, busy: p.busy })))})`);
     }
     const mismatches = all.filter((d) => [...d.expected].sort().join(",") !== [...d.got].sort().join(","));
     if (mismatches.length > 0) {
@@ -594,8 +616,8 @@ try {
     // Wait for the Patron to actually occupy the cabinet — a trusted E with
     // nobody playing would SEAT the player (presence beats queue) and no
     // wait queue would form.
-    const occupied = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + 60000; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.volumeId === ${JSON.stringify(p0.volumeId)}) || {}; if (c.occupancy === "patron-autoplay") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
-    if (!occupied) throw new AuditRed("wait-claim", `60 s with the Patron never at ${p0.volumeId} (occupancy never reached patron-autoplay) — the wait ritual is unobservable`);
+    const occupied = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + ${String(AUDIT_OCCUPANCY_WAIT_MS)}; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.volumeId === ${JSON.stringify(p0.volumeId)}) || {}; if (c.occupancy === "patron-autoplay") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
+    if (!occupied) throw new AuditRed("wait-claim", `${String(AUDIT_OCCUPANCY_WAIT_MS)} ms (AUDIT_OCCUPANCY_WAIT_MS) with the Patron never at ${p0.volumeId} (occupancy never reached patron-autoplay) — the wait ritual is unobservable`);
     await evalIn(`window.arcadeDebug.player.teleport({ x: ${String(near.x)}, z: ${String(near.z)}, yaw: ${String(yaw)}, pitch: 0 })`);
     await sleep(150);
     // Two trusted presses, measured honestly: the FIRST runs the 1.4 coin-
@@ -1024,8 +1046,8 @@ try {
     if (rp?.gameId == null) throw new AuditRed("replay-live", "no game placement carries a gameId — nothing to script a replay window on");
     const gid = rp.gameId;
     const g = JSON.stringify(gid);
-    const runway = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + 60000; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === ${g} && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
-    if (runway !== true) throw new AuditRed("replay-live", `${gid}: no OPEN autoplay recording reached 240 cycles of runway within 60 s — the audit cannot script a replay window (the boot-attach open + the dwell launch law)`);
+    const runway = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + ${String(AUDIT_RUNWAY_WAIT_MS)}; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === ${g} && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, { awaitPromise: true });
+    if (runway !== true) throw new AuditRed("replay-live", `${gid}: no OPEN autoplay recording reached 240 cycles of runway within ${String(AUDIT_RUNWAY_WAIT_MS)} ms (AUDIT_RUNWAY_WAIT_MS) — the audit cannot script a replay window (the boot-attach open + the dwell launch law)`);
     const sealedRows = `JSON.parse(window.localStorage.getItem("arcade.rec.${gid}") || "[]").length`;
     const rowsBefore = await evalIn(sealedRows);
     await evalIn(`window.arcadeDebug.containment.injectFault(${g}, "l2 replay-live scripted fault")`);
@@ -1033,8 +1055,8 @@ try {
     if (rowsAfterFault !== rowsBefore + 1) throw new AuditRed("replay-live", `the scripted fault did not fault-seal exactly one live row for ${gid} (sealed rows ${String(rowsBefore)} -> ${String(rowsAfterFault)}) — no sealed evidence, nothing to replay`);
     const closed = await evalIn("window.arcadeDebug.recorder.state().faultClosed");
     if (!closed.includes(gid)) throw new AuditRed("replay-live", `the fault chain sealed the row but left no faultClosed marker for ${gid} (${JSON.stringify(closed)})`);
-    const lifted = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + 8000; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.gameId === ${g}) || {}; if (c.occupancy === "attract") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 100); }; poll(); })`, { awaitPromise: true });
-    if (lifted !== true) throw new AuditRed("replay-live", `${rp.volumeId} never lifted back to attract within 8 s of the scripted fault — main's occupiedFor gate (occupancy === "patron-autoplay") keeps replay entry refused`);
+    const lifted = await evalIn(`new Promise((resolve) => { const deadline = Date.now() + ${String(AUDIT_LIFT_WAIT_MS)}; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.gameId === ${g}) || {}; if (c.occupancy === "attract") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 100); }; poll(); })`, { awaitPromise: true });
+    if (lifted !== true) throw new AuditRed("replay-live", `${rp.volumeId} never lifted back to attract within ${String(AUDIT_LIFT_WAIT_MS)} ms (AUDIT_LIFT_WAIT_MS) of the scripted fault — main's occupiedFor gate (occupancy === "patron-autoplay") keeps replay entry refused`);
     if ((await evalIn(`window.arcadeDebug.replay.enter(${g})`)) !== true) throw new AuditRed("replay-live", `replay.enter("${gid}") refused on the fault-sealed row — the scripted window never opened (a stale refusal? the ring read? the exclusion gate?)`);
     const faceHash = () => evalIn(`window.arcadeDebug.instances.get(${g}).stateHash()`);
     const h1 = await faceHash();

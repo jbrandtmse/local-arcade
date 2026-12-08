@@ -343,8 +343,17 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     assert.deepEqual(submit1, { sent: true, status: 200 }, "the room's OWN client POSTed the clean row through the façade (same-origin, ruling 5)");
 
     // Fault through the room's own law — the l2 replay-live runway idiom.
-    const runway = await cdp.evaluate(`new Promise((resolve) => { const deadline = Date.now() + 60000; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === "moon-patrol" && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, s, { awaitPromise: true });
-    assert.equal(runway, true, "no OPEN autoplay row reached 240 cycles of runway — the l2 fault law needs the live dwell (l2-audit.mjs:974)");
+    // Story 3.9 CI rework iteration 2: the awaited in-page allowance rides
+    // a NAMED constant — the tools/browser/cdp.test.ts ceiling walk now
+    // REJECTS bare `Date.now() + <digits>` in the in-page long-poll class
+    // (the class the wake-room-qa:235 runway carried when CI run
+    // 47951715471 killed it; an in-page wait can never outlive DW-144's
+    // 120 s per-command ceiling anyway). Value byte-unchanged: this leg
+    // passed on the 60 s budget at the runner (green evidence), so only
+    // the spelling moved; the 240-cycle predicate is untouched.
+    const LOOP_QA_RUNWAY_WAIT_MS = 60_000;
+    const runway = await cdp.evaluate(`new Promise((resolve) => { const deadline = Date.now() + ${String(LOOP_QA_RUNWAY_WAIT_MS)}; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === "moon-patrol" && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`, s, { awaitPromise: true });
+    assert.equal(runway, true, `no OPEN autoplay row reached 240 cycles of runway within ${String(LOOP_QA_RUNWAY_WAIT_MS)} ms — the l2 fault law needs the live dwell (the replay-live leg of tools/l2-audit.mjs)`);
     const rowsBefore = await cdp.evaluate('JSON.parse(window.localStorage.getItem("arcade.rec.moon-patrol") || "[]").length', s);
     await cdp.evaluate('window.arcadeDebug.containment.injectFault("moon-patrol", "loop-qa scripted fault")', s);
     await waitPage(`window.arcadeDebug.claimCheck.view(${vg}).row.fault != null`, 15_000, "the fault-sealed row becomes the offer (AD-26 fault-sealing: the marker IS the evidence)");

@@ -26,7 +26,8 @@
 //  FIRST sealed offer is the 6-tick attract row with ONE sample at tick 0,
 //  which re-derives bit-identically under ANY gate posture (QA GAP finding:
 //  a pulse-throttled gate left that row green — the purity claim was
-//  vacuous on it). The Patron autoplay row (~240 ticks, samples every 40)
+//  vacuous on it). The Patron autoplay row (the whole run to its gameEnded
+//  seal — end tick pinned by tools/runner-clock.test.ts — samples every 40)
 //  is the non-vacuous witness. This is CAP-18's scoped guarantee executed
 //  on live bytes (the slept-through superset stays the spec's STATED matrix
 //  row — no fake green here; a run that DID sleep is exactly the test-1
@@ -49,8 +50,10 @@ import { createServer } from "vite";
 
 import { discoverBrowser, launch } from "./browser/chrome.mjs";
 import { CdpClient } from "./browser/cdp.mjs";
+import { PATRON_FIRST_RUN_END_TICKS, runnerAllowanceMs } from "./runner-clock.mjs";
 import { cabinetPlacements, placementGeometry } from "../core/room/cabinets.ts";
 import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
+import { ATTRACT_DWELL_TICKS } from "../core/patrons/scheduler.ts";
 import { IDLE_PULSE_PERIOD_TICKS, NEAR_RADIUS_M } from "../core/tuning.ts";
 import { BUNDLE_REF } from "../generated/build-identity.ts";
 import type { RunRecording } from "../core/recorder.ts";
@@ -64,6 +67,28 @@ const placement = cabinetPlacements.find((p) => p.gameId != null)!;
 const GAME = placement.gameId!;
 const VID = placement.volumeId;
 const geom = placementGeometry(placement.slotId, placement.cabinetType);
+
+// ---- iteration-2 wall allowances (Story 3.9 CI rework, DW-104/47951715471
+// citation) -------------------------------------------------------------
+// Every wait below OBSERVES TICK progress, so its wall figure is DERIVED
+// from the pinned runner-class tick floor (tools/runner-clock.mjs:
+// RUNNER_CLASS_MIN_TICKS_PER_SEC = 2.5, pinned and re-measured by
+// tools/runner-clock.test.ts): CI run 47951715471's two attempts measured
+// the live room advancing at ~2.5-3 ticks/s on the 2-core class — the
+// bare in-page `90000` runway died at both (leg 179) and the twice-widened
+// 480_000 span wait timed out in waitPage. Boot-phase waits keep riding
+// ENTRY_TIMEOUT_MS (iteration-1's law, byte-untouched below). Node-side
+// waitPage only: an awaited IN-PAGE long-poll can never outlive DW-144's
+// 120 s per-command response ceiling (cdp.mjs RESPONSE_TIMEOUT_MS), and a
+// floor-derived figure can — the tools/browser/cdp.test.ts ceiling walk's
+// second arm now forbids the bare in-page `Date.now() + <literal>` class
+// outright, so it cannot come back. Wall-clock allowance ONLY: the
+// 240-cycle runway predicate, the span bar, the culling/wake/audio/chair
+// asserts and the hash/CLI comparisons are byte-untouched.
+const RUNWAY_CYCLES = 240; // the semantic bar (the emitted predicate below carries this same constant — one source, no drift)
+const RUNWAY_WAIT_MS = runnerAllowanceMs(ATTRACT_DWELL_TICKS + RUNWAY_CYCLES, IDLE_PULSE_PERIOD_TICKS); // dwell launch (scheduler.ts:363) + the 240-cycle bar + one pulse of margin
+const LIFT_WAIT_MS = runnerAllowanceMs(2 * IDLE_PULSE_PERIOD_TICKS); // the fault chain's lift back to attract, at the same floor
+const SPAN_WAIT_MS = runnerAllowanceMs(ATTRACT_DWELL_TICKS + PATRON_FIRST_RUN_END_TICKS, 2 * IDLE_PULSE_PERIOD_TICKS); // boot attract dwell + the first Patron autoplay run to its gameEnded seal (re-measured headless by tools/runner-clock.test.ts, AD-4) + margin
 
 /** Far+blind pose: 10 m BEHIND the cabinet center, facing 180° away —
  * planar distance 10 > NEAR_RADIUS_M AND cosBearing = -1 (the boot tier's
@@ -176,7 +201,15 @@ async function hashWindow(
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the Cabinet — hash frozen except at the shared pulse; approach wakes the SAME tick; the cone leg wakes at 10 m; the audio chain rows ride the SAME decision; a seated machine is never gated; the replay face advances THROUGH culling at system tier", {
-  timeout: 420_000,
+  // Outer budget DERIVED (the test-2 / SMOKE_LEG idiom): the boot shape
+  // launch() 20 s + arcadeDebug 30 s + ENTRY_TIMEOUT_MS, plus the two
+  // tick-derived waits (RUNWAY_WAIT_MS, LIFT_WAIT_MS), plus a body
+  // allowance for the teleports/samplers/taps/replay window. Iteration 2
+  // (Story 3.9 CI rework): the old 420_000 rode the same 90 s in-page
+  // runway that CI run 47951715471 killed (leg 179, 423 s) — the runner
+  // class spends wall on TICKS, so the outer figure follows the derived
+  // waits, never a hand widening.
+  timeout: 20_000 + 30_000 + ENTRY_TIMEOUT_MS + RUNWAY_WAIT_MS + LIFT_WAIT_MS + 120_000,
   skip: haveBrowser ? false : "loud skip: no Chrome binary on the standard paths or ARCADE_CHROME — the wake law's room tier needs the live room",
 }, async () => {
   const { vite, browser, cdp, s, waitPage } = await bootRoom();
@@ -231,9 +264,19 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
     // fault-seal leg below needs a live OPEN autoplay row with 240 ticks
     // of runway; the dwell launch law gives it unattended after stand-up
     // (the seated window above held the launch gate !seatedAt open — now
-    // the Patron claims and the clock starts).
-    const runway = await ev(`new Promise((resolve) => { const deadline = Date.now() + 90000; const poll = () => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === ${JSON.stringify(GAME)} && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; if (age >= 240) resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 250); }; poll(); })`);
-    assert.equal(runway, true, "no OPEN autoplay row reached 240 cycles of runway within 90 s — the fault law has no live row to seal");
+    // the Patron claims and the clock starts). Iteration-2 re-anchor
+    // (Story 3.9 CI rework): the wait is node-side and the budget rides
+    // the tick law — ATTRACT_DWELL_TICKS (600, the launch gate at
+    // scheduler.ts:363) + the 240-cycle bar + one pulse of margin, at the
+    // pinned runner-class floor (the bare in-page 90000 died at both
+    // attempts of CI run 47951715471; ~2.5-3 ticks/s on the 2-core class
+    // cannot land 840+ ticks in 90 s). The `age >= 240` predicate is
+    // byte-identical; only the allowance moved.
+    await waitPage(
+      `(() => { const d = window.arcadeDebug; const runs = d.recorder.state().open.filter((r) => r.gameId === ${JSON.stringify(GAME)} && r.mode === "autoplay"); const r = runs[runs.length - 1]; const age = r == null ? -1 : d.loop.tickCount - r.openTick; return age >= ${String(RUNWAY_CYCLES)}; })()`,
+      RUNWAY_WAIT_MS,
+      `an OPEN autoplay row reaching ${String(RUNWAY_CYCLES)} cycles of runway (derived budget ${String(RUNWAY_WAIT_MS)} ms at the pinned runner-class floor) — the fault law has no live row to seal`,
+    );
 
     // --- AC6(i): far+blind sleeps it. ---
     const fb = farBlind();
@@ -329,8 +372,15 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
     await ev(`window.arcadeDebug.containment.injectFault(${gQ}, "wake-room-qa scripted fault")`);
     const rowsAfter = (await ev(`JSON.parse(window.localStorage.getItem("arcade.rec.${GAME}") || "[]").length`)) as number;
     assert.equal(rowsAfter, rowsBefore + 1, "the scripted fault fault-sealed exactly one live row (the l2 replay-live census posture — sleep opened/sealed nothing beside it, Decided 3)");
-    const lifted = await ev(`new Promise((resolve) => { const deadline = Date.now() + 8000; const poll = () => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.gameId === ${gQ}) || {}; if (c.occupancy === "attract") resolve(true); else if (Date.now() > deadline) resolve(false); else setTimeout(poll, 100); }; poll(); })`);
-    assert.equal(lifted, true, "the fault law lifted the Cabinet back to attract within 8 s (main's occupiedFor gate keeps replay entry refused until then)");
+    // Same re-anchor as the runway above: the fault chain's lift is a
+    // TICK fact (the scheduler re-arms), so the allowance rides the
+    // runner-class clock — two shared-pulse periods of headroom at the
+    // floor; the occupancy predicate is byte-identical.
+    await waitPage(
+      `(() => { const c = window.arcadeDebug.scheduler.state().cabinets.find((c) => c.gameId === ${gQ}) || {}; return c.occupancy === "attract"; })()`,
+      LIFT_WAIT_MS,
+      "the Cabinet lifting back to attract after the scripted fault (main's occupiedFor gate keeps replay entry refused until then)",
+    );
     assert.equal((await ev(`window.arcadeDebug.replay.enter(${gQ})`)), true, "replay.enter opened the window on the fault-sealed row (a stale refusal? the ring read? the exclusion gate?)");
     const face1 = (await ev(`window.arcadeDebug.instances.get(${gQ}).stateHash()`)) as string;
     await sleep(400);
@@ -419,15 +469,24 @@ test("Story 3.14 room tier (DW-35's second arm, EXECUTED): a webglcontextlost fi
 });
 
 test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live session (the visitor NEVER teleports — the wake advance flag is SAMPLED TRUE across the whole session) seals a CLEAN row whose samples span at least one pulse period and whose bytes the SHIPPED CLI reproduces — exit 0, every recorded hash matched at its tick (CAP-18's scoped guarantee executed, not asserted; the span bar is the QA GAP cure for the vacuous one-sample attract row)", {
-  // Timing budgets re-proportioned after CI run 47509186744: the span-bar
-  // waitPage below blew its old 240_000 ms allowance on the runner (leg
-  // duration 253_385 ms; the same leg runs ~183 s locally — CI Chrome legs
-  // run ~1.4x slower than this machine). The test budget must clear the
-  // widened waits with margin: 700_000 > 480_000 span wait + 120_000 CLI
-  // re-drive cap + boot. Wall-clock allowance only — every semantic
-  // constant (span-bar threshold, 50 ms sampler cadence, the CLI repro
-  // asserts) is untouched; the ruling-18 bite does not weaken.
-  timeout: 700_000,
+  // Iteration-2 derivation (Story 3.9 CI rework, DW-104 runner-class
+  // citation): the span-bar wait rides the TICK law, not a third
+  // widening. The first CLEAN offer that can satisfy the bar is the FIRST
+  // Patron autoplay run — the boot attract row is sealed at launch
+  // (scheduler.ts launch(); the 6-tick one-sample row the QA GAP found
+  // cannot carry the span), and the autoplay row seals at its canonical
+  // end: ATTRACT_DWELL_TICKS (the dwell launch law) + PATRON_FIRST_RUN_
+  // END_TICKS (headless re-measurement, tools/runner-clock.test.ts) at
+  // the pinned runner-class floor of tools/runner-clock.mjs. CI run
+  // 47951715471 timed the 480_000 second widening out at both attempts —
+  // the measured ~2.5-3 ticks/s class cannot land the offer's ~10_000
+  // ticks inside 480 s. Outer budget = boot (the launch()+arcadeDebug+
+  // ENTRY_TIMEOUT_MS shape test 2 derives) + the span wait + the CLI
+  // re-drive cap (spawnSync timeout: 120_000) + body allowance.
+  // Wall-clock only — the span-bar predicate, the 50 ms sampler cadence
+  // and the CLI repro asserts are byte-untouched; the ruling-18 bite
+  // does not weaken.
+  timeout: 20_000 + 30_000 + ENTRY_TIMEOUT_MS + SPAN_WAIT_MS + 120_000 + 60_000,
   skip: haveBrowser ? false : "loud skip: no Chrome binary — the purity leg re-drives a live sealed row through tools/replay.mjs",
 }, async () => {
   const { vite, browser, cdp, s, waitPage } = await bootRoom();
@@ -459,12 +518,17 @@ test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live se
     );
     await waitPage(
       `(() => { const r = window.arcadeDebug.claimCheck.view(${vidQ}).row; return r != null && r.fault === undefined && r.stateHashes.length >= 2 && r.stateHashes[r.stateHashes.length - 1].tick - r.stateHashes[0].tick >= ${String(IDLE_PULSE_PERIOD_TICKS)}; })()`,
-      // CI run 47509186744 timed this wait out on the runner (leg duration
-      // 253_385 ms against the old 240_000; ~183 s locally — CI Chrome legs
-      // run ~1.4x slower). 480_000 is runner headroom ONLY: the SPAN BAR
-      // predicate below (>= one IDLE_PULSE_PERIOD_TICKS) is the semantic
+      // Iteration-2 (Story 3.9 CI rework): DERIVED budget — the dwell
+      // launch law (ATTRACT_DWELL_TICKS) plus the first Patron autoplay
+      // run's measured end tick (PATRON_FIRST_RUN_END_TICKS, re-measured
+      // headless in tools/runner-clock.test.ts; this run's seal is the
+      // first CLEAN offer the span bar can accept) at the pinned runner-
+      // class tick floor (tools/runner-clock.mjs). The old bare 480_000
+      // was a hand widening that the measured 2-core rate cannot reach
+      // (CI run 47509186744, then 47951715471 — both attempts). The SPAN
+      // BAR predicate (>= one IDLE_PULSE_PERIOD_TICKS) is the semantic
       // bar and is byte-untouched.
-      480_000,
+      SPAN_WAIT_MS,
       "a sealed CLEAN offer whose recorded samples span >= one IDLE_PULSE_PERIOD_TICKS (the Patron autoplay row — the QA GAP-cure span bar: the first 6-tick attract offer carries one sample at tick 0 and re-derives under any gate posture, so it can never carry this claim)",
     );
     await cdp.evaluate(`window.__qaWakeStop()`, s);

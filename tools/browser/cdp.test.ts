@@ -123,30 +123,67 @@ test("connect() resolves only after the socket OPENS (a dial failure rejects, ne
 // reddens wedging, never healthy slowness) yet finite (so a wedge reddens
 // naming its command instead of parking the gate).
 
-test("DW-144 deadline law, both directions: RESPONSE_TIMEOUT_MS rides the imported entry law it must outlive (ENTRY_TIMEOUT_MS — the shipped ceiling the room-tier waits and their 90 s in-page runways ride) yet stays tight enough that a wedge reddens before an outer leg budget can time out anonymously; every awaited in-page budget under tools/ is DISCOVERED by walking for the budget grammar (the law, not a remembered three-file census) and must stay under the ceiling, in either spelling — plain digits or digit separators (mutation: grow a runway literal past the ceiling, in either spelling, and this pin reddens naming the site; planted probe: a fourth budget file anywhere under tools/ is discovered by the walk, never missed by a stale census). Interpolated budgets (Date.now() + ${CONST}, e.g. the l2-audit dwell release) are a manual class: they ride their own source constants, not literals the scan can read; CONNECT_OPEN_TIMEOUT_MS towers over the measured healthy loopback dial (78–789 ms observed at the Story 3.9 CI rework) yet stays inside launch()'s own 20 s port-file bound", () => {
+test("DW-144 deadline law, all directions: RESPONSE_TIMEOUT_MS rides the imported entry law it must outlive (ENTRY_TIMEOUT_MS — the shipped ceiling the room-tier boot waits ride) yet stays tight enough that a wedge reddens before an outer leg budget can time out anonymously; every bare `Date.now() + <digits>` budget site under tools/ is DISCOVERED by walking for the budget grammar (the law, not a remembered census) and must stay under the ceiling, in either spelling — plain digits or digit separators; AND (Story 3.9 CI rework iteration 2) an awaited IN-PAGE long-poll — the new-Promise `resolve` template whose body opens with its own deadline constant — may NEVER carry a bare wall literal at all: the class the wake-room-qa:235 runway still carried when CI run 47951715471 killed it (a tick-derived allowance is wider than this 120 s per-command ceiling by law, so such waits live node-side, and a short in-page bound interpolates a NAMED constant — the AUDIT_*_WAIT_MS / dwellMs class the second arm counts, anti-vacuous) (mutation: grow a bare deadline literal past the ceiling, or plant a bare in-page literal on the long-poll deadline, and the matching arm reddens naming the site; planted probe: a budget file anywhere under tools/ is discovered by the walk, never missed by a stale census — witness run: a tools/walk-probe-qa.test.ts carrying both grammars reddens BOTH arms, deleted after). CONNECT_OPEN_TIMEOUT_MS towers over the measured healthy loopback dial (78–789 ms observed at the Story 3.9 CI rework) yet stays inside launch()'s own 20 s port-file bound", () => {
   assert.ok(RESPONSE_TIMEOUT_MS > ENTRY_TIMEOUT_MS, `a response ceiling at or under the ${String(ENTRY_TIMEOUT_MS)} ms entry law would KILL a healthy runway wait mid-command (${String(RESPONSE_TIMEOUT_MS)} ms) — the deadline bounds wedges, not slow-but-alive browsers`);
-  assert.ok(RESPONSE_TIMEOUT_MS <= 120_000, `a response ceiling looser than 120 s crowds the tightest law-derived outer budget — the executed-smoke leg rides SMOKE_LEG_TIMEOUT_MS = 20 s + ENTRY_TIMEOUT_MS + 190 s = 300 s at tools/l2-audit.test.ts — and a wedge reds as an anonymous test timeout instead of naming its command (while every legitimate slow command stays under the floor law above, so the ceiling never bites healthy slowness) — mutation: loosen RESPONSE_TIMEOUT_MS past 120 s, or grow the runway literal at tools/wake-room-qa.test.ts past the ceiling, and this pin reddens`);
+  assert.ok(RESPONSE_TIMEOUT_MS <= 120_000, `a response ceiling looser than 120 s crowds the tightest law-derived outer budget — the executed-smoke leg rides SMOKE_LEG_TIMEOUT_MS = 20 s + ENTRY_TIMEOUT_MS + 190 s = 300 s at tools/l2-audit.test.ts — and a wedge reds as an anonymous test timeout instead of naming its command (while every legitimate slow command stays under the floor law above, so the ceiling never bites healthy slowness) — mutation: loosen RESPONSE_TIMEOUT_MS past 120 s, or grow a bare deadline literal past the ceiling, and this pin reddens`);
   assert.ok(CONNECT_OPEN_TIMEOUT_MS >= 15_000 && CONNECT_OPEN_TIMEOUT_MS < 20_000, `the connect ceiling must tower over the healthy dial yet stay inside launch()'s own 20 s port-file bound (${String(CONNECT_OPEN_TIMEOUT_MS)} ms)`);
   const HERE = path.dirname(fileURLToPath(import.meta.url));
-  const sites: string[] = [];
+  const sources: Array<{ p: string; src: string }> = [];
   const walkBudgets = (dir: string): void => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walkBudgets(p);
-      else if (/\.(mjs|cjs|js|ts)$/.test(e.name) && /Date\.now\(\) \+ \d[\d_]*/u.test(readFileSync(p, "utf8"))) sites.push(p);
+      else if (/\.(mjs|cjs|js|ts)$/.test(e.name)) sources.push({ p, src: readFileSync(p, "utf8") });
     }
   };
   walkBudgets(path.resolve(HERE, ".."));
-  assert.ok(sites.length >= 3, `the scan must DISCOVER the browser-tier awaited-budget files under tools/ — found ${String(sites.length)} (${sites.join(", ")}); if the budget grammar was renamed, fix the scan with it or this guard goes silently vacuous`);
-  for (const site of sites) {
-    const src = readFileSync(site, "utf8");
+  // Arm 1 (iteration 1 law, kept): every bare `Date.now() + <digits>`
+  // under tools/ — discovered, never remembered — stays under the
+  // per-command ceiling. After the iteration-2 re-anchor the in-page
+  // members of this class are gone (arm 2 forbids them), so what remains
+  // is the node-side poll idiom (the two l2-audit loop bounds) — the
+  // anti-vacuity floor moved from 3 files to 1 with that conversion, and
+  // arm 2's interpolated census is the load-bearing count now.
+  const bareSites = sources.filter(({ src }) => /Date\.now\(\) \+ \d[\d_]*/u.test(src));
+  assert.ok(bareSites.length >= 1, `the walk must DISCOVER the remaining bare-budget sites under tools/ (the node-side poll idiom at tools/l2-audit.mjs keeps two) — found ${String(bareSites.length)} (${bareSites.map((s) => s.p).join(", ")}); if the budget grammar was renamed, fix the scan with it or this guard goes silently vacuous`);
+  for (const { p, src } of bareSites) {
     let seen = 0;
     for (const m of src.matchAll(/Date\.now\(\) \+ (\d[\d_]*)/gu)) {
       seen += 1;
-      assert.ok(Number(m[1].replace(/_/gu, "")) < RESPONSE_TIMEOUT_MS, `${site}: an awaited in-page budget of ${m[1]} ms must stay under RESPONSE_TIMEOUT_MS (${String(RESPONSE_TIMEOUT_MS)} ms) — a grown wait would be cut mid-command and red as a fake wedge`);
+      assert.ok(Number(m[1].replace(/_/gu, "")) < RESPONSE_TIMEOUT_MS, `${p}: a budget literal of ${m[1]} ms must stay under RESPONSE_TIMEOUT_MS (${String(RESPONSE_TIMEOUT_MS)} ms) — a grown wait would be cut mid-command and red as a fake wedge`);
     }
-    assert.ok(seen > 0, `${site}: the budget scan found no Date.now() + <budget> site — a template drift would silence this witness`);
+    assert.ok(seen > 0, `${p}: the budget scan found no Date.now() + <budget> site — a template drift would silence this witness`);
   }
+  // Arm 2 (iteration 2 law): the awaited in-page long-poll preamble may
+  // only interpolate a named constant. A bare wall literal here is the
+  // exact shape that died (wake-room-qa:235's `+ 90000`, run 47951715471
+  // both attempts): the tick-law allowance (tools/runner-clock.mjs) can
+  // exceed RESPONSE_TIMEOUT_MS — the per-command ceiling would CUT the
+  // long-poll mid-command — and the widened figures belong node-side in
+  // waitPage, while short healthy-slowness bounds in-page (the l2 audit
+  // posture, green runner evidence) ride AUDIT_*_WAIT_MS / dwellMs.
+  // The interpolation must NAME an identifier (bare or String()-wrapped):
+  // digits inside ${...} are a bare wall literal wearing a costume, and
+  // arithmetic like ${5000 + dwellMs} is the reflowed-call class RE-3
+  // reddens at the boot anchor (mutation: interpolate ${60000} into a
+  // preamble and this arm reddens naming the site). Honest limit, same
+  // grammar-exactness as the boot anchor: a REFORMATTED preamble (renamed
+  // variable, inserted newline) evades this regex and lands in the
+  // manual-review class — bounded, not silent, because DW-144's own
+  // per-command deadline reddens any awaited in-page wait past
+  // RESPONSE_TIMEOUT_MS naming its command.
+  let inpageNamed = 0;
+  for (const { p, src } of sources) {
+    for (const m of src.matchAll(/new Promise\(\(resolve\) => \{ const deadline = Date\.now\(\) \+ ([^;]*);/gu)) {
+      const budget = m[1].trim();
+      assert.ok(
+        /^\$\{(?:[A-Za-z_$][A-Za-z0-9_$]*|String\([A-Za-z_$][A-Za-z0-9_$]*\))\}$/u.test(budget),
+        `${p}: an awaited in-page long-poll carries the bare-or-digit-interpolated wall budget \`Date.now() + ${budget}\` — the class that died at tools/wake-room-qa.test.ts in CI run 47951715471. A TICK-derived allowance exceeds the ${String(RESPONSE_TIMEOUT_MS)} ms per-command ceiling (it would be cut mid-long-poll and red as a fake wedge): move that wait node-side (the waitPage idiom, budget derived from tools/runner-clock.mjs), or interpolate a NAMED constant if the bound is a short healthy-slowness one (the AUDIT_*_WAIT_MS posture at tools/l2-audit.mjs) — planted-probe witness: tools/walk-probe-qa.test.ts with this preamble plus a bare literal reddens HERE naming the file`,
+      );
+      inpageNamed += 1;
+    }
+  }
+  assert.ok(inpageNamed >= 3, `the walk must DISCOVER the interpolated in-page allowance class (tools/l2-audit.mjs carries five — dwellMs + the four AUDIT_*_WAIT_MS — and tools/report-loop-qa.test.ts one) — found ${String(inpageNamed)}; if the long-poll preamble was renamed, fix the scan with it or this guard goes silently vacuous`);
 });
 
 test("DW-144 connect(): a socket that neither opens nor errors within the deadline REJECTS naming the url and CLOSES the half-dialled socket (a wedged browser must never park the caller); a late open after the red cannot resolve anything (settled guard)", { timeout: 20_000 }, async () => {

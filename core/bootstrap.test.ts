@@ -28,12 +28,17 @@ test("stack pins are exact (no ranges) and three/@types/three match", () => {
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ["@types/three", "typescript", "vite"]);
 });
 
-test("package.json scripts cover dev/build/typecheck/test/registry/depcheck/lint", () => {
+test("package.json scripts cover dev/build/typecheck/test/registry/depcheck/lint (mutation: point the test script anywhere else — back to a flat node --test line, or a typo — and this pin reddens; the witness runs the swap and the orchestrator's own pins at tools/run-tests.test.ts back the other direction)", () => {
   for (const script of ["dev", "build", "typecheck", "test", "registry", "depcheck", "lint"]) {
     assert.ok(pkg.scripts[script], `missing script: ${script}`);
   }
   assert.equal(pkg.scripts["typecheck"], "tsc --noEmit");
-  assert.ok(pkg.scripts["test"].includes("--test"));
+  // Story 3.9 CI rework iteration 2: `npm test` hands the census to the
+  // two-tier orchestrator so the browser-QA tier is never co-scheduled
+  // onto the runner's 2 cores; the --test flag now lives INSIDE the
+  // orchestrator — the body of the old `.includes("--test")` pin moved to
+  // tools/run-tests.test.ts (thin there is thin here).
+  assert.equal(pkg.scripts["test"], "node tools/run-tests.mjs");
 });
 
 test("lockfile is committed for a reproducible fresh install", () => {

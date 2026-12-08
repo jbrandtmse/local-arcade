@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "node tools/ledger-validate.mjs && node ci/layout-lint.mjs && node ci/character-lint.mjs && vite build && node ci/sealed-check.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"core/**/*.test.ts\" \"ci/**/*.test.ts\" \"tools/**/*.test.ts\" \"games/**/*.test.js\" \"services/**/*.test.ts\"",
+    "test": "node tools/run-tests.mjs",
     "registry": "node tools/gen-registry.mjs",
     "placements": "node tools/gen-placements.mjs",
     "cards": "node tools/gen-cards.mjs",
