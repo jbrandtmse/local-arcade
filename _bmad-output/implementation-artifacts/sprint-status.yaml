@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-20-2026 20:55
-last_updated: '12-08-2026 04:31'
+last_updated: '12-08-2026 07:10'
 project: local-arcade
 project_key: NOKEY
 tracking_system: file-system
@@ -69,7 +69,7 @@ development_status:
   3-6-the-sit-down-shell-two-standard-cabinets-equipped-per-manife: done
   3-7-the-l2-room-audit-whole-room-proof-and-the-numbers-that-make: done
   3-8-lifecycle-refurbish-and-remove-never-move: done
-  3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2: review
+  3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2: in-progress
   3-10-moon-patrol-reimplemented-to-the-standard: done
   3-11-run-recording-the-kernel-captures-every-run: done
   3-12-replay-headless-and-in-room-on-the-same-harness: done

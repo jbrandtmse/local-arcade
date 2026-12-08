@@ -81,8 +81,11 @@ const geom = placementGeometry(placement.slotId, placement.cabinetType);
 // waitPage only: an awaited IN-PAGE long-poll can never outlive DW-144's
 // 120 s per-command response ceiling (cdp.mjs RESPONSE_TIMEOUT_MS), and a
 // floor-derived figure can — the tools/browser/cdp.test.ts ceiling walk's
-// second arm now forbids the bare in-page `Date.now() + <literal>` class
-// outright, so it cannot come back. Wall-clock allowance ONLY: the
+// second arm reddens the bare in-page `Date.now() + <literal>` grammar as
+// written (a reflowed spelling of the same class lands in the
+// manual-review tier that same pin records — cost-bounded by DW-144's
+// 120 s per-command deadline, never a silent park). Wall-clock allowance
+// ONLY: the
 // 240-cycle runway predicate, the span bar, the culling/wake/audio/chair
 // asserts and the hash/CLI comparisons are byte-untouched.
 const RUNWAY_CYCLES = 240; // the semantic bar (the emitted predicate below carries this same constant — one source, no drift)
@@ -260,7 +263,7 @@ test("Story 3.14 room tier (DEFAULT posture, culling LIVE): far+blind sleeps the
     }
     assert.equal(await tapUntil(`window.arcadeDebug.seat.seatedAt(${vidQ}) === false`, 4), true, "E stands the Visitor back up (the seat cycle closes cleanly)");
 
-    // The autoplay runway (l2 replay-live idiom, l2-audit.mjs:974): the
+    // The autoplay runway (l2 replay-live idiom — the replay-live leg of l2-audit.mjs): the
     // fault-seal leg below needs a live OPEN autoplay row with 240 ticks
     // of runway; the dwell launch law gives it unattended after stand-up
     // (the seated window above held the launch gate !seatedAt open — now

@@ -17,9 +17,12 @@
 //
 // The arrangement: two node --test phases, run in order, never overlapping.
 // Phase 1 — the headless census at node's own default parallelism.
-// Phase 2 — the browser-QA tier, capped: at least 4 cores per live room,
-// so 1 on the 2-core class (never two on the same 2 cores) and 2 on an
-// 8-core dev box. Tier law, not a census: a test file belongs to the
+// Phase 2 — the browser-QA tier, capped so two live rooms never share a
+// small runner: one room wants roughly 4 cores to advance near the entry
+// law's rate, so the cap is max(1, floor(cores/4)) — 1 on the 2-core class
+// (serialized: prevention, not a rate promise) and 2 on an 8-core dev box
+// (the witnessed healthy posture). Tier law, not a census: a test file
+// belongs to the
 // browser-QA tier when its source imports the browser launch seam — a
 // specifier ending in chrome.mjs (discoverBrowser/launch); a co-located
 // pin for the law lives at tools/run-tests.test.ts. Any extra args to
