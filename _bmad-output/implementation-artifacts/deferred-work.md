@@ -942,3 +942,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 | severity: low | fix-risk: low | footprint: in-story
 - evidence: cdp-qa wedged/killed legs ride timeout 90_000 while default-capped send() runs 120 s; only a double-wedge reaches it, today no leg sits exposed
 - 2026-12-07T23:14:15Z status=wontfix-accepted owner=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 by=cr note=reopen_if=a cdp-qa real-browser leg reds as test timed out while a send() deadline would have named the command
+
+### DW-147: allowance asymmetry: tools/l2-audit.mjs AUDIT_*_WAIT_MS and tools/report-loop-qa.test.ts LOOP_QA_RUNWAY_WAIT_MS still bound the same 240-cycle/occupancy predicates that wake-room-qa re-anchored to 384 s / 96 s
+- source: 3-9-implement-4 | severity: med | fix-risk: med | footprint: tools/l2-audit.mjs + tools/report-loop-qa.test.ts
+- evidence: at the pinned RUNNER_CLASS_MIN_TICKS_PER_SEC=2.5 floor a 240-tick runway needs >=96 s, so a 60 s in-page bound is under-provisioned in principle; those legs stayed runner-green in run 47951715471 because their rows were already mature when the wait began (only wake-room-qa's gated-launch leg starts a fresh clock)
+- 2026-12-08T04:22:50Z status=routed owner=burndown by=harvest note=settles on evidence, not code: the CI rerun under the cap-1 browser tier (run 47951715471's successor) plus ONE scheduled room-regression run. If either reddens, the fix direction is moving those waits node-side with budgets from tools/runner-clock.mjs (the iteration-2 idiom). Re-open the 3.9 spec only on a red, not on the asymmetry itself.
+
+### DW-148: AGENTS.md 'Running and verifying' still documents the flat node --test glob census; npm test is now the two-phase orchestrator (headless census first, browser-QA tier capped at max(1,floor(cores/4)))
+- source: 3-9-implement-4 | severity: low | fix-risk: low | footprint: AGENTS.md 'Running and verifying'
+- evidence: tools/run-tests.mjs docstring is the accurate text; the census is now 108 test files = 101 headless + 7 browser-tier, and the agent-facing run contract in AGENTS.md names a command that no longer exists
+- 2026-12-08T04:23:05Z status=routed owner=burndown by=harvest note=AGENTS.md is a root file and the owner applies root-file edits on the lead's order (owner ruling earlier in this epic) — the lead will put the one-line replacement on the epic-close decision sheet rather than edit it. Not a defect: a documentation-drift row.
