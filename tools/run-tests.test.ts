@@ -58,7 +58,7 @@ test("the concurrency law: the browser-QA tier runs ONE live-room suite at a tim
   assert.equal(browserTierConcurrency(2), 1, "2-core runner class: one live room at a time (the run 47951715471 class — both attempts measured ~2.5-3 ticks/s with the tier shared)");
   assert.equal(browserTierConcurrency(4), 1, "4 cores is not yet two 4-core live rooms");
   assert.equal(browserTierConcurrency(8), 1, "8-core dev box: cap 2 was measured UNSOUND — two co-running live audits measured 19.7/21.1 fps against FRAMERATE_FLOOR_FPS=24 (2026-12-08 smoke forensics); cores do not buy live-room slots");
-  assert.equal(browserTierConcurrency(16), 1, "even a 16-core box serializes the tier — the cap law is the constant, not a cores/4 scale (the tier's own hermetic arm may still run its audits concurrently INSIDE one suite; that is that suite's law, not the tier's)");
+  assert.equal(browserTierConcurrency(16), 1, "even a 16-core box serializes the tier — the cap law is the constant, not a cores/4 scale (a member suite — l2-audit-qa's hermetic arm — may still run its audits concurrently INSIDE its own suite; that is that suite's law, not the tier's)");
   assert.equal(headlessConcurrency(2), 2, "the headless census rides the node default the old single-line script got");
   assert.ok(browserTierConcurrency(os.availableParallelism()) >= 1 && headlessConcurrency(os.availableParallelism()) >= 1, "both caps are finite and at least 1 on THIS box");
 });

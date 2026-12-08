@@ -96,25 +96,31 @@ test("boot-wait anchor: EVERY room-tier control-wait budget in tools/ IS the ent
 // room SUITE at a time) bounds the scheduling half at the tier, while one
 // suite's own in-suite concurrency rides that suite's law. The window
 // duration, the imported floor and the citation grammar are the leg's
-// byte-stable law. Witness limit, stated honestly: this pin is a source-
-// grammar anchor (the boot-wait-anchor idiom) — a gutted discard that left
-// the pinned substrings in order would pass it; the executed smoke leg
-// (spawned real-browser audit over real dist/) is the semantic side, and
-// the citation arms below keep the citation witnessed even on a dist-less
-// runner where the smoke leg loud-skips.
+// byte-stable law. Witness division, stated honestly: this pin is a
+// source-grammar anchor (the boot-wait-anchor idiom) — on its own a gutted
+// discard that left the pinned substrings in order would pass it; the
+// semantic side is the leg's OWN settleMs guard in tools/l2-audit.mjs
+// (the MEASURED settle elapsed must reach the named window — every audit
+// run, incl. the executed smoke leg below, reddens the framerate leg
+// itself if the discard stops running), and the citation arms below keep
+// the citation witnessed even on a dist-less runner where the smoke leg
+// loud-skips.
 
-test("framerate warmup anchor: the framerate leg discards FRAMERATE_WARMUP_MS (a named constant >= 250 ms, never an in-script digit) of rAF frames BEFORE its 2000 ms count opens, the 2000 ms window, the fps >= FRAMERATE_FLOOR_FPS pass bar and the measured-fps-vs-floor citation grammar stay — the citation pinned in the SOURCE so a dist-less runner witnesses it too (mutation: delete the settle wrapper — the settle-window EXISTENCE arm reddens, observed 'the leg opens its settle window before any measured rAF count'; an in-script reorder that opens the count before the settle setup reddens the ordering arm; strip 'vs floor' from the citation and the citation arm reddens)", () => {
+test("framerate warmup anchor: the framerate leg discards FRAMERATE_WARMUP_MS (a named constant >= 250 ms, never an in-script digit) of rAF frames BEFORE its 2000 ms count opens, the 2000 ms window, the fps >= FRAMERATE_FLOOR_FPS pass bar and the measured-fps-vs-floor citation grammar stay, and the leg carries its own EXECUTABLE settleMs >= FRAMERATE_WARMUP_MS guard — the citation pinned in the SOURCE so a dist-less runner witnesses it too (mutation: delete the settle wrapper — the settle-window EXISTENCE arm reddens, observed 'the leg opens its settle window before any measured rAF count'; an in-script reorder that opens the count before the settle setup reddens the ordering arm; strip 'vs floor' from the citation and the citation arm reddens; gut the settle wiring while every pinned substring stays in place — this anchor stays green BY DESIGN and the EXECUTED smoke leg below reddens at the settleMs guard, the pair closes the class from both sides)", () => {
   const src = readFileSync(AUDIT, "utf8");
   const warm = /const FRAMERATE_WARMUP_MS = (\d+);/u.exec(src);
   assert.ok(warm != null, "the settle window is a NAMED constant (the AUDIT_*_WAIT_MS posture), not an in-script digit");
   assert.ok(Number(warm[1]) >= 250, `FRAMERATE_WARMUP_MS must span boot/settle noise — got ${String(warm[1])} ms`);
+  assert.equal((src.match(/performance\.now\(\) \+ \$\{String\(FRAMERATE_WARMUP_MS\)\}/gu) ?? []).length, 1, "the settle-window grammar stays UNIQUE — the ordering arm compares first occurrences and a second site would let it pair the wrong pair");
   const warmAt = src.indexOf("performance.now() + ${String(FRAMERATE_WARMUP_MS)}");
   assert.ok(warmAt >= 0, "the leg opens its settle window before any measured rAF count");
+  assert.equal((src.match(/performance\.now\(\) - t0 < 2000/gu) ?? []).length, 1, "the 2000 ms count grammar stays UNIQUE — the window pin and the ordering arm must pair the right sites (mutation: copy the count grammar into another leg and this arm reddens naming the duplication)");
   const measureAt = src.indexOf("performance.now() - t0 < 2000");
   assert.ok(measureAt >= 0, "the measured window stays 2000 ms — the leg's pass law does not move");
   assert.ok(warmAt < measureAt, "the warmup precedes the count — an in-script reorder that opens the count before the settle setup reddens HERE");
   assert.match(src, /fps >= FRAMERATE_FLOOR_FPS/u, "the pass bar stays the imported tuning floor (DW-104 owner seat — this leg may not reroll it)");
-  assert.ok(src.includes("`measured ${fps.toFixed(1)} fps"), "the citation stays in the measured-fps grammar (green and red arms)");
+  assert.match(src, /settleMs >= FRAMERATE_WARMUP_MS/u, "the leg EXECUTABLY refuses a gutted discard: settleMs is the MEASURED settle elapsed, and the shipped leg itself reddens if the discard stops running — that is what makes the executed smoke leg the semantic witness (mutation: gut the settle wiring keeping the grammar, and the executed-smoke leg below reddens at this guard while this anchor stays green)");
+  assert.ok(src.includes("`measured ${fps.toFixed(1)} fps"), "the citation stays in the measured-fps grammar (green and red arms each carry it — each stripped alone reddens the arm or the smoke regex)");
   assert.ok(src.includes("vs floor ${String(FRAMERATE_FLOOR_FPS)}"), "the green citation names the floor it measured against (mutation: strip 'vs floor' and this arm reddens — headless, unlike the executed-smoke regex that loud-skips without dist/browser)");
 });
 
@@ -178,7 +184,7 @@ test("executed smoke: --quick runs the boot/posture/framerate/screenshot/ax legs
     assert.ok(run.stdout.includes(`l2-audit: ${leg}:`), `the ${leg} leg cited its measurement`);
   }
   assert.match(run.stdout, /L2 GREEN — 5 legs \(quick smoke subset\)/u, "the quick census executed exactly the five expected legs");
-  assert.match(run.stdout, /measured .* fps .* vs floor 24/u, "the framerate row carries its measured number");
+  assert.match(run.stdout, /measured .* fps .* after \d+ ms discarded, settled \d+ ms\) vs floor 24/u, "the framerate row carries its measured number, the discarded window and the MEASURED settle elapsed (mutation: drop the settled figure from the green citation and this regex reddens — the settle guard above makes a gutted discard red the leg itself)");
   assert.match(run.stdout, /headless.*node/u, "every measurement names its environment");
 });
 

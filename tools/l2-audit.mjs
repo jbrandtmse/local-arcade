@@ -86,12 +86,17 @@ const AUDIT_LIFT_WAIT_MS = 8_000; // replay-live: the fault chain lifts the Cabi
 // Story 3.9 smoke rework iteration 3: the framerate leg discards this many
 // ms of rAF frames BEFORE its 2000 ms count opens — boot/settle frames (GL
 // warm-up, first-paint scheduling) must never sit inside the measured
-// window (the measured class sits 2-5 fps under the floor whenever a
-// second live renderer co-runs OR the window opens mid page-settle — the
-// settle component is closed here, the tier-scheduling component in
-// tools/run-tests.mjs). The window duration, the FRAMERATE_FLOOR_FPS pass
-// bar and the fps citation are the leg's byte-stable law; only the discard
-// window is new.
+// window. The measured class (2026-12-08 smoke forensics): two live
+// renderers co-running under npm-test load fell to 19.7/21.1 fps against
+// the floor of 24, while the same pair on an idle box holds 26.2-26.4 —
+// the under-floor class rides the loaded co-run, and a count opened mid
+// page-settle; never co-scheduling live-room suites at the tier
+// (tools/run-tests.mjs, cap 1) closes the scheduling half, this window
+// closes the settle half. The 2000 ms count, the FRAMERATE_FLOOR_FPS pass
+// bar and the measured-fps-vs-floor citation GRAMMAR are the leg's stable
+// law; the discard window (and the citation's settle wording) is new, and
+// the leg itself refuses a discard that did not run (the settleMs guard
+// below) so the executed smoke and every audit run witness the discard.
 const FRAMERATE_WARMUP_MS = 600;
 
 // --- args (usage grammar: exit 2; the CHECKS run in main() — importing this
@@ -574,11 +579,14 @@ try {
 
   // ---- framerate ----
   await leg("framerate", async () => {
-    const fps = await evalIn(`new Promise((resolve) => { const warmUntil = performance.now() + ${String(FRAMERATE_WARMUP_MS)}; const settle = () => { if (performance.now() < warmUntil) requestAnimationFrame(settle); else { let n = 0; const t0 = performance.now(); const step = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(step); else resolve(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(step); } }; requestAnimationFrame(settle); })`, { awaitPromise: true });
-    if (!(fps >= FRAMERATE_FLOOR_FPS)) {
-      throw new AuditRed("framerate", `measured ${fps.toFixed(1)} fps over 2000 ms after a ${String(FRAMERATE_WARMUP_MS)} ms discarded settle window — under the configured floor FRAMERATE_FLOOR_FPS=${String(FRAMERATE_FLOOR_FPS)} (core/tuning.ts)`);
+    const { fps, settleMs } = await evalIn(`new Promise((resolve) => { const warmStart = performance.now(); const warmUntil = performance.now() + ${String(FRAMERATE_WARMUP_MS)}; const settle = () => { if (performance.now() < warmUntil) requestAnimationFrame(settle); else { let n = 0; const t0 = performance.now(); const step = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(step); else resolve({ fps: n / ((performance.now() - t0) / 1000), settleMs: t0 - warmStart }); }; requestAnimationFrame(step); } }; requestAnimationFrame(settle); })`, { awaitPromise: true });
+    if (!(settleMs >= FRAMERATE_WARMUP_MS)) {
+      throw new AuditRed("framerate", `the discarded settle window measured ${String(Math.round(settleMs))} ms — below FRAMERATE_WARMUP_MS=${String(FRAMERATE_WARMUP_MS)}: the rAF count must not open before the discard has actually elapsed (a gutted discard is a RED leg here, not a silent re-open of the settle-noise class)`);
     }
-    return `measured ${fps.toFixed(1)} fps (rAF count over 2000 ms after ${String(FRAMERATE_WARMUP_MS)} ms discarded) vs floor ${String(FRAMERATE_FLOOR_FPS)} — measured@${env}`;
+    if (!(fps >= FRAMERATE_FLOOR_FPS)) {
+      throw new AuditRed("framerate", `measured ${fps.toFixed(1)} fps over 2000 ms after a ${String(FRAMERATE_WARMUP_MS)} ms discarded settle window (settled ${String(Math.round(settleMs))} ms) — under the configured floor FRAMERATE_FLOOR_FPS=${String(FRAMERATE_FLOOR_FPS)} (core/tuning.ts)`);
+    }
+    return `measured ${fps.toFixed(1)} fps (rAF count over 2000 ms after ${String(FRAMERATE_WARMUP_MS)} ms discarded, settled ${String(Math.round(settleMs))} ms) vs floor ${String(FRAMERATE_FLOOR_FPS)} — measured@${env}`;
   });
 
   // ---- screenshot-proxy ----
