@@ -26,7 +26,7 @@
 
 import type { StoragePort } from "./storage.ts";
 import { BOB_AMPLITUDE } from "./player.ts";
-import { AIM_MULTIPLIER_REFERENCE as AIM_REF_TUNING, BOB_PRESET_LOW_DIVISOR as BOB_LOW_TUNING, TEMPO_CALM_EVERY_N as CALM_N_TUNING } from "./tuning.ts";
+import { AIM_MULTIPLIER_REFERENCE as AIM_REF_TUNING, BOB_PRESET_LOW_DIVISOR as BOB_LOW_TUNING, BANTER_CUE_GAIN as BANTER_CUE_TUNING, TEMPO_CALM_EVERY_N as CALM_N_TUNING } from "./tuning.ts";
 
 // --- the key (AD-16: anonymous identity lives under arcade.*) --------------
 export const SETTINGS_KEY = "arcade.settings.v1";
@@ -61,6 +61,16 @@ export interface SettingsRows {
   fov: number;
   vignette: boolean;
   calmCabinets: boolean;
+  /** Story 3.17 (UX-DR9): banter cue loudness, a 0..1 gain FACTOR (the
+   * audio-side rows are gains, not the 0..100 master percent — the manager
+   * multiplies this row by tuning's BANTER_CUE_GAIN). 0 = fully muted, the
+   * cue chain goes silent; the sheet keeps painting. */
+  banterVolume: number;
+  /** Story 3.17 (AD-24/FR-4): diegetic banter subtitles ON paints fired
+   * lines on the Cabinet-side banter signs. OFF gates ONLY the paint —
+   * the cue still sounds, the hold still drains, nothing else shifts (the
+   * composition gate is the ternary at main.ts's paint site). */
+  banterSubtitles: boolean;
 }
 
 // --- labelled tunables (deferred item 2 homes) ------------------------------
@@ -84,6 +94,15 @@ export const FOCUS_STRENGTH_DEFAULT = 100;
 export const STRENGTH_MIN = 0;
 export const STRENGTH_MAX = 100;
 export const STRENGTH_SCALE = 100;
+
+/** Story 3.17 banter rows (law shapes pinned; the audible feel rides the
+ * L3 by-ear seat, UX-DR3 the same way masterVolume's finals did). The row
+ * is the 0..1 FACTOR (UX-DR9: 0 = fully muted, subtitles unaffected);
+ * tuning's BANTER_CUE_GAIN is the shipped ceiling the factor scales. */
+export const BANTER_VOLUME_DEFAULT = 0.7;
+export const BANTER_VOLUME_MIN = 0;
+export const BANTER_VOLUME_MAX = 1;
+export const BANTER_SUBTITLES_DEFAULT = true;
 
 export const FOV_DEFAULT = 60;
 // The mockup's slider span, authored as the clamp envelope (demo value 75
@@ -128,6 +147,8 @@ export function defaults(preset: ComfortPreset = PRESET_SEED_DEFAULT): SettingsR
     fov: FOV_DEFAULT,
     vignette: false,
     calmCabinets: false,
+    banterVolume: BANTER_VOLUME_DEFAULT,
+    banterSubtitles: BANTER_SUBTITLES_DEFAULT,
   };
 }
 
@@ -164,6 +185,15 @@ export function fov(s: SettingsRows): number {
 
 export function tempoEveryN(s: SettingsRows): number {
   return s.calmCabinets ? TEMPO_CALM_EVERY_N : 1;
+}
+
+/** Story 3.17 (UX-DR9): the banter cue's gain at the row — row FACTOR x
+ * tuning's BANTER_CUE_GAIN ceiling; row 0 is silence exactly (the manager
+ * multiplies nothing else — the master chain rides separately). Read FRESH
+ * at every cue (live-apply, UX-DR14): main.ts wires the Manager to a
+ * getter, never a one-shot number. */
+export function banterGain(s: SettingsRows): number {
+  return s.banterVolume * BANTER_CUE_TUNING;
 }
 
 export function bindingTable(s: SettingsRows): BindingRows {
@@ -230,6 +260,8 @@ export function decodeRows(raw: string): SettingsRows | null {
     fov: clampNum(v.fov, FOV_MIN, FOV_MAX, base.fov),
     vignette: typeof v.vignette === "boolean" ? v.vignette : base.vignette,
     calmCabinets: typeof v.calmCabinets === "boolean" ? v.calmCabinets : base.calmCabinets,
+    banterVolume: clampNum(v.banterVolume, BANTER_VOLUME_MIN, BANTER_VOLUME_MAX, base.banterVolume),
+    banterSubtitles: typeof v.banterSubtitles === "boolean" ? v.banterSubtitles : base.banterSubtitles,
   };
 }
 

@@ -47,6 +47,35 @@ export const FRAMERATE_FLOOR_FPS = 24;
  * 0 and the row is the +1 headroom). */
 export const PATRON_REACTION_WINDOW_TICKS = 1;
 
+// --- Patron arrival / handoff / figure rows (Story 3.17, AD-23) ---------------
+
+/** Seeded Patron-arrival odds at a busy Cabinet's autoplay launch: the
+ * scheduler draws derivedSeed(entrySeed, patronRolls) and a Patron joins
+ * the wait queue when the draw is divisible by this denominator — one
+ * arrival per four open launches at the defaults. A CLOSED gate (a
+ * standing VISITOR claim at launch) consumes NO roll, so the roll stream
+ * stays a pure function of tick state (AD-3/AD-4) and a replay
+ * reproduces the identical arrival schedule. law-shape (the arrival/handoff seam legs in
+ * core/patrons/scheduler-breaks.test.ts pin the stream; crowd density as
+ * felt is pending-human). */
+export const PATRON_ARRIVAL_ODDS_DENOM = 4;
+
+/** The Patron→Patron handoff window, kernel ticks: the presenter's
+ * seat-claim and lift-off carriers retire exactly this many ticks after
+ * the handoff tick. The ONE spender is core/patrons/presenter.ts —
+ * main.ts reads the presenter's carrier snapshots (its figure-pair swap
+ * rides drained HandoffRecords); the scheduler stamps the handoff tick on
+ * its own records and imports nothing from this row (3.17 review pass 2
+ * carried patch: name the real spenders). law-shape. */
+export const PATRON_HANDOFF_WINDOW_TICKS = 120;
+
+/** Where the waiting Patron figure stands while it holds the queue —
+ * metres out from the Cabinet's front, clear of the Visitor's approach
+ * stance (moved out of core/main.ts per the 3.17 review's config-home
+ * patch: every new tuning number lives here with a literal pin).
+ * law-shape. */
+export const FIGURE_WAIT_STANDOFF_M = 0.5;
+
 // --- audio channel budget (AD-7/AD-27) ---------------------------------------
 
 /** Near-radius leg of the awake set, metres (budget.ts re-exports).
@@ -204,6 +233,18 @@ export const WAIT_CUE_GAIN = 0.5;
  * pair land immediately at any loop phase). law-shape. */
 export const WAIT_CUE_WINDOW_TICKS = 45;
 
+/** The banter line cue's gain-node level (audio/manager.ts re-exports).
+ * The per-painted-line synthesized blip; the audible level multiplies the
+ * banterVolume Settings row by this, so row 0 is mute (UX-DR9). law-shape
+ * (the cue-gain pins; the audible level's feel rides the L3 by-ear seat). */
+export const BANTER_CUE_GAIN = 0.5;
+
+/** The banter cue envelope window, kernel ticks = 0.5 s at 60 Hz,
+ * deliberately SHORTER than the 0.6 s cue loop so at most one blip pair
+ * sounds per painted line, and the DW-69 phase reset makes the pair land
+ * immediately at any loop phase (manager.ts re-exports). law-shape. */
+export const BANTER_CUE_WINDOW_TICKS = 30;
+
 /** Authored panner law — every chain's panner carries exactly this
  * (manager.ts re-exports as PANNER_SETUP; the fake-rig deepEqual pin binds
  * it). law-shape (the AC's "HRTF + authored distance model" + the by-ear
@@ -268,3 +309,14 @@ export const SPILL_REACH_M = 5;
  * census, and an aggregate-rate arithmetic is undefined — the coverage
  * boundary is recorded deferred). */
 export const FLASH_RATE_CEILING_PER_SEC = 3;
+
+// --- banter subtitle sign rows (Story 3.17, AD-24) -----------------------------
+
+/** The banter sign's dwell per painted line, kernel ticks: 300 = 5 s, at
+ * or past the read-time floor for the authored banter lines at the shipped
+ * cap (>=0.06 m). The hold near-freezes the head while the Visitor is out
+ * of reach, and re-approach RESTARTS a fresh full dwell (the NEAR law
+ * pinned in core/room/banter-signs.test.ts — walking away and back does
+ * NOT resume a partly-spent window). law-shape (the dwell/FIFO legs pin
+ * it; the read-time feel is the L3 by-eye seat). */
+export const BANTER_SIGN_DWELL_TICKS = 300;

@@ -27,7 +27,9 @@ test("frame order: the one-shot workbench swap and the terminal guard run BEFORE
   const swapAt = body.indexOf('if (front.phase === "workbench" && !workbenchMounted)');
   const guardAt = body.indexOf("if (workbenchMounted) return;");
   const coinDoorsAt = body.indexOf("for (const d of handles.doors)");
-  const figuresAt = body.indexOf("for (const f of figures)");
+  // Story 3.17 re-anchor: the figure re-pose loop now walks the PAIR list
+  // (seat + waiting figure per busy Cabinet) — same order law, new name.
+  const figuresAt = body.indexOf("for (const pair of figurePairs)");
   const drawLegsAt = body.indexOf("supervisor.invoke({");
   const renderAt = body.indexOf("renderer.render(scene, camera);");
   const stampAt = body.indexOf("entry.markFrameRendered();");

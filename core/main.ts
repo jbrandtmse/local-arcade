@@ -55,6 +55,7 @@ import { createEntrySequence, type EntrySequence } from "./entry.ts";
 import { mountWorkbench } from "./workbench.ts";
 import {
   aimMultiplier,
+  banterGain,
   bindingTable,
   bobAmplitude,
   createSettingsService,
@@ -79,10 +80,18 @@ import {
   type SitePage,
 } from "./site-page.ts";
 import { createClaimCheckService, type ClaimCheckService } from "./claim-check.ts";
-import { createPlayerController, EYE_HEIGHT, type PlayerController } from "./player.ts";
+import { createPlayerController, EYE_HEIGHT, TARGET_REACH, type PlayerController } from "./player.ts";
 import { createSeatService, type BusyGate, type SeatService } from "./seat.ts";
 import { createPatronScheduler, type PatronScheduler } from "./patrons/scheduler.ts";
-import { createFigurePresenter, type FigurePresenter } from "./patrons/presenter.ts";
+import { createFigurePresenter, type FigureOffset, type FigurePresenter } from "./patrons/presenter.ts";
+// Story 3.17 (AD-25/DW-136): the ONE kernel dialogue stage is constructed
+// HERE and handed to the scheduler — main.ts is the only wiring site, and
+// the exactly-one `drainDialogueLines()` consumer is pinned at the audio
+// system below (main-glue census).
+import { createDialogueStage } from "./patrons/dialogue.ts";
+// Story 3.17: the wait-stance standoff moved out of this file into the
+// single-config home (3.17 review pass 1 carried patch).
+import { FIGURE_WAIT_STANDOFF_M } from "./tuning.ts";
 import { browserStoragePort, createStorageService, type StorageService } from "./storage.ts";
 // Story 3.11 (AD-26): the run recorder + its ring service. The ring lives in
 // storage.ts (AD-16's sole device-store owner — the second service in that
@@ -102,6 +111,10 @@ import { createWakeSystem, type WakeSystem } from "./wake.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "./room/collision-volumes.ts";
 import { buildRoomScene, type CabinetLightHandle, type Three } from "./room/scene.ts";
 import { frontDoorHandleYaw, frontDoorOpenPose, frontDoorRamp } from "./room/door.ts";
+// Story 3.17 (AD-24/FR-4): the banter-sign census — one subtitle sheet per
+// busy placement, posed by the claim-check coin-door law (the leaf module
+// holds the geometry law; this file only mounts the meshes and paints).
+import { banterSignSurfaces, type BanterSignSurface } from "./room/banter-signs.ts";
 import {
   SPILL_INTENSITY,
   buildSpillNodes,
@@ -110,13 +123,20 @@ import {
   type AtmosphereDebug,
   type SpillNodeHandle,
 } from "./room/atmosphere.ts";
-import { ROOM_BLACK, WALL_WARM, toCss } from "./room/tokens.ts";
-import { compositeScreen, repaintScreen, type CanvasFactory } from "./room/surfaces.ts";
+import { CARD_INK, ROOM_BLACK, WALL_WARM, toCss } from "./room/tokens.ts";
+import {
+  compositeScreen,
+  createBanterSignHold,
+  paintBanterSign,
+  repaintScreen,
+  type CanvasFactory,
+} from "./room/surfaces.ts";
 import {
   CABINET_LIGHT_INTENSITY,
   SCREEN_ATTRACT_CAP_M,
   SCREEN_NEXT_CAP_M,
   cabinets,
+  cabinetAABB,
   coinDoorOpen,
   coinDoorPose,
   cabinetPlacements,
@@ -206,6 +226,14 @@ declare global {
        * liveness leg poll it; the advance decisions stay inside the wake
        * core (state only, zero control surface). */
       wake: WakeSystem;
+      /** Story 3.17 (FR-4/AC3, witness 10): the banter sheets' ACTUAL
+       * painted state — per-volumeId the line the sheet last painted
+       * (null = blank paper) and the subtitle hold's queued depth behind
+       * it. The frame writes both from the hold every frame; the L2
+       * banter-signs leg polls the PAINTED half, so the sheet's real
+       * paint is witnessed in the built room, not only at the drain
+       * seam. State only — zero control surface. */
+      banter: { painted: Map<string, string | null>; depth: Map<string, number> };
     };
   }
 }
@@ -631,10 +659,16 @@ function bootArcade(): void {
   // 1.7: the same containment predicate reaches the scheduler — faulted +
   // patron-autoplay lifts the figure (occupancy -> attract, queue voided),
   // and no autoplay launch fires while faulted.
+  // Story 3.17 (AD-25/DW-136): the ONE kernel dialogue stage — fed by the
+  // scheduler (every dispatched record, every run-open `start` cue, every
+  // Patron->Patron handoff exchange), drained ONCE by the audio system
+  // below. No other consumer exists and no other may be built (AD-25).
+  const dialogueStage = createDialogueStage();
   const scheduler = createPatronScheduler({
     seat,
     player,
     presenter,
+    stage: dialogueStage,
     faultedFor: (gameId) => containment.faultedFor(gameId),
     recorder,
     // Story 3.12 (AC7/AC6): the dwell-launch hold term — while a replay
@@ -654,6 +688,11 @@ function bootArcade(): void {
       instance,
       seed: entry.seed,
       impulses: entry.impulses ?? {},
+      // Story 3.17 (DW-136 embedding half): the authored dialogue tree
+      // rides the registry entry verbatim (gen-embedded; absent = this
+      // Cabinet voices nothing from a game tree — moon-patrol stays
+      // byte-identical, handoff banter still voices).
+      dialogue: entry.dialogue,
     });
   }
 
@@ -744,12 +783,17 @@ function bootArcade(): void {
   });
   storage.visitorId();
 
-  // Story 1.6 (AC2): the Patron figure — three hard-cornered boxes (legs,
-  // torso, head) in the Wall Warm token, built ONCE like every other scene
-  // part and standing at the cabinet's authored play pose (the seat law,
-  // reused through presenter.figurePose). The frame only RE-POSES them from
-  // kernel state (the coin-door-pose idiom); no Patron shows while the
-  // chair is attract-idle or Visitor-seated.
+  // Story 1.6 (AC2), extended by 3.17 (AC1/DW-68 continuation): the Patron
+  // figures — three hard-cornered boxes (legs, torso, head) in the Wall Warm
+  // token, built ONCE like every other scene part. 3.17 builds a PAIR per
+  // busy Cabinet: the incumbent at the cabinet's authored play pose (the
+  // seat law, reused through presenter.figurePose) plus a waiting Patron at
+  // the wait stance (tuning's FIGURE_WAIT_STANDOFF_M behind the play spot,
+  // along the slot's facing — the queue made visible). The frame only
+  // RE-POSES from kernel state (the coin-door-pose idiom); no Patron shows
+  // while the chair is attract-idle and Visitor-seated, and the wait figure
+  // stands whenever scheduler.figureWaiting() holds (or a handoff carrier
+  // is live — the incumbent stepping back).
   const FIGURE_PARTS = {
     legs: { w: 0.3, h: 0.6, d: 0.26, centerY: 0.3 },
     torso: { w: 0.44, h: 0.56, d: 0.3, centerY: 0.88 },
@@ -763,29 +807,159 @@ function bootArcade(): void {
     torso: THREE.Mesh;
     head: THREE.Mesh;
   }
-  const figures: PatronFigure[] = [];
+  // The pair's ROLES are glue-side state: a drained HandoffRecord alone
+  // swaps which mesh stands at the seat and which at the wait stance
+  // (AD-23's declared handoff state — the kernel announces, the glue
+  // swaps, the frame never decides). The per-tick carrier snapshots ride
+  // the pair so render() never reads loop.tickCount (the 1.4 frame ban).
+  interface FigurePair {
+    volumeId: string;
+    seat: PatronFigure;
+    wait: PatronFigure;
+    seatOffset: FigureOffset;
+    waitOffset: FigureOffset;
+    carrierLive: boolean;
+  }
+  const figurePairs: FigurePair[] = [];
   for (const p of cabinetPlacements) {
     if (p.busy !== true) continue;
     const pose = presenter.figurePose(p.volumeId);
     const geom = placementGeometry(p.slotId);
     const material = three.standardMaterial({ color: WALL_WARM });
-    const build = (spec: { w: number; h: number; d: number; centerY: number }): THREE.Mesh => {
-      const partMesh = three.mesh(three.boxGeometry(spec.w, spec.h, spec.d), material) as THREE.Mesh;
-      partMesh.position.set(pose.x, spec.centerY, pose.z);
-      partMesh.visible = false; // attract at boot: no Patron stands yet
-      scene.add(partMesh);
-      return partMesh;
+    // The figure faces the cabinet like the seated visitor: from the play
+    // pose back toward the body front plane = -slot facing.
+    const toward = { x: -geom.facing.x, z: -geom.facing.z };
+    const buildFigure = (base: { x: number; z: number }): PatronFigure => {
+      const build = (spec: { w: number; h: number; d: number; centerY: number }): THREE.Mesh => {
+        const partMesh = three.mesh(three.boxGeometry(spec.w, spec.h, spec.d), material) as THREE.Mesh;
+        partMesh.position.set(base.x, spec.centerY, base.z);
+        partMesh.visible = false; // attract at boot: no Patron stands yet
+        scene.add(partMesh);
+        return partMesh;
+      };
+      return {
+        volumeId: p.volumeId,
+        base,
+        toward,
+        legs: build(FIGURE_PARTS.legs),
+        torso: build(FIGURE_PARTS.torso),
+        head: build(FIGURE_PARTS.head),
+      };
     };
-    figures.push({
+    figurePairs.push({
       volumeId: p.volumeId,
-      base: { x: pose.x, z: pose.z },
-      // The figure faces the cabinet like the seated visitor: from the play
-      // pose back toward the body front plane = -slot facing.
-      toward: { x: -geom.facing.x, z: -geom.facing.z },
-      legs: build(FIGURE_PARTS.legs),
-      torso: build(FIGURE_PARTS.torso),
-      head: build(FIGURE_PARTS.head),
+      seat: buildFigure({ x: pose.x, z: pose.z }),
+      // The waiting Patron stands BEHIND the play spot, further from the
+      // cabinet along the slot's facing (the +facing direction points out
+      // into the room — the same vector the figure's `toward` inverts).
+      wait: buildFigure({
+        x: pose.x + geom.facing.x * FIGURE_WAIT_STANDOFF_M,
+        z: pose.z + geom.facing.z * FIGURE_WAIT_STANDOFF_M,
+      }),
+      seatOffset: { legsY: 0, torsoY: 0, torsoLean: 0, headY: 0 },
+      waitOffset: { legsY: 0, torsoY: 0, torsoLean: 0, headY: 0 },
+      carrierLive: false,
     });
+  }
+  // One figure's re-pose (the coin-door idiom, factored for the pair):
+  // render READS visibility + the tick-tier offset; lean rides `toward`.
+  function poseFigure(f: PatronFigure, visible: boolean, off: FigureOffset): void {
+    f.legs.visible = visible;
+    f.torso.visible = visible;
+    f.head.visible = visible;
+    if (!visible) return;
+    const leanX = f.toward.x * off.torsoLean;
+    const leanZ = f.toward.z * off.torsoLean;
+    f.legs.position.set(f.base.x, FIGURE_PARTS.legs.centerY + off.legsY, f.base.z);
+    f.torso.position.set(f.base.x + leanX, FIGURE_PARTS.torso.centerY + off.torsoY, f.base.z + leanZ);
+    f.head.position.set(f.base.x + leanX, FIGURE_PARTS.head.centerY + off.headY, f.base.z + leanZ);
+  }
+
+  // Story 3.17 (AC3/AD-24/FR-4): the banter sign meshes + the per-Cabinet
+  // subtitle hold. The sheet census is banterSignSurfaces (core/room/
+  // banter-signs.ts — one per busy placement, room-sign kind, cap >= 0.06 m
+  // at the claim-check coin-door pose); the paper mount follows the
+  // Welcome-Flyer idiom in scene.ts — thin box sheet, painted canvas map,
+  // PAPER-card stock colour, matte. Boot seed paints BLANK paper
+  // (paintBanterSign's blank law), the mesh never moves afterwards, and
+  // only `map` swaps as lines paint. surfaces.ts never imports
+  // core/patrons/ (AD-1): the line records arrive duck-typed.
+  const banterHold = createBanterSignHold();
+  interface BanterSheet {
+    volumeId: string;
+    surface: BanterSignSurface;
+    mesh: THREE.Mesh;
+    material: THREE.MeshStandardMaterial;
+    texture: THREE.Texture;
+    /** The line this sheet PAINTED last (null = blank paper). Seeded null
+     * per sheet (3.17 review pass 1 patch: no `undefined` sentinel — the
+     * boot blank never repaints). */
+    painted: string | null;
+    /** Body-box footprint for the NEAR law (the scheduler.present AABB +
+     * TARGET_REACH idiom, precomputed once — one geometry source). */
+    reach: { minX: number; maxX: number; minZ: number; maxZ: number };
+  }
+  const BANTER_SHEET_T = 0.005; // thin as paper (the FLYER_T posture)
+  const banterSheets: BanterSheet[] = [];
+  for (const surface of banterSignSurfaces) {
+    const texture = three.canvasTexture(
+      paintBanterSign(
+        makeCanvas,
+        null,
+        toCss(surface.stockHex),
+        toCss(CARD_INK),
+        surface.capHeight,
+        surface.width,
+        surface.height,
+      ),
+    ) as THREE.Texture; // the Three seam answers the untyped seam's object
+    const material = three.standardMaterial({
+      color: surface.stockHex,
+      map: texture,
+      roughness: 0.95,
+    }) as THREE.MeshStandardMaterial;
+    const facesX = surface.facing.x !== 0;
+    const facesZ = surface.facing.z !== 0;
+    if (facesX === facesZ) {
+      throw new Error("a banter sign faces exactly one axis (the sign census and the room axes disagree)");
+    }
+    const mesh = three.mesh(
+      three.boxGeometry(facesX ? BANTER_SHEET_T : surface.width, surface.height, facesX ? surface.width : BANTER_SHEET_T),
+      material,
+    ) as THREE.Mesh;
+    mesh.position.set(surface.position.x, surface.position.y, surface.position.z);
+    scene.add(mesh);
+    const box = cabinetAABB(placementByVolumeId(surface.volumeId));
+    banterSheets.push({
+      volumeId: surface.volumeId,
+      surface,
+      mesh,
+      material,
+      texture,
+      painted: null,
+      reach: { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z },
+    });
+  }
+  // The painted-state mirror (witness 10's surface): the frame writes both
+  // maps every frame from the hold + the sheets' actual paint; the L2
+  // banter-signs leg polls the painted half, and the boot-glue tier pins
+  // the composition gate AT this surface.
+  const banterDebug: { painted: Map<string, string | null>; depth: Map<string, number> } = {
+    painted: new Map(banterSheets.map((s) => [s.volumeId, null as string | null])),
+    depth: new Map(banterSheets.map((s) => [s.volumeId, 0])),
+  };
+  // The NEAR law (diegetic reach): a sheet's dwell advances only while the
+  // visitor stands within TARGET_REACH of that Cabinet's body box — the
+  // scheduler.present AABB idiom, one geometry source; away, the hold
+  // FREEZES the text (re-approach restarts a fresh full dwell inside the
+  // hold — surfaces.ts, pinned at banter-signs.test.ts).
+  function banterNear(sheet: BanterSheet): boolean {
+    const p = player.state;
+    const nx = Math.min(Math.max(p.x, sheet.reach.minX), sheet.reach.maxX);
+    const nz = Math.min(Math.max(p.z, sheet.reach.minZ), sheet.reach.maxZ);
+    const dx = p.x - nx;
+    const dz = p.z - nz;
+    return Math.sqrt(dx * dx + dz * dz) <= TARGET_REACH;
   }
 
   // Story 1.9 (AC1-AC3): the entry sequence — the street-door beat. A
@@ -1040,6 +1214,29 @@ function bootArcade(): void {
     });
     presenter.step(loop.tickCount);
     scheduler.dispatch(patronsRecords, loop.tickCount);
+    // Story 3.17 (AD-23/AC1): the handoff role swap — the drained
+    // HandoffRecords are the ONLY thing that swaps a pair's roles (the
+    // kernel declared the handoff at the break; the glue flips which mesh
+    // stands at the seat, the frame never decides, no adapter touches the
+    // meshes). Read-and-clear: the one drain site, every record once.
+    for (const handoff of scheduler.drainHandoffs()) {
+      const pair = figurePairs.find((f) => f.volumeId === handoff.volumeId);
+      if (pair == null) continue; // belt: a handoff cannot name an untracked pair
+      const seated = pair.seat;
+      pair.seat = pair.wait;
+      pair.wait = seated;
+    }
+    // Story 3.17: the per-tick figure carrier snapshots (tick tier —
+    // frame() READS these, never loop.tickCount: the 1.4 frame ban stays
+    // intact). The seated figure rides the reaction — or the incoming
+    // Patron's seat-claim while a handoff is live; the wait figure rides
+    // the stateless sway — or the incumbent's lift-off.
+    for (const pair of figurePairs) {
+      const carriers = presenter.handoffOffsets(pair.volumeId, loop.tickCount);
+      pair.carrierLive = carriers != null;
+      pair.seatOffset = carriers != null ? carriers.seatClaim : presenter.figureOffset(pair.volumeId);
+      pair.waitOffset = carriers != null ? carriers.liftOff : presenter.waitSway(loop.tickCount);
+    }
   });
   // The seat system runs after the sim ticks and event dispatch (AD-23): it
   // maps the raw codes for the NEXT tick (Story 1.6: records arrive
@@ -1077,6 +1274,12 @@ function bootArcade(): void {
     // Story 2.4 (AC5): the focus-mix strength rides the mix law as a live
     // getter (device row 100 = the exact 2.2 FOCUS_DUCK floor).
     focusStrength: () => focusStrength(settings.rows()),
+    // Story 3.17 (UX-DR9/UX-DR14): the banter cue's gain rides the same
+    // live-getter posture — the settings resolver product (banterVolume
+    // row 0..1 x tuning's BANTER_CUE_GAIN ceiling) read FRESH at every
+    // cue, so a panel commit lands on the next cue with no rebuild and
+    // row 0 is silence exactly (the sign keeps painting either way).
+    banterGain: () => banterGain(settings.rows()),
   });
   // Story 2.4: the master gain boots at the stored/seeded row (100 -> 1.0,
   // byte-identical to the 2.1 graph), and every panel commit lands on the
@@ -1088,6 +1291,23 @@ function bootArcade(): void {
   // cue rides this tick (AD-6 plain-data records, no Core event bus).
   loop.addSystem("audio", () => {
     for (const cue of scheduler.drainWaitCues()) audio.waitCue(cue.volumeId);
+    // Story 3.17 (AD-25, THE one drainDialogueLines() site — the
+    // main-glue census counts it): every dialogue line record feeds the
+    // per-Cabinet subtitle hold IN DRAIN ORDER (one handoff break queues
+    // up to four records — parting line, settling line, break line, the
+    // `start` cue — and a single-slot or per-drain collapse silently
+    // drops lines). The hold queues, coalesces per not-yet-started
+    // eventId, and paints the head for its FULL dwell; each line re-arms
+    // the sign-side cue on the takePaintStart EDGE (per PAINTED line,
+    // never per drain record — 3.17 review pass 1), and the dwell
+    // advances only while the visitor is NEAR (the hold's freeze law).
+    for (const line of scheduler.drainDialogueLines()) {
+      banterHold.feed(line.volumeId, { eventId: line.eventId, line: line.line, dwellTicks: line.window });
+    }
+    for (const sheet of banterSheets) {
+      banterHold.step(sheet.volumeId, loop.tickCount, banterNear(sheet));
+      if (banterHold.takePaintStart(sheet.volumeId)) audio.banterCue(sheet.volumeId);
+    }
     audio.tick();
   });
   // Story 3.14 (AD-27): the wake core runs as a kernel SYSTEM (systems
@@ -1126,11 +1346,18 @@ function bootArcade(): void {
   // sensitivity/look-source/binding/preset/calm rows ride the getters the
   // systems already read (no push needed for those).
   vignetteOverlay = mountVignetteOverlay(document);
+  // Story 3.17 (UX-DR14): the banterSubtitles latch — applyRows pushes the
+  // row into this live flag; the frame's banter composition ternary reads
+  // it at every paint step (the composition gate lives THERE, pinned at
+  // the painted-state surface — a commit lands with no rebuild, and the
+  // cue/hold law keeps running untouched while OFF).
+  let banterSubtitlesOn = settings.rows().banterSubtitles;
   function applyRows(rows: SettingsRows): void {
     camera.fov = fov(rows);
     camera.updateProjectionMatrix();
     audio.setMasterGain(masterGain(rows));
     if (vignetteOverlay != null) setVignetteVisible(vignetteOverlay, rows.vignette);
+    banterSubtitlesOn = rows.banterSubtitles;
   }
   applyRows(settings.rows());
   openSettingsHook = openExitView; // 2.5 skip-link seam: the site page's skip link drives the SAME idempotent openExitView path as the hash hook below (never a reload, never a hash clear)
@@ -1315,20 +1542,50 @@ function bootArcade(): void {
       d.slot.rotation.set(0, pose.slot.yaw, 0);
     }
     // 1.6: Patron figures re-pose from kernel state every frame — the exact
-    // coin-door idiom (render READS figureActive + figureOffset; the pose
-    // law lives in the tick, and the adapter never touches these meshes).
-    for (const f of figures) {
-      const active = scheduler.figureActive(f.volumeId);
-      f.legs.visible = active;
-      f.torso.visible = active;
-      f.head.visible = active;
-      if (!active) continue;
-      const off = presenter.figureOffset();
-      const leanX = f.toward.x * off.torsoLean;
-      const leanZ = f.toward.z * off.torsoLean;
-      f.legs.position.set(f.base.x, FIGURE_PARTS.legs.centerY + off.legsY, f.base.z);
-      f.torso.position.set(f.base.x + leanX, FIGURE_PARTS.torso.centerY + off.torsoY, f.base.z + leanZ);
-      f.head.position.set(f.base.x + leanX, FIGURE_PARTS.head.centerY + off.headY, f.base.z + leanZ);
+    // coin-door idiom (render READS; the pose law lives in the tick, and
+    // the adapter never touches these meshes). 3.17: the PAIR — the seated
+    // figure shows while scheduler.figureActive() holds (the Patron at the
+    // machine, 1.6 meaning kept), the wait figure while
+    // scheduler.figureWaiting() holds (DW-68: the queued Patron stands
+    // where the drama is) or a handoff carrier is live (the incumbent
+    // lifting off and stepping back). The offsets are the tick-tier
+    // snapshots the patrons system wrote — render reads them, it never
+    // touches the loop's tick counter itself (the 1.4 frame ban).
+    for (const pair of figurePairs) {
+      poseFigure(pair.seat, scheduler.figureActive(pair.volumeId), pair.seatOffset);
+      poseFigure(pair.wait, scheduler.figureWaiting(pair.volumeId) || pair.carrierLive, pair.waitOffset);
+    }
+    // Story 3.17 (AC3/UX-DR9): the banter sheet repaint — the hold's
+    // CURRENT line rides the sheet whenever it changed (FIFO drain order,
+    // per-line FULL dwell, blank when the hold runs dry). The
+    // composition gate is the ternary below: while `banterSubtitles` is
+    // OFF the sheet repaints to BLANK PAPER (the print hides; the cue
+    // and the hold keep running — the two rows stay independently
+    // faithful), and this painted-state surface is what
+    // arcadeDebug.banter mirrors and the L2 banter-signs leg polls.
+    for (const sheet of banterSheets) {
+      const next = banterSubtitlesOn === true ? banterHold.currentLine(sheet.volumeId) : null; // OFF hides the print (UX-DR9): the sheet repaints blank paper
+      if (next !== sheet.painted) {
+        const fresh = three.canvasTexture(
+          paintBanterSign(
+            makeCanvas,
+            next,
+            toCss(sheet.surface.stockHex),
+            toCss(CARD_INK),
+            sheet.surface.capHeight,
+            sheet.surface.width,
+            sheet.surface.height,
+          ),
+        ) as THREE.Texture;
+        const stale = sheet.texture;
+        sheet.material.map = fresh;
+        sheet.texture = fresh;
+        stale.dispose();
+        three.markTextureUpdated(fresh);
+        sheet.painted = next;
+      }
+      banterDebug.painted.set(sheet.volumeId, sheet.painted);
+      banterDebug.depth.set(sheet.volumeId, banterHold.depth(sheet.volumeId));
     }
     // Story 2.3 (AC1/AC3): the glow ramp — the frontDoorRamp idiom on the
     // cabinet light tier. Every lit Cabinet's halo/spill pair and its
@@ -1575,5 +1832,6 @@ function bootArcade(): void {
       maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
     },
     wake,
+    banter: banterDebug,
   };
 }

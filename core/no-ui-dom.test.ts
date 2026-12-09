@@ -146,12 +146,12 @@ test("2.4 settings-ui.ts's DOM surface is exactly the pinned allowlist: per-tag 
     "the element families the page may grow, exactly (rows are div[data-row], groups are section[role=group], sliders are input[range], the remap list is ul>li — a new tag family is loud)",
   );
   assert.equal((ui.match(/\.createElement\(/g) ?? []).length, 40, "the per-tag census sums to EVERY createElement call — no variable/dynamic tag smuggles a family past the census");
-  assert.equal((ui.match(/\.appendChild\(/g) ?? []).length, 54, "every tree edge is counted (an extra append is a new surface node — census edit or red)");
+  assert.equal((ui.match(/\.appendChild\(/g) ?? []).length, 58, "every tree edge is counted (an extra append is a new surface node — census edit or red; 3.17 banter pair: +4 — two rows into Sound, one control into each row; the rows REUSE the existing createElement call sites — no new tag family)");
   assert.equal((ui.match(/\.body\.appendChild\(/g) ?? []).length, 2, "exactly two page mounts ever: the panel root and the vignette overlay");
   assert.equal((ui.match(/\.body\.removeChild\(/g) ?? []).length, 1, "unmount() is the single page-level removal — the page closes same-document, never by reload");
-  assert.equal((ui.match(/\.addEventListener\(/g) ?? []).length, 13, "listener census: back, the two radio-loop change sites (look + preset), rebind/vignette/calm/reset clicks, four slider inputs, and the focusin/focusout ring pair");
+  assert.equal((ui.match(/\.addEventListener\(/g) ?? []).length, 15, "listener census: back, the two radio-loop change sites (look + preset), rebind/vignette/calm/reset clicks, four slider inputs, the two 3.17 banter commit sites (bvol input, bsub click), and the focusin/focusout ring pair");
   assert.equal((ui.match(/\.style\./g) ?? []).length, 97, "styling is per-element style writes ONLY — no class/stylesheet surface (what those writes SAY is bound by settings-ui.test.ts: copy law, colour law, WCAG structure; 2.4 review pass +7: the fixed-overlay root law and the preset-label real-border cue)");
-  assert.equal((ui.match(/\.textContent/g) ?? []).length, 25, "every text write goes through textContent — never innerHTML — and the count makes a new text-bearing node a census edit");
+  assert.equal((ui.match(/\.textContent/g) ?? []).length, 26, "every text write goes through textContent — never innerHTML — and the count makes a new text-bearing node a census edit (3.17: +1 for the banter-volume readout painted in paintSliders)");
   for (const banned of ["document", "window", "location", "localStorage", "navigator", "innerHTML", "insertAdjacentHTML", "querySelector", "classList", "cssText", "insertRule"]) {
     assert.ok(!ui.includes(banned), `settings-ui.ts code must not name ${banned} — the injected doc slice is the WHOLE DOM surface (workbench precedent widened), the device store has one owner, and the page never navigates`);
   }

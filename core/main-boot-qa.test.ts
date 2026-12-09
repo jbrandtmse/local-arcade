@@ -1210,7 +1210,7 @@ function presenceDist(x: number, z: number): number {
   return Math.sqrt((x - nx) * (x - nx) + (z - nz) * (z - nz));
 }
 
-function cabB0(): { occupancy: string; queue: number[] } {
+function cabB0(): { occupancy: string; queue: Array<{ kind: string; tick: number }> } {
   const c = debug.scheduler.state().cabinets.find((e: { volumeId: string }) => e.volumeId === "cabinet-B0");
   assert.ok(c, "scheduler.state() carries the tracked cabinet-B0 (2.6's view)");
   return c;
@@ -1474,7 +1474,14 @@ test("Story 3.6 boot tier [DW-76 fallback] (mutation: drop main.ts's `!faceFault
   debug.player.teleport({ x: near.x, z: near.z, yaw: Math.atan2(b0Geom.facing.x, b0Geom.facing.z), pitch: 0 });
   pressE(); // the 1.4 coin-door leg first (the frame after it, the armed throw has already flipped the face)
   pressE(); // the DW-67 wait-claim
-  assert.equal(cabB0().queue.length, 1, "the wait-claim STANDS at the draw-faulted cabinet (queue 1) — the scheduler's queue void is containment-only and the draw fault never reaches kernel state (mutation candidate rejected: widening the void would delete healthy sim state; the FACE is what AD-28 protects)");
+  // Story 3.17 re-anchor: the queue is a LIST of identities now — a seeded
+  // Patron arrival can stand at the same Cabinet (the arrival roll lands at
+  // an autoplay launch; the present-break re-queue law keeps it through the
+  // seat takeover). The leg pins ITS OWN claim — the visitor member — live
+  // on the faulted cabinet, not a raw count; the containment law under
+  // witness is unchanged (the draw fault never reaches kernel state,
+  // nothing voids: a VOID here would drop the visitor member and redden).
+  assert.ok(cabB0().queue.some((m) => m.kind === "visitor"), "the wait-claim STANDS at the draw-faulted cabinet (a VISITOR member lives in the queue) — the scheduler's queue void is containment-only and the draw fault never reaches kernel state (mutation candidate rejected: widening the void would delete healthy sim state; the FACE is what AD-28 protects)");
   // The flip proof: bounded wait for composite ATTEMPTS to stop (three
   // consecutive no-attempt pumps — the draw loop's forever-skip is the only
   // shipped path that stops them while containment stays false).
@@ -1487,7 +1494,7 @@ test("Story 3.6 boot tier [DW-76 fallback] (mutation: drop main.ts's `!faceFault
     flipGuard += 1;
   }
   assert.ok(idle >= 3, "the composite attempts stopped — the face lives on the fallback painter FOREVER (the 1.7 forever-flip executed; solo-targeted mutation: delete the drawFaulted.add flip and the arm's throw never sticks, attempts keep coming, red here)");
-  assert.equal(cabB0().queue.length, 1, "the premise holds at the reading moment: queue LIVE on a fallback face (the containment path can never stage this — its void empties the queue first; this is the matrix's draw-fault cell)");
+  assert.ok(cabB0().queue.some((m) => m.kind === "visitor"), "the premise holds at the reading moment: the wait-claim is LIVE on a fallback face (the containment path can never stage this — its void empties the queue first; this is the matrix's draw-fault cell)");
   // Read the NEXT fallback repaint (the DW-76 pattern: pump-until-repaint
   // under the paint-step bound, never a blind tick — here the queued flip
   // has already fired the gate, the paint step re-opens it inside 10
@@ -1507,11 +1514,15 @@ test("Story 3.6 boot tier [DW-76 fallback] (mutation: drop main.ts's `!faceFault
   const farX = b0Geom.center.x > 0 ? -8 : 8;
   debug.player.teleport({ x: farX, z: ENTRY_SPAWN.z, yaw: 0, pitch: 0 });
   let releaseGuard = 0;
-  while (cabB0().queue.length > 0 && releaseGuard < WAIT_LEAVE_DWELL_TICKS + 600) {
+  while (cabB0().queue.some((m) => m.kind === "visitor") && releaseGuard < WAIT_LEAVE_DWELL_TICKS + 600) {
     pump(1);
     releaseGuard += 1;
   }
-  assert.equal(cabB0().queue.length, 0, "cleanup: the claim releases through the out-of-reach dwell (the file's last legs leave no queue live for any later file)");
+  // Story 3.17 re-anchor: the out-of-reach dwell releases the VISITOR claim
+  // and KEEPS a seeded Patron arrival (the walk-away filter — the abandoner
+  // is the human, never the Patron whose roll was already spent). This
+  // boot's scheduler belongs to THIS file; no later file reads this queue.
+  assert.ok(!cabB0().queue.some((m) => m.kind === "visitor"), "cleanup: the claim releases through the out-of-reach dwell (Patron members keep their seat — the 3.17 release filter)");
 });
 
 test("Story 3.7 boot tier (DW-44, executed): arcadeDebug.renderer reports the SHIPPED renderer posture read off the LIVE renderer — the ACES tone curve bootArcade assigns (named through toneCurveName, not a re-typed enum), the exposure it assigns, the colour space three 0.187 defaults to (main.ts never assigns outputColorSpace — the shim mirrors the real WebGLRenderer default so the row cannot read undefined), and the max-anisotropy cap the texture legs ask for", () => {

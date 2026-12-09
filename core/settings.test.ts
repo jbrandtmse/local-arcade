@@ -10,6 +10,10 @@ import assert from "node:assert/strict";
 
 import {
   AIM_MULTIPLIER_REFERENCE,
+  BANTER_SUBTITLES_DEFAULT,
+  BANTER_VOLUME_DEFAULT,
+  BANTER_VOLUME_MAX,
+  BANTER_VOLUME_MIN,
   BOB_PRESET_LOW_DIVISOR,
   DEFAULT_BINDING,
   FOV_DEFAULT,
@@ -24,6 +28,7 @@ import {
   SETTINGS_KEY,
   TEMPO_CALM_EVERY_N,
   aimMultiplier,
+  banterGain,
   bindingTable,
   bobAmplitude,
   createSettingsService,
@@ -36,6 +41,7 @@ import {
   tempoEveryN,
   type SettingsRows,
 } from "./settings.ts";
+import { BANTER_CUE_GAIN } from "./tuning.ts";
 import { FOCUS_DUCK } from "./audio/mix.ts";
 import { BOB_AMPLITUDE } from "./player.ts";
 import type { StoragePort } from "./storage.ts";
@@ -91,6 +97,10 @@ test("first visit, reduced motion (port true): preset full -> bob 0; defaults ot
   assert.equal(rows.fov, FOV_DEFAULT);
   assert.equal(rows.vignette, false);
   assert.equal(rows.calmCabinets, false);
+  // Story 3.17 (UX-DR9): the banter rows ride the same first-visit seed —
+  // a 0.7 cue-factor row and subtitles ON; no seed branch touches them.
+  assert.equal(rows.banterVolume, BANTER_VOLUME_DEFAULT, "banterVolume ships at its authored default factor");
+  assert.equal(rows.banterSubtitles, BANTER_SUBTITLES_DEFAULT, "banterSubtitles ships ON (the sign is the diegetic default)");
   assert.deepEqual(store.sets, [], "seeded, not persisted (AC4: persisted only on first change)");
   assert.deepEqual(store.gets, [SETTINGS_KEY], "one port read at construction");
   assert.equal(reduced.calls(), 1, "the seed port is consulted exactly once, at the first visit");
@@ -147,7 +157,13 @@ test("corrupt store: unparseable JSON self-heals to a first visit WITHOUT writin
 
   // unknown keys ignored; out-of-range clamped; wrong-typed defaulted
   const messy = JSON.stringify({
-    banterVolume: 7, // Epic-3's future row arriving early: ignored
+    // 3.17 pin inversion (the pre-story plant was "banterVolume: 7 — the
+    // future row arriving early: ignored"). The banter rows are REAL now:
+    // they ride the same codec — clamp + per-key default — and the
+    // unknown-key plant moves to a key that will never exist.
+    attractTempo: 7, // still nobody's row: ignored
+    banterVolume: 7, // 3.17 row, out of range high -> clamp to MAX
+    banterSubtitles: "yes", // wrong type -> default (ON)
     sensitivity: 150, // out of range high -> clamp
     fov: -5, // out of range low -> clamp
     masterVolume: "loud", // wrong type -> default
@@ -170,7 +186,13 @@ test("corrupt store: unparseable JSON self-heals to a first visit WITHOUT writin
   assert.equal(rows.vignette, false);
   assert.equal(rows.calmCabinets, false);
   assert.deepEqual(bindingTable(rows), { ...DEFAULT_BINDING, forward: "KeyW" });
-  assert.equal((rows as unknown as Record<string, unknown>).banterVolume, undefined, "unknown keys never survive the codec");
+  // 3.17 inversion: banterVolume is a REAL row now (7 clamps to MAX, like
+  // every number row); the unknown-key plant rides a key that names no
+  // row anywhere (mutation: decode a key the schema does not carry and
+  // the codec grows silent ghost rows — red here).
+  assert.equal(rows.banterVolume, BANTER_VOLUME_MAX, "banterVolume CLAMPS at MAX (matrix 'clamps applied' rides the new row too)");
+  assert.equal(rows.banterSubtitles, BANTER_SUBTITLES_DEFAULT, "wrong-typed banterSubtitles falls to the default (ON)");
+  assert.equal((rows as unknown as Record<string, unknown>).attractTempo, undefined, "unknown keys never survive the codec");
   assert.deepEqual(b.sets, []);
 
   // codec-level twins
@@ -288,4 +310,26 @@ test("resolver twins at DEFAULT rows: master gain 1.0, focus strength 1 -> mix f
   assert.equal(FOV_MAX, 110);
   const rows: SettingsRows = { ...d };
   assert.equal(bobAmplitude(rows), bobAmplitude(defaults(PRESET_SEED_DEFAULT)));
+});
+
+// --- Story 3.17: the banter rows and the cue-factor resolver (witness 6) --------
+
+test("banter rows: the cue is a FACTOR row (0..1) over tuning's BANTER_CUE_GAIN, the resolver is the product, row 0 is silence exactly, and a commit round-trips both rows", () => {
+  const d = defaults();
+  assert.equal(BANTER_VOLUME_MIN, 0, "the row's low home is silence");
+  assert.equal(BANTER_VOLUME_MAX, 1, "the row's high home is the untrimmed shipped cue");
+  assert.equal(banterGain(d), BANTER_VOLUME_DEFAULT * BANTER_CUE_GAIN, "the shipped default is the shipped cue (defaults-equal-shipped law)");
+  assert.equal(banterGain({ ...d, banterVolume: 0 }), 0, "row 0 silences the banter cue EXACTLY (mutation: additive or offset resolver -> red here)");
+  assert.equal(banterGain({ ...d, banterVolume: BANTER_VOLUME_MAX }), BANTER_CUE_GAIN, "row 1 = tuning's ceiling verbatim");
+  // the codec clamps the factor row like every number row, low end included
+  const low = decodeRows(JSON.stringify({ ...encodeRows(d), banterVolume: -3 }));
+  assert.equal(low!.banterVolume, BANTER_VOLUME_MIN, "an out-of-range LOW factor clamps to silence, not the default");
+  // both rows ride the same commit round-trip
+  const store = fakePort();
+  const s = createSettingsService({ storage: store.port, prefersReducedMotion: () => false });
+  s.commit({ banterVolume: 0.25, banterSubtitles: false });
+  const persisted = decodeRows(store.sets[0]![1]!)!;
+  assert.equal(persisted.banterVolume, 0.25, "the factor persists verbatim (no 0..100 percent scaling sneaks in)");
+  assert.equal(persisted.banterSubtitles, false);
+  assert.equal(banterGain(s.rows()), 0.25 * BANTER_CUE_GAIN, "the resolver reads the COMMITTED row, fresh every call");
 });

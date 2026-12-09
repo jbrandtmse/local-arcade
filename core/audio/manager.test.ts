@@ -14,6 +14,7 @@ import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
 import { ENTRY_STREET_VIEW, type EntryPhase, type EntryPose, type EntryState } from "../entry.ts";
 import { ENTRY_SPAWN, collisionVolumes } from "../room/collision-volumes.ts";
 import { cabinetPlacements, coinDoorPose, coinDoorPoseFor, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
+import { banterSignSurfaces } from "../room/banter-signs.ts";
 import { GLOW_CYAN, GLOW_MARQUEE } from "../room/tokens.ts";
 import { EYE_HEIGHT, createPlayerController, type PlayerState } from "../player.ts";
 import { ATTRACT_DWELL_TICKS, createPatronScheduler, type Occupancy } from "../patrons/scheduler.ts";
@@ -28,6 +29,9 @@ import {
   WAIT_CLAIM_CUE,
   WAIT_CUE_GAIN,
   WAIT_CUE_WINDOW_TICKS,
+  BANTER_CUE,
+  BANTER_CUE_GAIN,
+  BANTER_CUE_WINDOW_TICKS,
   createAudioManager,
   createSilentGraph,
   createWebAudioGraph,
@@ -1334,4 +1338,113 @@ test("Story 3.6: an injected sit-down placement's cue panner sits at the SITDOWN
     { x: b1g.center.x, y: SPEAKER_HEIGHT_M, z: b1g.center.z },
     { x: b1Slot.x, y: b1Slot.y, z: b1Slot.z },
   ], "panner creation order: B0's attract+cue pair byte-identical to the 2.6 law, B1's pair keyed off its shell — the claim confirmation lands at the sit-down coin slot (UX-DR25, per shell)");
+});
+
+// --- Story 3.17 (FR-4/AD-27): the banter line cue ---------------------------
+// The third rung of the same forever-loop law: a painted dialogue line
+// sounds a short synthesized pair AT THE SIGN's pose (AD-27: the cue is
+// inside the awake set's graph, positioned where the print is). The
+// subgraph is option-gated on the banterGain getter (the focusStrength
+// precedent) — every rig above omits it and keeps its pre-3.17 graph
+// shape byte-unchanged; these legs wire it and pin the cue law.
+
+function banterRig(initialState: GraphState, banterGain: () => number) {
+  const rig = createFakeGraph(initialState);
+  const entryKit = makeEntry("control", 1);
+  const playerKit = makePlayer();
+  const manager = createAudioManager({
+    graph: rig.graph,
+    registry,
+    scheduler: makeSchedulerTwo({ B0: "patron-autoplay", B1: "attract" }),
+    player: playerKit.player,
+    entry: entryKit.entry,
+    placements: twoPlacements,
+    banterGain,
+  });
+  const gains = rig.params.filter((p) => p.label.endsWith(".gain"));
+  // Per-chain build order widened by 3.17: chain gain, cue gain, BANTER
+  // gain — then the master last (the param-order census law holds).
+  return {
+    rig,
+    manager,
+    chainB0: gains[0]!,
+    cueB0: gains[1]!,
+    banterB0: gains[2]!,
+    chainB1: gains[3]!,
+    cueB1: gains[4]!,
+    banterB1: gains[5]!,
+  };
+}
+
+test("3.17 graph shape: wiring banterGain adds ONE banter subgraph per Cabinet (loop source / sign-gain / sign-panner) on ONE shared rendered buffer — the panner lands on the banter SIGN's census pose (AD-27: the cue sounds where the print is) — and the SAME rig without the getter keeps its pre-3.17 graph byte-unchanged (option-gated idiom)", () => {
+  const plain = buildTwo("suspended");
+  const wired = banterRig("suspended", () => 0.7 * BANTER_CUE_GAIN);
+  assert.equal(plain.rig.labels.gains.length, 5, "pre-3.17 rig (no banterGain getter): 2 chain + 2 cue + 1 master — every rig above in this file keeps its exact shape");
+  assert.equal(wired.rig.labels.gains.length, 7, "wired rig adds exactly ONE gain per Cabinet (no fourth envelope kind, no per-line node)");
+  assert.equal(plain.rig.labels.sources.length, 4, "pre-3.17 sources: attract + cue per Cabinet");
+  assert.equal(wired.rig.labels.sources.length, 6, "+1 forever-loop banter source per Cabinet (the same forever-loop law one rung over)");
+  assert.equal(plain.rig.buffers.length, 3, "pre-3.17 renders: 2 attract + 1 shared cue");
+  assert.equal(wired.rig.buffers.length, 4, "exactly ONE extra render for BOTH banter sources: the shared banter buffer (mutation: per-Cabinet banter renders red here)");
+  const banterBuffer = wired.rig.buffers[2]!;
+  assert.equal(banterBuffer.sampleRate, BANTER_CUE.sampleRate, "the banter buffer is the authored BANTER_CUE recipe rendered at its own rate");
+  const census = () => wired.rig.sources.map((s) => [s.bufferIndex, s.started, s.stopped]);
+  assert.deepEqual(
+    census(),
+    [[0, 1, 0], [1, 1, 0], [2, 1, 0], [3, 1, 0], [1, 1, 0], [2, 1, 0]],
+    "build order per chain: attract, cue, banter — both banter sources read buffer index 2 (ONE shared render, created in the FIRST sign-bearing chain; B1's own attract render lands at index 3)",
+  );
+  // AD-27: the sign-side panner at the sign census pose (the same
+  // banterSignSurfaces list main.ts's mesh loop reads).
+  const signB0 = banterSignSurfaces.find((s) => s.volumeId === "cabinet-B0")!;
+  const signB1 = banterSignSurfaces.find((s) => s.volumeId === "cabinet-B1")!;
+  assert.deepEqual(wired.rig.pannerPositions[2], signB0.position, "B0's banter panner sits AT THE SIGN (position taken from the census, not re-derived at the audio tier)");
+  assert.deepEqual(wired.rig.pannerPositions[5], signB1.position, "B1's banter panner likewise (the census join, not the coin slot — the cue is where the words are)");
+  assert.deepEqual(wired.banterB0.targets, [0], "the banter gain boots silent: the subgraph exists at rest, the cue carries the level");
+});
+
+test("3.17 the cue LEVEL rides the banterGain getter FRESH per cue (UX-DR14 live-apply): gain = row x BANTER_CUE_GAIN read at fire time (a row commit lands on the NEXT painted line with no rebuild), row 0 lands silence EXACTLY (the mute law), the envelope holds BANTER_CUE_WINDOW_TICKS then settles to 0 on the kernel tick — and the cue never leaves its Cabinet", () => {
+  let row = 0.5;
+  const r = banterRig("running", () => row * BANTER_CUE_GAIN);
+  r.manager.banterCue("cabinet-B0");
+  assert.deepEqual(r.banterB0.targets, [0, 0.5 * BANTER_CUE_GAIN], "the cue raises to the getter's product at fire time (the settings resolver's row x ceiling — the manager holds no policy of its own)");
+  assert.deepEqual(r.banterB1.targets, [0], "the other Cabinet's sign stays silent (per-Cabinet cue; mutation: broadcast reds here)");
+  assert.deepEqual(r.cueB0.targets, [0], "the wait-cue envelope is a different param — one cue never writes the other's gain");
+  row = 0.25;
+  r.manager.banterCue("cabinet-B0"); // mid-window re-fire (the per-line edge fires per PAINTED line)
+  assert.deepEqual(r.banterB0.targets, [0, 0.5 * BANTER_CUE_GAIN, 0.25 * BANTER_CUE_GAIN], "getter read FRESH at every cue — the value changed mid-window with no graph rebuild (live-apply: a slider commit lands on the next line, no reload)");
+  const gainLabel = r.banterB0.label.slice(0, -".gain".length);
+  assert.equal(r.rig.connects.filter((l) => l.endsWith(`->${gainLabel}`)).length, 3, "boot source + both cue rebuilds connect into the SAME gain node (the gain is never rebuilt — the param census above stays true)");
+  row = 0;
+  r.manager.banterCue("cabinet-B0");
+  assert.equal(r.banterB0.targets.at(-1), 0, "row 0 = silence EXACTLY (UX-DR9 mute law — and the banter SIGN keeps painting; the paint law lives at the surfaces tier and never consults audio)");
+  const settled = r.banterB0.targets.length;
+  for (let i = 0; i < BANTER_CUE_WINDOW_TICKS - 1; i++) r.manager.tick();
+  assert.equal(r.banterB0.targets.length, settled, "the envelope holds its authored window (30 ticks = 0.5 s, shorter than the 0.6 s loop so the whole pair fits) on the kernel tick");
+  r.manager.tick();
+  assert.deepEqual(r.banterB0.targets.slice(-2), [0, 0], "and the window-expiry write settles the gain to 0 exactly once (mutation: no expiry write leaves the sign side loud forever, red here)");
+  for (let i = 0; i < 10; i++) r.manager.tick();
+  assert.equal(r.banterB0.targets.length, settled + 1, "settled means SETTLED: further ticks actuate nothing");
+  r.manager.banterCue("cabinet-BZ"); // unchained volume: documented no-op
+  assert.equal(r.banterB0.targets.length, settled + 1, "no chain, no actuation");
+});
+
+test("3.17 DW-69 twin for the banter cue: banterCue stops the live banter source and rebuilds on the SHARED banter buffer into the SAME gain (the blip pair lands at phase 0 inside the 30-tick window), the attract loops and the cue sources are never touched, no PCM re-renders — and on a suspended graph the raise still lands while the envelope still tick-decays to a quiet settle (AD-3: kernel tick, not the audio clock)", () => {
+  const r = banterRig("running", () => BANTER_CUE_GAIN);
+  const census = () => r.rig.sources.map((s) => [s.bufferIndex, s.started, s.stopped]);
+  r.manager.banterCue("cabinet-B0");
+  assert.deepEqual(
+    census(),
+    [[0, 1, 0], [1, 1, 0], [2, 1, 1], [3, 1, 0], [1, 1, 0], [2, 1, 0], [2, 1, 0]],
+    "B0's boot banter source stopped:1, a FRESH one started on shared buffer 2 — the phase reset (an old loop mid-cycle would play a fragment of the pair; mutation: drop stop/rebuild and this census stays 6 rows, red here)",
+  );
+  assert.equal(r.rig.buffers.length, 4, "still ONE banter render — the rebuild re-reads the buffer, it never re-renders PCM (AD-7 asset law)");
+  assert.deepEqual(census().slice(0, 2), [[0, 1, 0], [1, 1, 0]], "the attract forever-loop and the cue source are untouched (the DW-69 exception is per-subgraph, per-cue)");
+  // Suspended twin: raise lands (boot-actuation precedent), nothing is
+  // audible, the envelope still decays on the kernel tick.
+  const s = banterRig("suspended", () => BANTER_CUE_GAIN);
+  s.manager.banterCue("cabinet-B0");
+  assert.deepEqual(s.banterB0.targets, [0, BANTER_CUE_GAIN], "the raise actuates unconditionally on a frozen context");
+  for (let i = 0; i < BANTER_CUE_WINDOW_TICKS; i++) s.manager.tick();
+  assert.deepEqual(s.banterB0.targets, [0, BANTER_CUE_GAIN, 0], "the envelope still tick-decays to a quiet settle (a late resume never double-blips)");
+  assert.equal(s.rig.listenerMoves.length, 0, "nothing audible on the suspended graph");
 });

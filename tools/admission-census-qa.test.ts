@@ -11,9 +11,13 @@
 // - AC4: identical-layout reproducibility from (ledger + slot-config) — two
 //   regens in a scratch root are byte-identical to each other and to the
 //   committed generated/ census, the fresh-clone regen witness (CAP-10).
-// - AC5: games/galaga/assets/dialogue.json is authored fixed tree data
-//   consumed by NOTHING in the shipped census or the gate/generator tools —
-//   the declared 3.17 precondition, absence from machinery being the posture.
+// - AC5 (posture INVERTED by Story 3.17): games/galaga/assets/dialogue.json
+//   is authored fixed tree data, and the build now consumes it — POSITIVE:
+//   the committed generated/game-registry.ts embeds the tree VERBATIM and
+//   tools/gen-registry.mjs references the asset it embeds. STILL-ZERO: the
+//   galaga plugin JS + its Manifest (a game never references its own banter —
+//   the kernel voices its events) and the non-registry census files stay
+//   silent, banter-token creep included.
 // What it needs: a repo root carrying the committed ledger + generated/
 // census, and node able to execute the tools/ generators. Hermeticity: every
 // generator run writes ONLY inside this file's own mkdtemp scratch root (the
@@ -28,6 +32,7 @@ import path from "node:path";
 import { GLOW_MARQUEE } from "../core/room/tokens.ts";
 import { gamePlacements } from "../generated/game-placements.ts";
 import { gameCardContent } from "../generated/game-card-content.ts";
+import { gameRegistry } from "../generated/game-registry.ts";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 const SCRATCHES: string[] = [];
@@ -130,7 +135,7 @@ test("AC4 reproducibility at real committed history: two regens from (ledger + s
   }
 });
 
-test("AC5 dialogue posture: games/galaga/assets/dialogue.json is authored fixed tree data keyed on emitted/canonical event types, and NOTHING in the shipped census or the gate/generator machinery consumes it (mutation: move games/galaga/assets/dialogue.json away - the 3.17 precondition is gone and the existence pin reddens; mutation: embed dialogue into a generator's emission and the unconsumed-scan reddens)", () => {
+test("AC5 dialogue posture (Story 3.17 INVERTED): games/galaga/assets/dialogue.json is authored fixed tree data keyed on emitted/canonical event types, the committed generated/game-registry.ts embeds that tree VERBATIM, the generator references the asset it embeds, and the galaga plugin JS + Manifest plus the non-registry census files stay silent (mutation: move games/galaga/assets/dialogue.json away - the 3.17 input is gone and the existence pin reddens; mutation: strip the dialogue embedding from tools/gen-registry.mjs and regen - the census deepEqual reddens against the fresh bytes and the L2 banter-signs leg names the mute room (witness 5); mutation: reference the asset from a galaga plugin JS or its Manifest and the STILL-ZERO scan reddens - the game never voices its own banter)", () => {
   const p = path.join(REPO, "games", "galaga", "assets", "dialogue.json");
   assert.ok(existsSync(p), "the authored dialogue asset exists (the Story 3.17 precondition - 3.9 authors it, 3.17 consumes it)");
   const parsed = JSON.parse(readFileSync(p, "utf8")) as { schemaVersion: number; notes: string; tree: Record<string, Array<{ id: string; line: string }>> };
@@ -149,32 +154,56 @@ test("AC5 dialogue posture: games/galaga/assets/dialogue.json is authored fixed 
   for (const key of ["gameEnded", "roundBreak", "gameover"]) {
     assert.ok(keys.includes(key), `the tree keys on the canonical emitted type ${key} (AD-6)`);
   }
-  // The unconsumed posture: zero 'dialogue' occurrence in the four committed
-  // census bytes, the generator/ladder/candidate tools, and the galaga plugin
-  // JS - its absence from machinery is the declared deferred (3.17 owns the
-  // consumption), so any occurrence means a gate or the bundle started
-  // reading an asset nothing was supposed to read yet.
-  const scan = [
-    "generated/game-registry.ts",
-    "generated/game-placements.ts",
-    "generated/game-card-content.ts",
-    "generated/build-identity.ts",
-    "tools/gen-registry.mjs",
-    "tools/gen-placements.mjs",
-    "tools/gen-cards.mjs",
-    "tools/candidate-row.mjs",
-    "tools/ledger-append.mjs",
-    "games/galaga/sim/index.js",
-    "games/galaga/sim/world.js",
-    "games/galaga/sim/autoplay.js",
-    "games/galaga/presentation/adapter.js",
-    // The Manifest is where an asset reference first lands in this repo's
-    // pattern (rulesText), so the wiring scan covers it too: a dialogue
-    // asset-reference field would be the first sign of early consumption.
-    "games/galaga/manifest.json",
+  // The 3.17 INVERTED premise. POSITIVE half: the consumption the 3.9 pass
+  // deferred has landed - the committed generated/game-registry.ts embeds
+  // the authored tree VERBATIM (AD-18: the sealed bundle carries the trees;
+  // AD-25: the one kernel dialogue stage voices them), and the generator
+  // references the asset it embeds (mutation: remove the dialogue embedding
+  // from tools/gen-registry.mjs and REGEN - the committed-census deepEqual
+  // below reddens against the fresh bytes, and the L2 banter-signs leg names
+  // the mute built room; hand-edit the committed census instead and the
+  // drift trio reddens - the pair closes the class).
+  const entry = gameRegistry.find((e) => e.id === "galaga");
+  assert.ok(entry != null, "galaga stands in the committed registry census");
+  assert.deepEqual(
+    entry.dialogue ?? null,
+    parsed.tree,
+    "the committed generated/game-registry.ts embeds galaga's authored tree VERBATIM - same branches, same lines, nothing invented between asset and bundle (mutation: plant an extra line in the EMISSION and this deepEqual reddens naming the divergence)",
+  );
+  assert.ok(
+    readFileSync(path.join(REPO, "tools", "gen-registry.mjs"), "utf8").includes("dialogue"),
+    "the generator references the dialogue asset it embeds - the tree rides the emission law, not folklore",
+  );
+  // STILL-ZERO half: the GAME never references its own banter - the kernel
+  // voices its events (AD-1: the game plugin owns sim + presentation only).
+  // The Manifest is where an asset reference first lands in this repo's
+  // pattern (rulesText), so it is scanned too. And the non-registry census
+  // files stay free of banter-token creep (the banter sign census lives in
+  // core/room/banter-signs.ts, not in the generated room bytes).
+  const stillZero: Array<[string, string]> = [
+    ["games/galaga/sim/index.js", "dialogue"],
+    ["games/galaga/sim/world.js", "dialogue"],
+    ["games/galaga/sim/autoplay.js", "dialogue"],
+    ["games/galaga/presentation/adapter.js", "dialogue"],
+    ["games/galaga/manifest.json", "dialogue"],
+    ["games/galaga/sim/index.js", "banter"],
+    ["games/galaga/sim/world.js", "banter"],
+    ["games/galaga/sim/autoplay.js", "banter"],
+    ["games/galaga/presentation/adapter.js", "banter"],
+    ["games/galaga/manifest.json", "banter"],
+    // 3.17 review pass 3: the pre-story scan covered these four too — the
+    // embedding law lives in gen-registry ALONE; the other generators and
+    // the ledger writer never speak the dialogue word.
+    ["tools/gen-placements.mjs", "dialogue"],
+    ["tools/gen-cards.mjs", "dialogue"],
+    ["tools/candidate-row.mjs", "dialogue"],
+    ["tools/ledger-append.mjs", "dialogue"],
+    ["generated/game-placements.ts", "banter"],
+    ["generated/game-card-content.ts", "banter"],
+    ["generated/build-identity.ts", "banter"],
   ];
-  for (const rel of scan) {
+  for (const [rel, token] of stillZero) {
     const text = readFileSync(path.join(REPO, rel), "utf8");
-    assert.ok(!text.includes("dialogue"), `${rel} must not reference dialogue yet - consumption is Story 3.17's (mutation: embed the tree in a generator emission, red here)`);
+    assert.ok(!text.includes(token), `${rel} must not reference "${token}" - a game speaking its own banter, or banter creeping into the generated room bytes, is the fiction this law refuses (mutation: reference the asset from the plugin JS or the Manifest, red here)`);
   }
 });

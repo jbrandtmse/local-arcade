@@ -862,3 +862,170 @@ export function paintContactShadow(
   ctx.fillRect(0, 0, px, px);
   return canvas;
 }
+
+// --- Story 3.17 (AD-24/FR-4/AC3): the banter sign painter + subtitle hold ---
+// The diegetic subtitle law: fired dialogue lines paint on the Cabinet-side
+// room-sign, never on DOM. The sheet metres, the cap floor and the pose come
+// from core/room/banter-signs.ts (the geometry law home); this painter takes
+// them as parameters exactly like paintFlyer takes the signage record's, so
+// the painter stays dims-free and the surfaces.test.ts legs can plant a
+// small sheet against a tall line. Wrap + leading + margin ride the shared
+// paper-family law (wrapWords, FLYER_MARGIN_PX, FLYER_LEADING_MIN_RATIO) —
+// one law, never re-typed.
+
+/**
+ * Paint one banter sign (Story 3.17): the blank seed (line == null or "")
+ * paints blank PAPER and returns — an idle sheet is not an error and never
+ * letter-casts. A real line is word-wrapped at the cap font and centred
+ * with even leading like the flyer; a single word wider than the usable
+ * sheet, or a wrapped line count that no longer fits the sheet height at
+ * the 1.35x leading floor, THROWS naming the banter sheet (the loud fit
+ * law — witness 12's planted over-tall line). The cap == the sign record's
+ * capHeight row, never re-lettered per line (AD-24's floor).
+ */
+export function paintBanterSign(
+  makeCanvas: CanvasFactory,
+  line: string | null,
+  paperCss: string,
+  inkCss: string,
+  capMeters: number,
+  sheetWidthM: number,
+  sheetHeightM: number,
+): PaintSurface {
+  const canvas = makeCanvas(
+    Math.round(sheetWidthM * SURFACE_PX_PER_M),
+    Math.round(sheetHeightM * SURFACE_PX_PER_M),
+  ); // the mesh follows these sheet metres (no texture stretch)
+  const ctx = need2d(canvas);
+  ctx.fillStyle = paperCss;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (line == null || line === "") return canvas; // blank seed: paper only, no letters, no throw
+  ctx.fillStyle = inkCss;
+  const capPx = Math.round(capMeters * SURFACE_PX_PER_M);
+  // Spoken banter in the narrow era-print stack (the flyer/card family's
+  // canvas face — DESIGN.md names no other painted-paper font).
+  ctx.font = `600 ${capPx}px ${CARD_NARROW_STACK}`;
+  ctx.textAlign = "center";
+  const maxLineWidth = canvas.width - 2 * FLYER_MARGIN_PX;
+  const lines = wrapWords(ctx, line, maxLineWidth, "paintBanterSign", "banter sheet");
+  const leading = canvas.height / (lines.length + 1);
+  if (leading < FLYER_LEADING_MIN_RATIO * capPx) {
+    throw new Error(
+      `paintBanterSign: ${lines.length} wrapped lines do not fit the banter sheet height at the ${FLYER_LEADING_MIN_RATIO}x leading floor`,
+    );
+  }
+  lines.forEach((row, i) => ctx.fillText(row, canvas.width / 2, leading * (i + 1)));
+  return canvas;
+}
+
+// THE HOLD LAW (the subtitle queue, per Cabinet): a fed line QUEUES; the
+// head paints for its FULL dwell (never preempted); feed COALESCES per
+// eventId among NOT-YET-STARTED records only — the newest occurrence of a
+// still-queued event replaces the pending record IN PLACE (queue order and
+// the head untouched; the stage's occurrence counters already advanced, so
+// the rotation never rewinds — witness 11). Near/free: while the visitor is
+// NEAR the Cabinet the dwell decays; away, the sheet FREEZES (frozen text
+// is a diegetic sign, not a timer behind the player's back); re-approach
+// RESTARTS a fresh full dwell on the current line (the NEAR law pinned in
+// core/room/banter-signs.test.ts — walking away and back does NOT resume a
+// partly-spent dwell). takePaintStart reports a line STARTED painting
+// since the last read — main.ts re-arms the cue on exactly that edge, so
+// the blip pair and the letters land together.
+
+/** A queued line as the hold sees it — the structural shape of the
+ * dialogue stage's DialogueLineRecord (surfaces.ts never imports
+ * core/patrons/ — AD-1 direction; the record arrives duck-typed). The
+ * dwell row is named `dwellTicks` HERE (the room tier's no-host-token
+ * scan binds `window`, so the stage record's `window` field is renamed
+ * at the seam by main.ts — one row, two honest names). */
+export interface BanterHeldLine {
+  eventId: string;
+  line: string;
+  dwellTicks: number;
+}
+
+export interface BanterSignHold {
+  /** Queue one line for its Cabinet (coalescing per the hold law above). */
+  feed(volumeId: string, rec: BanterHeldLine): void;
+  /** One tick at one Cabinet: near=false freezes the dwell; the first
+   * near=true after an absence restarts the current line's dwell fresh.
+   * Retires the head at its FULL dwell and starts the next queued line at the
+   * same tick (drain order). */
+  step(volumeId: string, tick: number, near: boolean): void;
+  /** The line painted now (null = blank sheet) — main.ts repaints the
+   * sheet mesh whenever this changes. */
+  currentLine(volumeId: string): string | null;
+  /** Lines still queued behind the head (the debug/L2 depth). */
+  depth(volumeId: string): number;
+  /** Read AND clear: did a line START painting since the last read?
+   * main.ts re-arms the per-line cue on true — per painted line, never
+   * per feed (a coalesced-away feed must not cue; a head that keeps
+   * painting must not re-cue). */
+  takePaintStart(volumeId: string): boolean;
+}
+
+interface HoldSlot {
+  painting: (BanterHeldLine & { startTick: number }) | null;
+  queue: BanterHeldLine[];
+  near: boolean;
+  paintStart: boolean;
+}
+
+export function createBanterSignHold(): BanterSignHold {
+  const slots = new Map<string, HoldSlot>();
+  const slotFor = (volumeId: string): HoldSlot => {
+    let st = slots.get(volumeId);
+    if (st == null) {
+      st = { painting: null, queue: [], near: false, paintStart: false };
+      slots.set(volumeId, st);
+    }
+    return st;
+  };
+  return {
+    feed(volumeId, rec) {
+      const st = slotFor(volumeId);
+      // Coalesce among NOT-YET-STARTED records only: same eventId replaces
+      // in place (queue order kept); the head painting away never moves.
+      for (const pending of st.queue) {
+        if (pending.eventId === rec.eventId) {
+          pending.line = rec.line;
+          pending.dwellTicks = rec.dwellTicks;
+          return;
+        }
+      }
+      st.queue.push({ eventId: rec.eventId, line: rec.line, dwellTicks: rec.dwellTicks });
+    },
+    step(volumeId, tick, near) {
+      const st = slotFor(volumeId);
+      if (!near) {
+        st.near = false; // FREEZE: the sheet keeps its text; the dwell waits
+        return;
+      }
+      if (st.painting != null && !st.near) {
+        // RE-APPROACH: a fresh full dwell — never a resumed one (NEAR law).
+        st.painting.startTick = tick;
+      }
+      st.near = true;
+      if (st.painting != null && tick - st.painting.startTick >= st.painting.dwellTicks) {
+        st.painting = null;
+      }
+      if (st.painting == null && st.queue.length > 0) {
+        const rec = st.queue.shift() as BanterHeldLine;
+        st.painting = { ...rec, startTick: tick };
+        st.paintStart = true;
+      }
+    },
+    currentLine(volumeId) {
+      return slots.get(volumeId)?.painting?.line ?? null;
+    },
+    depth(volumeId) {
+      return slots.get(volumeId)?.queue.length ?? 0;
+    },
+    takePaintStart(volumeId) {
+      const st = slotFor(volumeId);
+      const started = st.paintStart;
+      st.paintStart = false;
+      return started;
+    },
+  };
+}

@@ -33,7 +33,8 @@ import type { Occupancy, PatronScheduler } from "../patrons/scheduler.ts";
 import { collisionVolumes, type CollisionVolume } from "../room/collision-volumes.ts";
 import { cabinetPlacements, coinDoorPoseFor, placementGeometry, type CabinetPlacement } from "../room/cabinets.ts";
 import type { AttractSound, GameRegistryEntry } from "../contract/wrapper.ts";
-import { PANNER_TUNING, SPEAKER_HEIGHT_M as SPEAKER_HEIGHT_TUNING, SMOOTHING_S as SMOOTHING_TUNING, WAIT_CUE_GAIN as WAIT_CUE_GAIN_TUNING, WAIT_CUE_WINDOW_TICKS as WAIT_CUE_WINDOW_TUNING } from "../tuning.ts";
+import { PANNER_TUNING, SPEAKER_HEIGHT_M as SPEAKER_HEIGHT_TUNING, SMOOTHING_S as SMOOTHING_TUNING, WAIT_CUE_GAIN as WAIT_CUE_GAIN_TUNING, WAIT_CUE_WINDOW_TICKS as WAIT_CUE_WINDOW_TUNING, BANTER_CUE_GAIN as BANTER_CUE_GAIN_TUNING, BANTER_CUE_WINDOW_TICKS as BANTER_CUE_WINDOW_TUNING } from "../tuning.ts";
+import { banterSignSurfaces } from "../room/banter-signs.ts";
 import { occlusionIds, type RayPoint } from "./occlusion.ts";
 import { computeBudget } from "./budget.ts";
 import { earOf } from "../wake.ts";
@@ -161,6 +162,45 @@ export const WAIT_CUE_GAIN = WAIT_CUE_GAIN_TUNING;
  * twin: nothing is audible, the param still settles to 0). tuning.ts row
  * (3.7 final, law-shape). */
 export const WAIT_CUE_WINDOW_TICKS = WAIT_CUE_WINDOW_TUNING;
+
+// --- Story 3.17 (FR-4/AD-27): the banter line cue --------------------------
+// The same diegetic rule as the wait-claim cue, one rung softer: when a
+// banter line STARTS painting on a Cabinet's sign, a short synthesized
+// pair sounds AT THE SIGN (AD-7 one graph, AD-27 inside the awake set) —
+// the "someone is talking over there" ear-hint that makes the print
+// findable without looking at it. Same footing as WAIT_CLAIM_CUE: authored
+// RECIPE data, the shared renderAttractLoop synth, one shared buffer per
+// Manager, forever-loop source per Cabinet, GAIN carrying the cue, and the
+// DW-69 phase reset landing the pair immediately at any loop phase. The
+// per-LINE law (3.17 review BH1): the cue re-arms when a line STARTS
+// painting — never per drained record, never once per drain. The level
+// rides the banterVolume Settings row FRESH per cue (UX-DR9 live-apply,
+// row 0 = silence exactly); the window row lives in tuning.ts.
+
+/** The authored sign-side line cue: two short soft blips, a step down from
+ * the coin-slot claim pair (sign print is decoration; a claim is
+ * transaction). loopSeconds 0.6 s > the 30-tick (0.5 s) window, so at most
+ * ONE pair can sound per painted line (the wait-cue math, kept). */
+export const BANTER_CUE: AttractSound = {
+  sampleRate: 22050,
+  loopSeconds: 0.6,
+  wave: "triangle",
+  gain: 1,
+  notes: [
+    { start: 0.02, end: 0.08, freq: 880, amp: 0.6 },
+    { start: 0.12, end: 0.17, freq: 660, amp: 0.45 },
+  ],
+};
+
+/** Cue gain ceiling (the row scales it): gain-node level =
+ * banterVolume(row 0..1) x THIS, so row 0 is silence and row 1 lands the
+ * shipped ceiling. tuning.ts row (law-shape; gain pins bind this name). */
+export const BANTER_CUE_GAIN = BANTER_CUE_GAIN_TUNING;
+
+/** Cue envelope window, kernel ticks: shorter than the 0.6 s loop (the
+ * one-pair law), tick-decayed even while the graph is suspended (the
+ * silent-graph twin law, kept). tuning.ts row (law-shape). */
+export const BANTER_CUE_WINDOW_TICKS = BANTER_CUE_WINDOW_TUNING;
 
 // --- The browser adapter: the ONLY repo code touching node factories ------
 // Raw structural shape (no host interface named); a real AudioContext
@@ -353,6 +393,14 @@ export interface AudioManagerOptions {
    * Read fresh per chain-tick so a slider commit lands on the next tick;
    * absent = FOCUS_STRENGTH_NEUTRAL (2.2's exact floor). */
   focusStrength?: () => number;
+  /** Story 3.17 (UX-DR9): live getter for the banter cue GAIN — the
+   * settings resolver's product (banterVolume row 0..1 x tuning's
+   * BANTER_CUE_GAIN ceiling, core/settings.ts `banterGain`). Read FRESH
+   * per cue (live-apply: a slider commit lands on the NEXT painted line,
+   * no rebuild); row 0 resolves to silence exactly. Absent (a pre-3.17
+   * rig) the banter subgraph is never BUILT at all — the chain gate below
+   * refuses the whole subgraph, so the in-gain fallback is defensive only. */
+  banterGain?: () => number;
 }
 
 interface Chain {
@@ -376,6 +424,15 @@ interface Chain {
   cueSource: AudioSourceHandle;
   /** Kernel ticks left in this claim's cue envelope (0 = quiet). */
   cueTicksLeft: number;
+  /** Story 3.17: the banter line cue subgraph — same forever-loop shape,
+   * mounted at the Cabinet's banter SIGN pose (the sound lands where the
+   * print is); gain = row x BANTER_CUE_GAIN fresh per cue. NULL when the
+   * placement carries no sign census entry (banterSignSurfaces join — the
+   * same busy-placement rule main.ts's sheet loop reads): a Cabinet with
+   * no sign has no sign-side cue. */
+  banterGainNode: AudioGainHandle | null;
+  banterSource: AudioSourceHandle | null;
+  banterCueTicksLeft: number;
   dwell: DwellState;
   /** The proximity-ladder hysteresis memory (Story 2.2): the same
    * advanceDwell machine keyed on "clear"/"low". */
@@ -442,6 +499,13 @@ export interface AudioManager {
    * decays on the kernel tick regardless of graph state (an envelope
    * still tick-decays while the graph is silent). */
   waitCue(volumeId: string): void;
+  /** Story 3.17 (FR-4/AD-27): the banter line cue — fired by main.ts when
+   * a line STARTS painting on this Cabinet's sign (the per-line law; never
+   * per drained record). Phase-resets the shared-buffer source (DW-69) and
+   * raises the cue gain to the banterGain getter's FRESH product (settings
+   * row x ceiling; row 0 = silence); the tick law returns it to 0 after
+   * BANTER_CUE_WINDOW_TICKS. */
+  banterCue(volumeId: string): void;
   /** One resume attempt per wired gesture while suspended. */
   requestResume(): void;
   /** Story 2.4: set the ONE master gain (the settings master-volume row's
@@ -463,6 +527,9 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
    * Cabinet's cue source reads the same buffer (no per-cabinet re-render;
    * the fake rig pins the buffer count). */
   let cueBuffer: AudioBufferHandle | null = null;
+  /** Story 3.17: the ONE rendered banter-cue buffer (same shared-buffer
+   * law as the claim cue). */
+  let banterBuffer: AudioBufferHandle | null = null;
 
   for (const placement of placements) {
     const game = placement.gameId === undefined ? undefined : opts.registry.find((e) => e.id === placement.gameId);
@@ -531,6 +598,37 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     lowpassNode.frequency.setTarget(OPEN_PROFILE.lowpassHz);
     cueGainNode.gain.setTarget(0);
 
+    // Story 3.17 (FR-4/AD-27): the banter line cue subgraph — the SAME
+    // forever-loop law one rung over: looping source (shared banterBuffer)
+    // -> banter gain (0 at rest) -> panner at the banter SIGN's pose (the
+    // cue sounds where the print is) -> master. Built for every Cabinet
+    // with a sign census entry (every busy placement), like the sign mesh
+    // loop in core/main.ts reads the same census.
+    const sign = banterSignSurfaces.find((s) => s.volumeId === placement.volumeId);
+    let banterGainNode: AudioGainHandle | null = null;
+    let banterSource: AudioSourceHandle | null = null;
+    // Built when the placement carries a sign census entry AND the caller
+    // wired the banter level getter (the focusStrength option precedent):
+    // the shipped room always does; a pre-3.17 rig that never cues banter
+    // keeps its graph shape (the option-gated subgraph idiom).
+    if (sign != null && opts.banterGain != null) {
+      banterGainNode = graph.createGain();
+      const banterPanner = graph.createPanner(PANNER_SETUP);
+      banterPanner.setPosition(sign.position.x, sign.position.y, sign.position.z);
+      if (banterBuffer == null) {
+        const banterSamples = renderAttractLoop(BANTER_CUE);
+        banterBuffer = graph.createBuffer(banterSamples.length, BANTER_CUE.sampleRate);
+        banterBuffer.write(banterSamples);
+      }
+      const source = graph.createLoopSource(banterBuffer);
+      source.start();
+      source.connect(banterGainNode);
+      banterGainNode.connect(banterPanner);
+      chainPanners.push(banterPanner);
+      banterGainNode.gain.setTarget(0);
+      banterSource = source;
+    }
+
     chains.push({
       volumeId: placement.volumeId,
       gameId: game?.id ?? "",
@@ -541,6 +639,9 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
       cueGainNode,
       cueSource,
       cueTicksLeft: 0,
+      banterGainNode,
+      banterSource,
+      banterCueTicksLeft: 0,
       dwell: INITIAL_DWELL,
       ladderDwell: INITIAL_LADDER_DWELL,
       target: { gain: 0, lowpassHz: OPEN_PROFILE.lowpassHz },
@@ -628,6 +729,15 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
         chain.cueTicksLeft -= 1;
         if (chain.cueTicksLeft === 0) chain.cueGainNode.gain.setTarget(0);
       }
+      // Story 3.17: the banter cue envelope rides the same tick law above
+      // the silent-graph gate (the suspended-graph twin law kept for the
+      // sign cue too).
+      if (chain.banterCueTicksLeft > 0) {
+        chain.banterCueTicksLeft -= 1;
+        if (chain.banterCueTicksLeft === 0 && chain.banterGainNode != null) {
+          chain.banterGainNode.gain.setTarget(0);
+        }
+      }
       const ids = occlusionIds(listener, chain.speaker, volumes);
       const occupancy = occupancies.get(chain.volumeId) ?? "attract";
       const distanceM = distanceOf.get(chain.volumeId)!;
@@ -707,6 +817,35 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     chain.cueGainNode.gain.setTarget(WAIT_CUE_GAIN);
   }
 
+  function banterCue(volumeId: string): void {
+    const chain = chains.find((c) => c.volumeId === volumeId);
+    if (chain == null || chain.banterGainNode == null || chain.banterSource == null) return; // no sign census entry = no sign-side cue
+    if (banterBuffer == null) return; // no sign placements (banterBuffer never made)
+    // The cue rides the per-LINE edge (3.17 review BH1): main.ts calls this
+    // exactly when a line STARTS painting, so each painted line gets its
+    // own pair and its own window — a 4-record handoff drain sounds four
+    // cues as their lines reach the sheet, in drain order, never one.
+    // DW-69's phase reset (the wait-cue law, reused): stop the live source,
+    // rebuild on the shared buffer, restart at phase 0 — the authored pair
+    // (0.02..0.17 s in) lands immediately at any prior loop phase, inside
+    // the 30-tick (0.5 s) window that is shorter than the 0.6 s loop.
+    chain.banterSource.stop();
+    const fresh = graph.createLoopSource(banterBuffer);
+    fresh.start();
+    fresh.connect(chain.banterGainNode);
+    chain.banterSource = fresh;
+    chain.banterCueTicksLeft = BANTER_CUE_WINDOW_TICKS;
+    // The LEVEL rides the Settings row FRESH per cue (UX-DR14 live-apply:
+    // a slider commit lands on the NEXT painted line — no rebuild, no
+    // reload; the getter is the same seam focusStrength pioneered). Row 0
+    // resolves to 0 = silence exactly (UX-DR9's mute law), and the sign
+    // keeps painting regardless (the rows stay independent). Raised
+    // unconditionally, like waitCue: a suspended context applies the value
+    // on resume, and the tick law still settles it to 0.
+    const level = opts.banterGain?.() ?? BANTER_CUE_GAIN;
+    chain.banterGainNode.gain.setTarget(level);
+  }
+
   function requestResume(): void {
     if (graph.state() === "running" || graph.state() === "closed") return;
     // One attempt per gesture; a still-blocked resume rejects (or stays
@@ -737,5 +876,5 @@ export function createAudioManager(opts: AudioManagerOptions): AudioManager {
     };
   }
 
-  return { tick, waitCue, requestResume, setMasterGain, state };
+  return { tick, waitCue, banterCue, requestResume, setMasterGain, state };
 }
