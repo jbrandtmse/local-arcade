@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-20-2026 20:55
-last_updated: '12-09-2026 07:21'
+last_updated: '12-10-2026 01:21'
 project: local-arcade
 project_key: NOKEY
 tracking_system: file-system
@@ -225,3 +225,44 @@ action_items:
     owner: "user"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md"
+  - id: "epic-3-rerun-item-1-reseat-the-banter-sheet"
+    epic: 3
+    action: "Re-seat the banter sheet (containment within body extent or explicit
+      mount) and add a paper-vs-card disjointness leg - the AD-24 card lettering band
+      must stay unoccluded. Rows: DW-154."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-10.md"
+  - id: "epic-3-rerun-item-2-widen-or-transitively-pin-the-browser-tier-recognizer"
+    epic: 3
+    action: "Widen or transitively pin the browser-QA tier recognizer per the over-inclusion-is-safe
+      ruling (wrapper imports and dynamic imports escape the cap-1 tier today). Rows:
+      DW-155."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-10.md"
+  - id: "epic-3-rerun-item-3-silent-drift-batch-dialogue-vocabulary-and-l2-paint-wait"
+    epic: 3
+    action: "Dialogue tree-keys vs emitted event vocabulary at admission; derive or
+      pin the L2 banter paint wait against the patron-arrival budget. Rows: DW-156,
+      DW-157."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-10.md"
+  - id: "epic-3-rerun-item-4-reconcile-authoring-doc-seat-keys-law"
+    epic: 3
+    action: "Reconcile docs/game-authoring.md seat-keys law to the 3.9 union-fallback
+      posture (doc law is false at the committed galaga census); DW-141 stays the
+      separate owner call. Rows: DW-158."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-10.md"
+  - id: "epic-3-rerun-item-5-behavioral-postures-need-paired-behavioral-legs-before-story-closed"
+    epic: 3
+    action: "Process rule for stage spawns: a posture pinned only by a source-text
+      substring (e.g. the 3.17 blank-on-OFF ternary) is not witnessed until a paired
+      behavioral leg lands; a widened law must ship with a recognizer at least as
+      wide as its stated census law. Cross-cutting."
+    owner: "lead"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-10.md"
