@@ -1100,6 +1100,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: a box-level headless knob override would silently reshape the kill arm expectations; regex constants drift from the exported budgets
 - 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=delete both knobs in the kill arm env; interpolate the exported constants
+- 2026-12-11T13:55:25Z status=resolved-by:3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=lead note=content-closed-in-iter3 hermetic-both-knobs-deleted+constants-interpolated(:108-113,164-167) confirmed-by iter3-review-acceptance
 
 ### DW-166: listen() calls sit outside the close chain: report-loop-qa vite.listen (~253-257) runs after the ingest spawn, facade listen (~291-295) has no error listener (an error event never settles and bypasses closeBootShape); wake-room bootRoom:127-133 has the same pre-listen window
 - source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
