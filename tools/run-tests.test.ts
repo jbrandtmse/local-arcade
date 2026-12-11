@@ -31,6 +31,7 @@ test("the two-phase partition is a LAWFUL cover of the SAME census: every file a
   // (or drives one through CDP) must be in the capped tier, named here.
   for (const f of [
     "tools/wake-room-qa.test.ts",
+    "tools/room-voices-qa.test.ts",
     "tools/report-loop-qa.test.ts",
     "tools/replay-browser-qa.test.ts",
     "tools/l2-audit.test.ts",
