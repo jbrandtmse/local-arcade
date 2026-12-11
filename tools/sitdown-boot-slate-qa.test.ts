@@ -325,11 +325,6 @@ const LAW_OVERLAYS = [
   // miss the ./replay.ts import and the replayer exports it needs).
   "core/replay.ts",
   "core/contract/index.ts",
-  // Story 3.17: the contract seam's GameRegistryEntry gained the `dialogue?`
-  // field — a TYPE-only delta (the strip-types clone carries no runtime
-  // drift), but the list's own header law at :23-25 binds every edit on
-  // main.ts's import graph, so wrapper.ts joins alongside index.ts.
-  "core/contract/wrapper.ts",
   "core/contract/replayer.ts",
   // Story 3.13: main.ts boots the claim-check fixture (its AD-25 service +
   // room law) and the report client — three NEW files join the overlay per
@@ -337,23 +332,6 @@ const LAW_OVERLAYS = [
   "core/report.ts",
   "core/claim-check.ts",
   "core/room/claim-check.ts",
-  // Story 3.17 (DW-68/DW-136): the room-voices boot chain — main.ts boots
-  // the ONE dialogue stage and the banter sheet census (three NEW files the
-  // HEAD clone cannot carry), the per-figure presenter surface the overlaid
-  // main.ts + scheduler call (setHandoff, the pair's offset snapshots), and
-  // settings.ts's banterGain import (HEAD settings.ts carries no such
-  // export — the storage.ts/replay.ts class, per the list's own header law
-  // at :23–25).
-  "core/patrons/dialogue.ts",
-  "core/patrons/presenter.ts",
-  "core/room/banter-signs.ts",
-  "core/room/handoff-scripts.ts",
-  "core/settings.ts",
-  // main.ts's audio system slot calls audio.banterCue on the sheet's paint
-  // edge — the HEAD clone's manager carries no such method, and letting the
-  // clone book a supervisor fault at core.system.audio on the row's own
-  // tick is exactly the chain drift this list exists to forbid.
-  "core/audio/manager.ts",
   "core/seat.ts",
   "core/patrons/scheduler.ts",
   "core/room/cabinets.ts",

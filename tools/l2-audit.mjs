@@ -45,7 +45,6 @@ import {
   FLICK_YAW_MIN_RAD,
   FRAMERATE_FLOOR_FPS,
   MOUSE_SENSITIVITY,
-  PATRON_ARRIVAL_ODDS_DENOM,
   PATRON_REACTION_WINDOW_TICKS,
 } from "../core/tuning.ts";
 import { PRESET_SEED_REDUCED } from "../core/settings.ts";
@@ -56,10 +55,7 @@ import { collisionVolumes, ENTRY_SPAWN } from "../core/room/collision-volumes.ts
 import { placementGeometry } from "../core/room/cabinets.ts";
 import { SPILL_REACH_M } from "../core/room/atmosphere.ts";
 import { AISLE_MIN_CLEARANCE } from "../core/room/layout.ts";
-import { ATTRACT_DWELL_TICKS, WAIT_LEAVE_DWELL_TICKS } from "../core/patrons/scheduler.ts";
-import { BANTER_SIGN_CAP_HEIGHT_M, banterSignSurfaces } from "../core/room/banter-signs.ts";
-import { HANDOFF_TEXTS } from "../core/room/handoff-scripts.ts";
-import { PATRON_FIRST_RUN_END_TICKS, runnerAllowanceMs } from "./runner-clock.mjs";
+import { WAIT_LEAVE_DWELL_TICKS } from "../core/patrons/scheduler.ts";
 import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
 import { gamePlacements } from "../generated/game-placements.ts";
 import { gameRegistry } from "../generated/game-registry.ts";
@@ -102,26 +98,6 @@ const AUDIT_LIFT_WAIT_MS = 8_000; // replay-live: the fault chain lifts the Cabi
 // the leg itself refuses a discard that did not run (the settleMs guard
 // below) so the executed smoke and every audit run witness the discard.
 const FRAMERATE_WARMUP_MS = 600;
-
-// Story 3.17: the two new observation legs carry NODE-side poll loops (the
-// waitPage idiom), so their budgets ride the runner-class clock
-// (tools/runner-clock.mjs) instead of an in-page wall literal — a TICK-
-// progress wait may never budget at 60 Hz. The figure-observe budget is the
-// arrival law's own cadence: the seeded stream fires one Patron arrival per
-// PATRON_ARRIVAL_ODDS_DENOM open launches (core/patrons/scheduler.ts), each
-// launch sitting behind ATTRACT_DWELL_TICKS + one run (the pinned first-run
-// proxy, PATRON_FIRST_RUN_END_TICKS, is the repo's only measured run-length
-// law), plus one run of margin — at RUNNER_CLASS_MIN_TICKS_PER_SEC that is
-// a ceiling no healthy box ever approaches (the local wait is a few poll
-// cycles) and the slowest witnessed class still sees a full arrival cycle.
-// The paint budget needs only the hold's start edge: the NEAR stance lands
-// the head line's start on the very next dispatched tick, so one dwell's
-// tick cadence + the same as margin is generous by construction.
-const FIGURE_OBSERVE_WAIT_MS = runnerAllowanceMs(
-  PATRON_ARRIVAL_ODDS_DENOM * (ATTRACT_DWELL_TICKS + PATRON_FIRST_RUN_END_TICKS),
-  ATTRACT_DWELL_TICKS + PATRON_FIRST_RUN_END_TICKS,
-);
-const BANTER_PAINT_WAIT_MS = runnerAllowanceMs(ATTRACT_DWELL_TICKS, ATTRACT_DWELL_TICKS);
 
 // --- args (usage grammar: exit 2; the CHECKS run in main() — importing this
 // module from tools/l2-audit.test.ts must never exit or side-effect the
@@ -260,8 +236,6 @@ const FIXED_LEGS = [
   "webgl-less",
   "reduced-motion-boot",
   "liveness-audit",
-  "patron-figures",
-  "banter-signs",
   "replay-live",
 ];
 const QUICK_LEGS = ["boot", "renderer-posture", "framerate", "screenshot-proxy", "ax-canvas-label"];
@@ -1065,146 +1039,6 @@ try {
       if (st2.advance[p.volumeId] !== true) throw new AuditRed("liveness-audit", `${p.volumeId} advance flag is ${String(st2.advance[p.volumeId])} under audit — the loop latch would gate a game the audit says is awake`);
     }
     return `wake read-back over ${base}: audit=true, ${String(st2.awakeIds.length)} placement(s) all awake and advancing (${st2.awakeIds.join(", ")}), state().tick moving ${String(st1.tick)} -> ${String(st2.tick)} across 400 ms — the wake core runs in the sealed bundle, and the audit posture is the all-awake forcing, not a frozen read-back`;
-  });
-
-  // ---- patron-figures (Story 3.17, DW-68's L2 half, witness 8) -----------
-  // The figure PAIR in the built room: the seated figure is visible per busy
-  // Cabinet while scheduler.figureActive() holds (the Patron AT the machine —
-  // exact 1.6 meaning kept), and a waiting figure is visible somewhere while
-  // figureWaiting() holds (THE DW-68 predicate: a queued Patron member
-  // stands where the drama is). Sampled from the named across-the-room seat
-  // ENTRY_SPAWN — no zoom, no UI, no E press: the pair are kernel
-  // predicates, and the arrival roll's gate stays open with no standing
-  // VISITOR member there. Every sample CROSS-CHECKS the predicates against
-  // state() — figureActive against occupancy patron-autoplay, figureWaiting
-  // against the queue's Patron membership — so the leg cannot pass by
-  // sampling the wrong seam. Mutation witness 8 (remove the waiting figure's
-  // visibility while the announce holds) reddens the frame half at the
-  // main-glue tier; here the predicate's observable half reddens: the
-  // queue-announce window never shows a Patron standing.
-  await leg("patron-figures", async () => {
-    const busyPlacements = gamePlacements.filter((p) => p.busy === true);
-    await evalIn(`window.arcadeDebug.player.teleport({ x: ${String(ENTRY_SPAWN.x)}, z: ${String(ENTRY_SPAWN.z)}, yaw: ${String(ENTRY_SPAWN.yaw)}, pitch: 0 })`);
-    const deadline = Date.now() + FIGURE_OBSERVE_WAIT_MS;
-    let captured = null;
-    for (;;) {
-      const rows = await evalIn(`(() => {
-        const d = window.arcadeDebug;
-        return d.scheduler.state().cabinets.map((c) => ({
-          volumeId: c.volumeId,
-          occupancy: c.occupancy,
-          queue: c.queue,
-          active: d.scheduler.figureActive(c.volumeId),
-          waiting: d.scheduler.figureWaiting(c.volumeId),
-        }));
-      })()`);
-      if (rows.length !== busyPlacements.length) {
-        throw new AuditRed("patron-figures", `the scheduler tracks ${String(rows.length)} cabinet(s) but the built room places ${String(busyPlacements.length)} busy placement(s) — every busy Cabinet must carry a figure pair`);
-      }
-      for (const row of rows) {
-        if (row.active !== (row.occupancy === "patron-autoplay")) {
-          throw new AuditRed("patron-figures", `the seated-figure predicate is off-occupancy at ${row.volumeId}: figureActive() reads ${String(row.active)} while state() occupancy is "${String(row.occupancy)}" — figureActive() keeps its exact 1.6 meaning (the Patron AT the machine); the baseline occupancy pins forbid merging it with the wait predicate`);
-        }
-        if (row.waiting !== row.queue.some((m) => m.kind === "patron")) {
-          throw new AuditRed("patron-figures", `the waiting-figure predicate is off-queue at ${row.volumeId}: figureWaiting() reads ${String(row.waiting)} while queue is ${JSON.stringify(row.queue)} — figureWaiting() IS the DW-68 predicate: a queued Patron member stands`);
-        }
-      }
-      if (rows.every((r) => r.active) && rows.some((r) => r.waiting)) {
-        captured = rows;
-        break;
-      }
-      if (Date.now() > deadline) {
-        throw new AuditRed("patron-figures", `${String(FIGURE_OBSERVE_WAIT_MS)} ms (runner-clock derived: ${String(PATRON_ARRIVAL_ODDS_DENOM)} open launches x (ATTRACT_DWELL_TICKS + PATRON_FIRST_RUN_END_TICKS) + one run margin at RUNNER_CLASS_MIN_TICKS_PER_SEC) from the ENTRY_SPAWN seat produced NO frame where every busy Cabinet shows its seated Patron AND some Cabinet shows a queued Patron standing — last sample: ${JSON.stringify(rows)}`);
-      }
-      await sleep(250);
-    }
-    const waiting = captured.filter((r) => r.waiting).map((r) => r.volumeId);
-    return `${String(captured.length)} busy Cabinet(s) sampled from the named across-the-room ENTRY_SPAWN seat (no zoom, no UI, no E): every one read figureActive() === (occupancy "patron-autoplay") in the SAME frame, and [${waiting.join(", ")}] also read figureWaiting() === a queued Patron member standing (queue ${JSON.stringify(captured.find((r) => r.waiting).queue)}) — the seated + waiting figure pair stands together in the built room (DW-68), and both predicates matched state() at every sample of the poll`;
-  });
-
-  // ---- banter-signs (Story 3.17, AC3/UX-DR9, witnesses 5 + 10) -----------
-  // The diegetic sheet in the built room, witnessed at the sheet's OWN paint
-  // (witness 10): one sheet per busy placement (the AD-24 membership join —
-  // the generated banterSignSurfaces census node-side, arcadeDebug.banter's
-  // painted-mirror key set page-side), every cap at the 0.06 m room-sign
-  // floor, and a line ACTUALLY PAINTED at sample time read from
-  // arcadeDebug.banter.painted — the mirror the frame writes from each
-  // sheet's real paint, never a drain-seam record (the loopback-1 monkey
-  // seam over drainDialogueLines is retired: the shipped surface is the
-  // mirror). The painted line must be this Cabinet's authored namespace: a
-  // line from the tree its generated registry entry EMBEDS (witness 5's
-  // removed embedding empties that set and this leg names it) or from the
-  // room-level handoff exchange. The NEAR law rides: the sheet paints only
-  // from a stance inside TARGET_REACH of the Cabinet body — the leg walks
-  // the visitor up to it (the wait-claim stance idiom) instead of
-  // witnessing from across the room, which is what makes the paint edge
-  // observable at all.
-  await leg("banter-signs", async () => {
-    const busyPlacements = gamePlacements.filter((p) => p.busy === true);
-    const sheets = banterSignSurfaces;
-    const byVolume = new Set(sheets.map((s) => s.volumeId));
-    for (const p of busyPlacements) {
-      if (!byVolume.has(p.volumeId)) throw new AuditRed("banter-signs", `busy placement ${p.volumeId} has no banter sheet in the generated census [${[...byVolume].join(", ")}] — one sheet per busy Cabinet (AD-24 membership)`);
-    }
-    for (const s of sheets) {
-      if (!busyPlacements.some((p) => p.volumeId === s.volumeId)) {
-        throw new AuditRed("banter-signs", `banter sheet ${s.volumeId} has no busy placement behind it — orphan paper`);
-      }
-      if (!(BANTER_SIGN_CAP_HEIGHT_M >= 0.06) || !(s.capHeight >= 0.06) || !(s.capHeight >= BANTER_SIGN_CAP_HEIGHT_M)) {
-        throw new AuditRed("banter-signs", `sheet ${s.volumeId} letters at cap ${String(s.capHeight)} m — under the ${String(BANTER_SIGN_CAP_HEIGHT_M)} m room-sign floor (AD-24)`);
-      }
-    }
-    if (sheets.length !== busyPlacements.length) {
-      throw new AuditRed("banter-signs", `${String(sheets.length)} banter sheet(s) for ${String(busyPlacements.length)} busy placement(s) — exactly one per placement (the join checked BOTH directions)`);
-    }
-    // The sheet that paints authored TREE lines: the placement whose registry
-    // entry embeds a dialogue tree (galaga at B1). An entry with no tree at
-    // all voices only the handoff exchange — a built census with NO tree-
-    // carrying placement at all means the embedding is gone (witness 5).
-    const gp = busyPlacements.find((p) => (gameRegistry.find((e) => e.id === p.gameId)?.dialogue ?? null) != null);
-    if (gp == null) {
-      throw new AuditRed("banter-signs", `no busy placement's generated registry entry embeds a dialogue tree — the banter sheet has nothing authored to paint (mutation witness 5: remove the gen-registry embedding and the built bundle goes mute here, naming it)`);
-    }
-    const entry = gameRegistry.find((e) => e.id === gp.gameId);
-    const treeLines = Object.values(entry.dialogue ?? {}).flat().map((n) => n.line);
-    if (treeLines.length === 0) {
-      throw new AuditRed("banter-signs", `the registry entry for ${gp.gameId} embeds a dialogue key set with zero lines — an authored tree that voices nothing is not embedded banter (witness 5)`);
-    }
-    const allowed = new Map([...treeLines.map((l) => [l, `the embedded ${gp.gameId} tree`]), ...HANDOFF_TEXTS.map((l) => [l, "the authored room-level handoff exchange"])]);
-    const paintedKeys = await evalIn("window.arcadeDebug.banter == null ? null : Array.from(window.arcadeDebug.banter.painted.keys())");
-    if (paintedKeys == null) {
-      throw new AuditRed("banter-signs", "arcadeDebug.banter is absent on the built page — the painted-state mirror is not wired (mutation witness 10: delete the mirror and its consumer and the sheet's real paint becomes unwitnessable, red HERE)");
-    }
-    if (JSON.stringify([...paintedKeys].sort()) !== JSON.stringify(busyPlacements.map((p) => p.volumeId).sort())) {
-      throw new AuditRed("banter-signs", `the built page's painted-mirror covers [${paintedKeys.join(", ")}] but the busy placements are [${busyPlacements.map((p) => p.volumeId).join(", ")}] — every busy Cabinet's sheet must reach the mirror`);
-    }
-    const g0 = placementGeometry(gp.slotId, gp.cabinetType);
-    const near = { x: g0.front.x + g0.facing.x * 0.55, z: g0.front.z + g0.facing.z * 0.55 };
-    const yaw = Math.atan2(-(g0.center.x - near.x), -(g0.center.z - near.z));
-    await evalIn(`window.arcadeDebug.player.teleport({ x: ${String(near.x)}, z: ${String(near.z)}, yaw: ${String(yaw)}, pitch: 0 })`);
-    // Node-side poll (the waitPage idiom, not an in-page promise): the
-    // runner-clock-derived ceiling sits far above DW-144's 120 s per-command
-    // deadline, and an awaited in-page wait can never outlive that ceiling —
-    // so this wait belongs node-side, exactly as the figure leg's does.
-    let painted = null;
-    const paintDeadline = Date.now() + BANTER_PAINT_WAIT_MS;
-    for (;;) {
-      const line = await evalIn(`window.arcadeDebug.banter.painted.get(${JSON.stringify(gp.volumeId)})`);
-      if (typeof line === "string" && line !== "") {
-        painted = line;
-        break;
-      }
-      if (Date.now() > paintDeadline) break;
-      await sleep(250);
-    }
-    if (painted == null) {
-      throw new AuditRed("banter-signs", `${gp.volumeId}'s sheet painted NOTHING within ${String(BANTER_PAINT_WAIT_MS)} ms (runner-clock derived: the NEAR stance lands the head line's start edge within one ATTRACT_DWELL_TICKS cadence + margin) of the visitor standing 0.55 m off the Cabinet body — the hold drained or the sheet stayed blank (mutation witness 10: blind the painted-mirror writers and the leg paints nothing too, red at the same half)`);
-    }
-    if (!allowed.has(painted)) {
-      throw new AuditRed("banter-signs", `${gp.volumeId}'s sheet painted "${painted}" — not one line of ${gp.gameId}'s embedded tree nor of the authored handoff exchange (${String(treeLines.length)} tree line(s) + ${String(HANDOFF_TEXTS.length)} handoff line(s) are the only text the stage may voice)`);
-    }
-    const sheet = sheets.find((s) => s.volumeId === gp.volumeId);
-    return `${String(sheets.length)} sheet(s) for ${String(busyPlacements.length)} busy placement(s) (join held BOTH ways), caps at the ${String(BANTER_SIGN_CAP_HEIGHT_M)} m room-sign floor (smallest measured ${String(Math.min(...sheets.map((s) => s.capHeight)))} m), page mirror covers every busy volumeId, and ${gp.volumeId}'s sheet (${String(sheet.width)} x ${String(sheet.height)} m paper) ACTUALLY PAINTED "${painted}" — ${allowed.get(painted)} — at the sample moment, with the visitor stood 0.55 m off the body box (the NEAR law's diegetic reach; no zoom, no UI)`;
   });
 
   // ---- replay-live (Story 3.12 GAP-C closure: the spec I/O row "L2 whole-

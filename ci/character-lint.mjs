@@ -33,20 +33,6 @@
 //   placements by volumeId BOTH directions (AD-25: the fixture rides
 //   placements), and the sheet is NOT card content — attribution markers
 //   and banned UI markers are refused on it like any room lettering.
-// Family leg (Story 3.17) — banter signs: GATED on the root carrying
-//   core/room/handoff-scripts.ts (the room-level exchange law home; a
-//   pre-3.17 tree keeps its verdict bytes). Judged when gated: the
-//   banterSignSurfaces census (core/room/banter-signs.ts) is MANDATORY —
-//   kind room-sign, stock paper-card, cap at the 0.06 m room-sign floor
-//   (AD-24 typography — never re-lettered per line), joined to the BUSY
-//   placements BOTH directions with a duplicate COUNT; and every line the
-//   sign can voice — the embedded dialogue tree read from the
-//   conventional asset path (games/<id>/assets/dialogue.json, the
-//   gen-registry embed source; absent = the game voices nothing, the
-//   moon-patrol case) ∪ the handoff exchange's HANDOFF_LINES — rides the
-//   Leg B marker scan and the Leg C UX-DR19 scan (banter paper is room
-//   lettering, never card content). The membership loop NAMES offenders
-//   (a non-array branch, an empty-text node) instead of skipping them.
 //
 // Postures (the ci/gate sibling law — depcheck/layout-lint conventions):
 // - `--root` points at a repo root; a flag without its value exits 2.
@@ -58,7 +44,7 @@
 // Data is imported from --root (the lettering census lives in data files);
 // the LAW (vocabulary, patterns) is this file's pinned named data.
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -208,102 +194,6 @@ async function main() {
   const errors = [];
   let inventory = 0;
 
-  // Story 3.17 family leg gate (see the header): the banter family fires
-  // ONLY when the root carries core/room/handoff-scripts.ts. With the law
-  // present the census is MANDATORY (a stripped export would otherwise
-  // green-pass the joins on emptiness — it dies at the census instead),
-  // and the voiceable-line pool is assembled HERE so legs B/C can judge
-  // it like any other room lettering.
-  let banterSheets = [];
-  /** Every line the banter sign can voice, with its citation source:
-   * embedded dialogue trees (∪ per busy placement's asset) + the
-   * handoff exchange. Membership law: these are the ONLY texts the
-   * stage may paint; offenders are NAMED, never skipped. */
-  const banterLines = [];
-  const hasBanterLaw = existsSync(path.join(root, "core", "room", "handoff-scripts.ts"));
-  if (hasBanterLaw) {
-    let handoffMod;
-    try {
-      handoffMod = await importFromRoot(root, "core/room/handoff-scripts.ts");
-    } catch (err) {
-      console.error(`${MARK} core/room/handoff-scripts.ts import failed: ${String(err)} — the banter family leg needs the room-level exchange law (a leaf module; its import must not drag a chain)`);
-      process.exit(1);
-    }
-    const outSet = handoffMod?.HANDOFF_LINES?.out;
-    const inSet = handoffMod?.HANDOFF_LINES?.in;
-    if (!Array.isArray(outSet) || outSet.length === 0 || !Array.isArray(inSet) || inSet.length === 0) {
-      console.error(`${MARK} core/room/handoff-scripts.ts: HANDOFF_LINES.out and .in must be NON-EMPTY arrays of {id,line} nodes — an empty branch set makes the stage's rotation vacuous (the sign would silently voice nothing, KEEP-16)`);
-      process.exit(1);
-    }
-    if (!Array.isArray(handoffMod?.HANDOFF_TEXTS) || handoffMod.HANDOFF_TEXTS.length === 0) {
-      console.error(`${MARK} core/room/handoff-scripts.ts: exports no HANDOFF_TEXTS list — the membership set for the exchange is unreadable`);
-      process.exit(1);
-    }
-    for (const part of ["out", "in"]) {
-      for (const [n, node] of handoffMod.HANDOFF_LINES[part].entries()) {
-        if (typeof node?.id !== "string" || node.id === "" || typeof node?.line !== "string" || node.line.trim() === "") {
-          console.error(`${MARK} core/room/handoff-scripts.ts: HANDOFF_LINES.${part}[${String(n)}] must be an {id,line} node with non-empty strings — every handoff line is authored text`);
-          process.exit(1);
-        }
-        banterLines.push({ text: node.line, source: "core/room/handoff-scripts.ts", id: `handoff-${part}[${String(n)}]` });
-      }
-    }
-    let signMod;
-    try {
-      signMod = await importFromRoot(root, "core/room/banter-signs.ts");
-    } catch (err) {
-      console.error(`${MARK} core/room/banter-signs.ts import failed: ${String(err)} — the banter census must import for the family leg (its chain reaches cabinets.ts and the placement census)`);
-      process.exit(1);
-    }
-    if (!Array.isArray(signMod?.banterSignSurfaces)) {
-      console.error(`${MARK} core/room/banter-signs.ts: exports no banterSignSurfaces list — the banter census has no source (mutation: hand-strip the export and the joins below would green-pass on emptiness — it dies here instead)`);
-      process.exit(1);
-    }
-    banterSheets = signMod.banterSignSurfaces;
-
-    // The per-game trees the sign can voice: the CONVENTIONAL asset path
-    // as gen-registry reads it (the embed's byte-identity is pinned by
-    // the generator's own identity leg — the lint judges the SOURCE
-    // census, and never imports the generated registry, whose module
-    // would drag game sim code into the L0 leg).
-    for (const p of placements) {
-      if (p?.busy !== true) continue; // an idle cabinet voices nothing
-      const gid = String(p?.gameId ?? "");
-      const rel = `games/${gid}/assets/dialogue.json`;
-      const abs = path.resolve(root, rel);
-      if (!existsSync(abs)) continue; // absent tree = voices nothing (the shipped moon-patrol case)
-      let asset;
-      try {
-        asset = JSON.parse(readFileSync(abs, "utf8"));
-      } catch (err) {
-        errors.push(`${cite(rel, gid)} dialogue asset is not parseable JSON: ${String(err)} — the banter family reads the embedded tree source at L0`);
-        continue;
-      }
-      const tree = asset?.tree;
-      if (tree == null || typeof tree !== "object" || Array.isArray(tree)) {
-        errors.push(`${cite(rel, gid)} dialogue asset carries no tree object — the banter census cannot assemble the voiceable line pool for this placement`);
-        continue;
-      }
-      for (const [event, branch] of Object.entries(tree)) {
-        // Membership loop NAMES offenders: a non-array branch reddens,
-        // it is never skipped (`Array.isArray(x) ? x : []` would let a
-        // typo'd branch silently voice nothing — the sign goes quiet
-        // with a GREEN build, the exact drift this leg exists to catch).
-        if (!Array.isArray(branch) || branch.length === 0) {
-          errors.push(`${cite(rel, `${gid} dialogue branch ${JSON.stringify(event)}`)} is not a non-empty array of {id,line} nodes — every voiceable branch is authored text (the membership loop names it, never skips it)`);
-          continue;
-        }
-        for (const [n, node] of branch.entries()) {
-          if (typeof node?.line !== "string" || node.line.trim() === "") {
-            errors.push(`${cite(rel, `${gid} dialogue node ${JSON.stringify(event)}[${String(n)}]`)} line is not a non-empty string — the stage paints authored text only`);
-            continue;
-          }
-          banterLines.push({ text: node.line, source: rel, id: `${gid} dialogue ${JSON.stringify(event)}[${String(n)}]` });
-        }
-      }
-    }
-  }
-
   // ---- Leg A: family taxonomy -------------------------------------------
   // Authored room-text records: every kind must sit in the quartet.
   for (const s of roomSurfaces) {
@@ -404,52 +294,6 @@ async function main() {
     }
   }
 
-  // ---- Family leg: banter signs (Story 3.17; gated — see above) ---------
-  if (hasBanterLaw) {
-    for (const sh of banterSheets) {
-      inventory += 1;
-      const sid = String(sh?.volumeId ?? "?");
-      if (sh?.kind !== "room-sign") {
-        errors.push(`${cite("core/room/banter-signs.ts", `${sid} banter sheet`)} sheet record kind ${JSON.stringify(sh?.kind)} maps to no declared family — the banter sign is the AD-24 quartet's "room-sign" kind (Extracted, never a fifth family)`);
-      }
-      if (sh?.stock !== "paper-card") {
-        errors.push(`${cite("core/room/banter-signs.ts", `${sid} banter sheet`)} sheet stock ${JSON.stringify(sh?.stock)} is not "paper-card" — the banter sign is paper (UX-DR11, the flyer/claim-check family)`);
-      }
-      if (typeof sh?.capHeight !== "number" || sh.capHeight < 0.06) {
-        errors.push(`${cite("core/room/banter-signs.ts", `${sid} banter sheet`)} cap ${JSON.stringify(sh?.capHeight)} sits under the 0.06 m room-sign floor — the sign is lettered AT the AD-24 typography floor, never re-scaled per line (the painter's cap rides this row)`);
-      }
-    }
-    // The census rides BUSY placements (the banter-signs.ts census law),
-    // joined BOTH directions + counted: a busy Cabinet with no sheet is
-    // a cabinet that speaks but prints nothing; an orphan sheet is the
-    // same drift from the paper side; a duplicate passes the set-join and
-    // must die at the count (the claim-check counting law, mirrored).
-    {
-      const sheetVids = new Set(banterSheets.map((sh) => String(sh?.volumeId ?? "")));
-      const busyVids = new Set(placements.filter((p) => p?.busy === true).map((p) => String(p?.volumeId ?? "")));
-      for (const p of placements) {
-        if (p?.busy === true && !sheetVids.has(String(p?.volumeId ?? ""))) {
-          errors.push(`${cite("generated/game-placements.ts", String(p?.volumeId ?? "?"))} busy placement has no banter sheet — every BUSY Cabinet carries exactly one diegetic subtitle sign (AD-24/FR-4)`);
-        }
-      }
-      for (const sh of banterSheets) {
-        if (!busyVids.has(String(sh?.volumeId ?? ""))) {
-          errors.push(`${cite("core/room/banter-signs.ts", `${String(sh?.volumeId ?? "?")} banter sheet`)} sheet record has no busy placement — the banter census is cabinetPlacements.filter(busy) (an idle cabinet voices nothing)`);
-        }
-      }
-      const sheetCounts = new Map();
-      for (const sh of banterSheets) {
-        const vid = String(sh?.volumeId ?? "");
-        sheetCounts.set(vid, (sheetCounts.get(vid) ?? 0) + 1);
-      }
-      for (const [vid, n] of sheetCounts) {
-        if (n > 1) {
-          errors.push(`${cite("core/room/banter-signs.ts", `${vid} banter sheet`)} ${String(n)} banter sheets for one placement — exactly ONE subtitle sign per busy Cabinet (the duplicate passes the set-join; the count catches it)`);
-        }
-      }
-    }
-  }
-
   // Anti-vacuous green: an empty inventory verified nothing. Collected Leg
   // A citations print FIRST — a shape-violated census is empty BY
   // DEFINITION (no title/screenZones records count toward the inventory),
@@ -495,13 +339,6 @@ async function main() {
     for (const sh of claimSheets) {
       scanForMarker(sh?.text, "generated/game-card-content.ts", `${String(sh?.volumeId ?? "?")} claim-check sheet`, false);
     }
-  }
-  // Spoken banter is room lettering like any other: the handoff exchange
-  // and the embedded trees are authored constants, and an authored line
-  // that betrays machine authorship is RED (the banter sheet is not card
-  // content — AD-24's allowlist is card bodies only).
-  for (const l of banterLines) {
-    scanForMarker(l.text, l.source, l.id, false);
   }
 
   // ---- Leg C: screen-zone family laws + UX-DR19 banned markers ----------
@@ -556,11 +393,6 @@ async function main() {
       scanBanned(sh?.text, "generated/game-card-content.ts", `${String(sh?.volumeId ?? "?")} claim-check sheet`);
     }
   }
-  // UX-DR19 binds the whole voiceable pool: no dialogue branch or handoff
-  // line may print flat-UI chrome on the diegetic sheet.
-  for (const l of banterLines) {
-    scanBanned(l.text, l.source, l.id);
-  }
 
   if (errors.length > 0) {
     for (const e of errors) console.error(`${MARK} ${e}`);
@@ -568,9 +400,8 @@ async function main() {
     process.exit(1);
   }
   const claimPart = hasClaimLaw ? ` + ${String(claimSheets.length)} claim-check sheet(s)` : "";
-  const banterPart = hasBanterLaw ? ` + ${String(banterSheets.length)} banter sheet(s)` : "";
   console.log(
-    `${MARK} ${root}: ${String(inventory)} lettering item(s) across ${String(roomSurfaces.length)} room-text record(s), ${String(placements.length)} placement(s) (${String(placements.length * 2)} marquee/screen-zone records), ${String(cards.length)} instruction card(s)${claimPart}${banterPart} — families declared, attribution confined to cards, screen-zone laws hold, no banned UI markers (GREEN)`,
+    `${MARK} ${root}: ${String(inventory)} lettering item(s) across ${String(roomSurfaces.length)} room-text record(s), ${String(placements.length)} placement(s) (${String(placements.length * 2)} marquee/screen-zone records), ${String(cards.length)} instruction card(s)${claimPart} — families declared, attribution confined to cards, screen-zone laws hold, no banned UI markers (GREEN)`,
   );
 }
 

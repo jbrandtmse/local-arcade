@@ -28,9 +28,6 @@
 // holds a second copy of the truth.
 
 import {
-  BANTER_VOLUME_DEFAULT,
-  BANTER_VOLUME_MAX,
-  BANTER_VOLUME_MIN,
   FOV_DEFAULT,
   FOV_MAX,
   FOV_MIN,
@@ -68,12 +65,6 @@ export const L_MASTER = "Master volume";
 export const HINT_MASTER = "Stereo sound is central to finding machines; muting trades that for the graphics rung.";
 export const L_FOCUS_MIX = "Focus-mix strength";
 export const HINT_FOCUS_MIX = "How far the mix collapses around the machine you are at.";
-// Story 3.17 banter rows (product copy, panel voice): the cue's loudness
-// and the sign's print stay independently faithful to their rows (UX-DR9).
-export const L_BANTER_VOLUME = "Banter volume";
-export const HINT_BANTER_VOLUME = "Patron chatter cues at the cabinets. Zero mutes the cue; the cabinet-side signs still print.";
-export const L_BANTER_SUBTITLES = "Banter subtitles";
-export const HINT_BANTER_SUBTITLES = "Cabinet-side signs print the lines Patrons trade. Off hides the print only — the cue stays.";
 export const L_PRESET = "Comfort preset";
 export const HINT_PRESET =
   "On at first visit, seeded by your system's reduced-motion setting. Tri-state; the ▸ marker and border show the pick, not color alone.";
@@ -112,17 +103,12 @@ export const SWITCH_OFF_WORD = "OFF";
 export const SHAPE_MARKER = "▸ ";
 
 // --- the census law (spec AC: exactly this row set, nothing Epic-3) --------
-// Story 3.17: the two banter rows ride the Sound group (UX-DR9/UX-DR14) —
-// the census grew from ten ids to twelve (the negative Epic-3 gate flipped
-// to the positive one, settings-ui.test.ts inverted with it).
 export const SETTINGS_ROW_IDS = [
   "sensitivity",
   "look-source",
   "remap",
   "master",
   "focus-mix",
-  "banter-volume",
-  "banter-subtitles",
   "preset",
   "FOV",
   "vignette",
@@ -281,7 +267,6 @@ function slider(
   min: number,
   max: number,
   dflt: number,
-  step: string = "1", // the 0..1 banter row needs a fractional rung (3.17)
 ): { set: SettingsEl; input: SettingsInputEl; out: SettingsEl } {
   const set = doc.createElement("div");
   const input = doc.createElement("input");
@@ -289,7 +274,7 @@ function slider(
   input.setAttribute("id", id);
   input.setAttribute("min", String(min));
   input.setAttribute("max", String(max));
-  input.setAttribute("step", step);
+  input.setAttribute("step", "1");
   input.setAttribute("aria-labelledby", labelId);
   input.value = String(dflt);
   // 24px minimum target (UX-DR23).
@@ -546,9 +531,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
   const soundH = doc.createElement("h2");
   soundH.textContent = GROUP_SOUND;
   sound.appendChild(soundH);
-  // Story 3.17 (UX-DR9): the banter rows live HERE, in the Sound group —
-  // the negative census pin that kept them out ("banter itself is Epic 3")
-  // is inverted by the panel now carrying them.
+  // No banter-volume row: banter itself is Epic 3 (negative census pin).
 
   const masterRow = labelCell(doc, "l-master", L_MASTER, HINT_MASTER);
   masterRow.setAttribute("data-row", "master");
@@ -561,23 +544,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
   const focus = slider(doc, "focusmix", "l-focusmix", STRENGTH_MIN, STRENGTH_MAX, FOCUS_STRENGTH_DEFAULT);
   focusRow.appendChild(focus.set);
   sound.appendChild(focusRow);
-
-  // row: banter volume (slider, Story 3.17 UX-DR9) — the row is a 0..1
-  // gain FACTOR; the slider steps it in 5% rungs and the readout prints a
-  // percent, so the visitor never edits a bare decimal. 0 = mute.
-  const bvolRow = labelCell(doc, "l-bvol", L_BANTER_VOLUME, HINT_BANTER_VOLUME);
-  bvolRow.setAttribute("data-row", "banter-volume");
-  const bvol = slider(doc, "bvol", "l-bvol", BANTER_VOLUME_MIN, BANTER_VOLUME_MAX, BANTER_VOLUME_DEFAULT, "0.05");
-  bvolRow.appendChild(bvol.set);
-  sound.appendChild(bvolRow);
-
-  // row: banter subtitles (switch, Story 3.17 AD-24) — gates the cabinet-
-  // side print only; the cue row above keeps its own truth.
-  const bsubParts = switchControl(doc, "bsub", L_BANTER_SUBTITLES);
-  const bsubRow = labelCell(doc, "l-bsub", L_BANTER_SUBTITLES, HINT_BANTER_SUBTITLES);
-  bsubRow.setAttribute("data-row", "banter-subtitles");
-  bsubRow.appendChild(bsubParts.button);
-  sound.appendChild(bsubRow);
   root.appendChild(sound);
 
   // --- group: Comfort --------------------------------------------------------
@@ -671,14 +637,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
 
   // --- repainters (the service is the single truth) --------------------------
   const fmtOut = (id: string, v: number): string =>
-    id === "fov"
-      ? `${v}°`
-      : id === "sensitivity"
-        ? String(v)
-        : id === "bvol"
-          ? // the 0..1 factor reads back as a percent (the row is a factor)
-            `${Math.round(v * 100)}%`
-          : `${v}%`;
+    id === "fov" ? `${v}°` : id === "sensitivity" ? String(v) : `${v}%`;
   const paintSliders = (): void => {
     const r = settings.rows();
     sens.input.value = String(r.sensitivity);
@@ -687,8 +646,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     master.out.textContent = fmtOut("master", r.masterVolume);
     focus.input.value = String(r.focusStrength);
     focus.out.textContent = fmtOut("focusmix", r.focusStrength);
-    bvol.input.value = String(r.banterVolume);
-    bvol.out.textContent = fmtOut("bvol", r.banterVolume);
     fovSl.input.value = String(r.fov);
     fovSl.out.textContent = fmtOut("fov", r.fov);
   };
@@ -739,16 +696,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     commit({ fov: Number(fovSl.input.value) });
     paintSliders();
   });
-  // banter rows (3.17): same commit-then-repaint law as every other row —
-  // the codec clamps, the readout prints the EFFECTIVE value.
-  bvol.input.addEventListener("input", () => {
-    commit({ banterVolume: Number(bvol.input.value) });
-    paintSliders();
-  });
-  bsubParts.button.addEventListener("click", () => {
-    commit({ banterSubtitles: !settings.rows().banterSubtitles });
-    paintSwitch(bsubParts, settings.rows().banterSubtitles);
-  });
 
   const paintAll = (): void => {
     paintSliders();
@@ -757,7 +704,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanel {
     paintRemap();
     paintSwitch(vignetteParts, settings.rows().vignette);
     paintSwitch(calmParts, settings.rows().calmCabinets);
-    paintSwitch(bsubParts, settings.rows().banterSubtitles); // default ON
   };
   paintAll();
 

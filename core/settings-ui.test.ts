@@ -17,8 +17,6 @@ import {
   GROUP_COMFORT,
   GROUP_LOOK,
   GROUP_SOUND,
-  HINT_BANTER_SUBTITLES,
-  HINT_BANTER_VOLUME,
   HINT_CALM,
   HINT_FOCUS_MIX,
   HINT_LOOK_SOURCE,
@@ -28,8 +26,6 @@ import {
   HINT_SENSITIVITY,
   HINT_VIGNETTE,
   INTERACT_HINT,
-  L_BANTER_SUBTITLES,
-  L_BANTER_VOLUME,
   L_CALM,
   L_FOV,
   L_FOCUS_MIX,
@@ -205,7 +201,7 @@ function setup(opts: { reduced?: boolean; stored?: string } = {}) {
 }
 
 // --- the census law (AC: exactly this row set, nothing Epic-3) ---------------
-test("row census: exactly the twelve rows (ten M1 + the 3.17 banter pair), once each — the banter leg INVERTED to POSITIVE (both rows are BUILT panel law); the quiet-room Epic 3 gate stays NEGATIVE", () => {
+test("row census: exactly the ten M1 rows, once each — and the NEGATIVE leg: no banter, subtitle, or quiet-room node anywhere", () => {
   const { root } = setup();
   const rows = byAttr(root, "data-row").map((e) => e.attrs.get("data-row")!);
   assert.deepEqual([...rows].sort(), [...SETTINGS_ROW_IDS].sort(), "exactly the census rows, once each");
@@ -217,25 +213,13 @@ test("row census: exactly the twelve rows (ten M1 + the 3.17 banter pair), once 
     [GROUP_LOOK, GROUP_SOUND, GROUP_COMFORT],
     "the group headings are exactly Look, Sound, Comfort",
   );
-  // Story 3.17 PIN INVERSION: the banter pair (previously banned) is now
-  // panel law — each row lands EXACTLY once. Mutation: render either row
-  // twice and this count reddens; drop either row and the deepEqual above
-  // reddens.
-  for (const r of ["banter-volume", "banter-subtitles"]) {
-    assert.equal(byAttr(root, "data-row", r).length, 1, `exactly one data-row="${r}" (the 3.17 Sound-group pair)`);
-  }
-  // The quiet-room gate STAYS negative — still a future story's row.
-  const bannedRows = ["quiet", "quiet-room", "room"];
+  const bannedRows = ["banter", "banter-volume", "subtitle", "subtitles", "quiet", "quiet-room", "room"];
   for (const b of bannedRows) {
     assert.equal(byAttr(root, "data-row", b).length, 0, `no data-row="${b}"`);
     assert.equal(byAttr(root, "id", b).length, 0, `no id="${b}"`);
   }
-  const t = texts(root);
-  for (const word of ["Banter", "subtitles"]) {
-    assert.ok(t.some((x) => x.includes(word)), `the panel names ${word} — the 3.17 rows are built, not hidden`);
-  }
-  for (const word of ["Quiet", "quiet room"]) {
-    assert.ok(!t.some((x) => x.includes(word)), `no node names ${word} — the quiet-room row is still absent, not hidden`);
+  for (const word of ["Banter", "Subtitle", "Quiet", "subtitle", "quiet room"]) {
+    assert.ok(!texts(root).some((t) => t.includes(word)), `no node names ${word} — Epic 3 rows are absent, not hidden`);
   }
 });
 
@@ -250,15 +234,13 @@ test("copy law: the mockup's strings verbatim as built text (title, sub, back, l
   assert.equal(SETTINGS_BACK, "Back to the arcade");
   assert.ok(t.includes(SETTINGS_FOOTNOTE));
   assert.equal(SETTINGS_FOOTNOTE, "Choices persist per browser (localStorage). Nothing is sent anywhere.");
-  assert.equal(SETTINGS_ROW_IDS.length, 12, "the census constant names exactly twelve rows (3.17 grew the Sound group by the banter pair)");
+  assert.equal(SETTINGS_ROW_IDS.length, 10, "the census constant names exactly ten rows");
   for (const [label, hint] of [
     [L_SENSITIVITY, HINT_SENSITIVITY],
     [L_LOOK_SOURCE, HINT_LOOK_SOURCE],
     [L_REMAP, HINT_REMAP],
     [L_MASTER, HINT_MASTER],
     [L_FOCUS_MIX, HINT_FOCUS_MIX],
-    [L_BANTER_VOLUME, HINT_BANTER_VOLUME],
-    [L_BANTER_SUBTITLES, HINT_BANTER_SUBTITLES],
     [L_PRESET, HINT_PRESET],
     [L_FOV, ""],
     [L_VIGNETTE, HINT_VIGNETTE],

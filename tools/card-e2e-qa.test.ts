@@ -350,18 +350,7 @@ test("QA clone Game #2 through the CARD chain: the real tools regenerate the clo
   // winner, counted census-driven (galaga's committed row moved these
   // totals once the frozen 2s reddened; mutation: hand-anchor them and the
   // relay assert redden at the next census growth, red here).
-  // Story 3.17 re-anchor: the banter family joined the relay grammar —
-  // "+ N banter sheet(s)" now stands between the claim-check part and the
-  // em-dash boundary (ci/character-lint.mjs:570-573). The banter count is
-  // NO fourth hand-anchor: it mirrors the lint's OWN census law —
-  // banterSignSurfaces = cabinetPlacements.filter(busy === true)
-  // (core/room/banter-signs.ts:110-111; the lint's busyVids join at
-  // ci/character-lint.mjs:429-437) — derived from the CLONE's freshly
-  // regenerated placement census, so the whole sequence rides the clone's
-  // ledger together (mutation: a family part vanishes or any count drifts
-  // and this one anchored sequence reddens, red here).
-  const banterSheets = placementsMod.gamePlacements.filter((p) => (p as { busy?: boolean }).busy === true).length;
-  assert.match(lint.stdout, new RegExp(`${winners} instruction card\\(s\\) \\+ ${winners} claim-check sheet\\(s\\) \\+ ${banterSheets} banter sheet\\(s\\) — families declared, attribution confined to cards`), "the lint's own count relays the clone's room census:\n" + lint.stdout);
+  assert.match(lint.stdout, new RegExp(`${winners} instruction card\\(s\\) \\+ ${winners} claim-check sheet\\(s\\) — families declared, attribution confined to cards`), "the lint's own count relays the clone's room census:\n" + lint.stdout);
 
   // 4. The scene tier over the CLONE: the only census where two DISTINCT
   //    card records meet two cabinets. Card content must ride the placement

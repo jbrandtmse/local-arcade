@@ -69,7 +69,6 @@ interface GameFixture {
   manifest?: Record<string, unknown> | null; // null = no manifest.json at all
   impulses?: unknown; // games/<id>/assets/impulse-mapping.json
   attract?: unknown; // games/<id>/assets/attract-sound.json
-  dialogue?: unknown; // games/<id>/assets/dialogue.json (Story 3.17)
 }
 
 function plantGame(dir: string, id: string, fix: GameFixture = {}): Record<string, unknown> {
@@ -92,10 +91,6 @@ function plantGame(dir: string, id: string, fix: GameFixture = {}): Record<strin
   if (fix.attract !== undefined) {
     mkdirSync(path.join(dir, "games", id, "assets"), { recursive: true });
     writeFileSync(path.join(dir, "games", id, "assets", "attract-sound.json"), JSON.stringify(fix.attract));
-  }
-  if (fix.dialogue !== undefined) {
-    mkdirSync(path.join(dir, "games", id, "assets"), { recursive: true });
-    writeFileSync(path.join(dir, "games", id, "assets", "dialogue.json"), JSON.stringify(fix.dialogue));
   }
   return manifest;
 }
@@ -247,79 +242,6 @@ test("impulse mapping embedded sorted; a bad reaction name and a non-object mapp
   rmSync(path.join(dir, "games", "alpha", "assets", "impulse-mapping.json"));
   runGenerator(dir);
   assert.ok(!readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8").includes("impulses"), "the conventional asset path absent = no impulses block (mutation: make an absent asset a hard error and optional-asset games — 3.9 proof games — could never register, red here)");
-});
-
-// Story 3.17 (AD-25/DW-136 embedding half): the authored dialogue tree is
-// the sibling asset — validated at BUILD, embedded VERBATIM (the kernel
-// dialogue stage re-validates nothing at track()), event keys sorted and
-// {id,line} node order fixed so asset key order never leaks into bytes;
-// the room-level handoff cue keys are REFUSED (a game asset can never
-// forge the room exchange). moon-patrol's shipped case is the absent
-// leg: no dialogue.json = no dialogue block = that Cabinet's events
-// voice nothing from a tree.
-test("3.17 dialogue tree embedded sorted VERBATIM with fixed {id,line} node order; every malformed tree dies at the BUILD naming the game; reserved handoff keys refused; an absent asset skips", () => {
-  const dir = fixtureRoot();
-  plantGame(dir, "alpha", {
-    dialogue: {
-      schemaVersion: 1,
-      notes: "start is a kernel cue; the sim never emits it",
-      tree: {
-        // Scrambled ON PURPOSE: "zap" before "start" on disk, and the
-        // first node's keys line-before-id — the emission must sort the
-        // events and fix the node order anyway.
-        zap: [
-          { line: "Second zap", id: "z1" },
-          { line: "First zap", id: "z0" },
-        ],
-        start: [{ id: "s0", line: "A new run begins." }],
-      },
-    },
-  });
-  plantLedger(dir, [{ gameId: "alpha", revision: 1 }]);
-  runGenerator(dir);
-  const first = readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8");
-  assert.ok(
-    first.includes('dialogue: {"start":[{"id":"s0","line":"A new run begins."}],"zap":[{"id":"z1","line":"Second zap"},{"id":"z0","line":"First zap"}]}'),
-    "the entry embeds the parsed tree VERBATIM (text unchanged), event keys sorted, node keys fixed at {id,line} (mutation: emit the asset object directly and the scrambled on-disk order leaks into bytes — red here)",
-  );
-  runGenerator(dir);
-  assert.equal(readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8"), first, "byte-identical re-emit with a dialogue tree present (AD-18 sealed-bundle footing)");
-
-  const dialoguePath = path.join(dir, "games", "alpha", "assets", "dialogue.json");
-  const over = (asset: unknown) => writeFileSync(dialoguePath, typeof asset === "string" ? asset : JSON.stringify(asset));
-
-  // Every refusal names the game AND the slot — a red build must say
-  // WHICH asset and WHICH node broke (the impulse-leg citation law).
-  over({ schemaVersion: 1, tree: { zap: [] } });
-  expectFailure(dir, "winner (alpha): dialogue branch \"zap\" must be a non-empty array");
-
-  over({ schemaVersion: 1, tree: { zap: [{ line: "no id node" }] } });
-  expectFailure(dir, "winner (alpha): dialogue node zap[0]: id must be a non-empty string");
-
-  over({ schemaVersion: 1, tree: { zap: [{ id: "blank", line: "   " }] } });
-  expectFailure(dir, "winner (alpha): dialogue node zap[0]: line must be a non-empty string");
-
-  over({ schemaVersion: 1, tree: { zap: [{ id: "extra", line: "ok", color: "neon" }] } });
-  expectFailure(dir, "winner (alpha): dialogue node zap[0]: unknown field \"color\"");
-
-  over({ schemaVersion: 2, tree: { zap: [{ id: "a", line: "b" }] } });
-  expectFailure(dir, "winner (alpha): dialogue asset schemaVersion must be exactly 1");
-
-  over({ tree: { zap: [{ id: "a", line: "b" }] } });
-  expectFailure(dir, "winner (alpha): dialogue asset schemaVersion must be exactly 1");
-
-  over({ schemaVersion: 1, mood: "noisy", tree: { zap: [{ id: "a", line: "b" }] } });
-  expectFailure(dir, "winner (alpha): unknown dialogue asset field \"mood\"");
-
-  over({ schemaVersion: 1, tree: { "handoff-out": [{ id: "forge", line: "I am the room exchange" }] } });
-  expectFailure(dir, "winner (alpha): dialogue tree key \"handoff-out\" is reserved for the room-level handoff exchange");
-
-  over("[]");
-  expectFailure(dir, "winner (alpha): dialogue asset must be an object");
-
-  rmSync(dialoguePath);
-  runGenerator(dir);
-  assert.ok(!readFileSync(path.join(dir, "out", "game-registry.ts"), "utf8").includes("dialogue"), "the conventional asset path absent = no dialogue block (the shipped moon-patrol case: its events voice nothing from a tree; the room-level exchange still voices — handoff-scripts.ts needs no asset)");
 });
 
 // Story 2.1 (AD-7/AD-18 data side): the attract-loop RECIPE is the sibling

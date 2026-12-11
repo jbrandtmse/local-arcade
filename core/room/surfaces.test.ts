@@ -14,14 +14,6 @@
 // card canvas CONTENT is pinned at the scene-QA tier; these pins hold the
 // painter's layout laws themselves — the two cap sizes, the exact floor
 // leading, and paintCard's runtime overflow throw.
-// Story 3.17 (witness 12) adds the banter painter's executed host: the
-// painter shipped once with NO local host — these three legs are it. The
-// blank seed paints blank paper (idle sheets never letter-cast and never
-// throw), EVERY authored banter line — the galaga tree embedded in the
-// registry ∪ HANDOFF_TEXTS — paints at the shipped 0.66 x 0.42 m dims at
-// the 0.06 m cap under the fake metric (banter-signs.ts's fit arithmetic
-// is folklore until these legs run it), and a planted over-tall line plus
-// a planted over-wide word die loudly NAMING the banter sheet.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -29,7 +21,6 @@ import {
   FLYER_LEADING_MIN_RATIO,
   FLYER_MARGIN_PX,
   FLYER_PX_PER_M,
-  paintBanterSign,
   paintCarpet,
   paintCard,
   paintFlyer,
@@ -47,11 +38,8 @@ import {
   type CardContentRecord,
 } from "./cards.ts";
 import { gameCardContent } from "../../generated/game-card-content.ts";
-import { gameRegistry } from "../../generated/game-registry.ts";
 import { WELCOME_FLYER } from "./signage.ts";
 import { CARPET_BASE, CARPET_PATTERN, CARD_INK, PAPER_CARD, toCss } from "./tokens.ts";
-import { HANDOFF_TEXTS } from "./handoff-scripts.ts";
-import { BANTER_SIGN_CAP_HEIGHT_M, BANTER_SIGN_SHEET_HEIGHT_M, BANTER_SIGN_SHEET_WIDTH_M } from "./banter-signs.ts";
 
 // Middle dot built by code point so every string literal stays ASCII (Rule 14;
 // comments carry the project's conventional em dashes).
@@ -349,85 +337,5 @@ test("painters take the canvas ONLY from the injected factory (injectable-source
       WELCOME_FLYER.height,
     ),
     /no 2d context/,
-  );
-});
-
-// --- Story 3.17 (witness 12): the banter painter's executed host ------------
-
-const BANTER_DIMS = [BANTER_SIGN_SHEET_WIDTH_M, BANTER_SIGN_SHEET_HEIGHT_M, BANTER_SIGN_CAP_HEIGHT_M] as const;
-
-test("banter blank seed: line null (and empty) paints BLANK PAPER only — zero letters, no throw, one canvas at the sheet metres (an idle sheet is not an error; the sheet's default state must stay paintable at every stage)", () => {
-  const paper = toCss(PAPER_CARD);
-  const ink = toCss(CARD_INK);
-  for (const blank of [null, ""]) {
-    const { factory, sizes, rec } = makeRecorder();
-    paintBanterSign(factory, blank, paper, ink, BANTER_DIMS[2], BANTER_DIMS[0], BANTER_DIMS[1]);
-    assert.deepEqual(sizes[0], [660, 420], "canvas follows the shipped sheet metres at SURFACE_PX_PER_M (0.66 x 0.42 m)");
-    assert.equal(rec.texts.length, 0, `blank seed ${JSON.stringify(blank)}: no letters at all (mutation: letter-casting the blank paints an undefined-token onto a diegetic sign, red here)`);
-    assert.equal(rec.rects.length, 1);
-    assert.equal(rec.rects[0]!.style, paper, "the paper ground is the only paint");
-    assert.deepEqual([rec.rects[0]!.x, rec.rects[0]!.y, rec.rects[0]!.w, rec.rects[0]!.h], [0, 0, 660, 420], "the paper fills the sheet");
-  }
-});
-
-test("banter fit census (witness 12): EVERY authored line the sign can voice — the galaga tree embedded in the registry ∪ HANDOFF_TEXTS — paints at the shipped dims under the fake metric: no throw, cap font 60px, characters in order, every row inside the usable width, leading at the floor (the fit arithmetic in banter-signs.ts:59-73 is proven, not folklore)", () => {
-  const galaga = gameRegistry.find((e) => e.id === "galaga")!;
-  const treeLines = Object.values(galaga.dialogue ?? {}).flat().map((n) => n.line);
-  assert.ok(treeLines.length > 0, "the embedded galaga tree carries branches (the ∪ operand must be real text, not an empty scan)");
-  assert.ok(HANDOFF_TEXTS.length > 0, "the handoff set carries text");
-  const paper = toCss(PAPER_CARD);
-  const ink = toCss(CARD_INK);
-  const sheetW = Math.round(BANTER_SIGN_SHEET_WIDTH_M * SURFACE_PX_PER_M);
-  const sheetH = Math.round(BANTER_SIGN_SHEET_HEIGHT_M * SURFACE_PX_PER_M);
-  const capPx = Math.round(BANTER_SIGN_CAP_HEIGHT_M * SURFACE_PX_PER_M);
-  const lines = [...treeLines, ...HANDOFF_TEXTS];
-  for (const line of lines) {
-    const { factory, sizes, rec } = makeRecorder();
-    paintBanterSign(factory, line, paper, ink, BANTER_DIMS[2], BANTER_DIMS[0], BANTER_DIMS[1]);
-    assert.deepEqual(sizes[0], [sheetW, sheetH], `"${line}" paints at the shipped dims (a planted smaller sheet would let these legs pass on nothing)`);
-    assert.ok(rec.texts.length >= 1, `"${line}" paints at least one row`);
-    assert.equal(
-      rec.texts.map((t) => t.text).join("").replace(/\s+/g, ""),
-      line.replace(/\s+/g, ""),
-      `painted characters rebuild "${line}" in order (no invented or dropped words)`,
-    );
-    for (const t of rec.texts) {
-      assert.ok(t.w <= sheetW - 2 * FLYER_MARGIN_PX, `"${line}": row "${t.text}" measures ${t.w}px inside the ${sheetW - 2 * FLYER_MARGIN_PX}px usable width`);
-      assert.ok(t.y > 0 && t.y < sheetH, `"${line}": baseline for "${t.text}" stays on the sheet`);
-      assert.ok(t.style === ink, `"${line}": print is Card Ink only`);
-    }
-    // Even centred leading; the fit law held (no throw) exactly when the
-    // pitch stays at the 1.35x floor.
-    assert.ok(
-      rec.texts.length + 1 <= sheetH / (FLYER_LEADING_MIN_RATIO * capPx),
-      `"${line}" wraps to ${rec.texts.length} rows — the ceiling the shipped height supports at the leading floor`,
-    );
-    assert.ok(rec.font !== null && rec.font.includes(`${capPx}px`), `"${line}": the cap row is ${capPx}px — never re-lettered per line (AD-24 floor)`);
-    const styles = new Set([...rec.rects.map((r) => r.style), ...rec.texts.map((t) => t.style)]);
-    assert.deepEqual([...styles].sort(), [ink, paper].sort(), `"${line}": paper ground + ink print, no third colour`);
-  }
-});
-
-test("banter planted deaths (witness 12's other half): an over-tall wrapped line and a single over-wide word both die LOUDLY naming the banter sheet — the fit law rejects outsiders instead of squeezing glyphs off the mesh", () => {
-  const { factory } = makeRecorder();
-  const paper = toCss(PAPER_CARD);
-  const ink = toCss(CARD_INK);
-  // Over-tall: 40 two-letter words at the 60px cap wrap ~5 per row (fake
-  // metric) — 8 rows need 9 leading pitches of >= 81px = 729px in a 420px
-  // sheet. The height law trips (mutation: drop the throw and the rows
-  // run silently off the mesh — the L2 painted-half poll would never see
-  // it, red here).
-  const tall = "ab ".repeat(40).trim();
-  assert.throws(
-    () => paintBanterSign(factory, tall, paper, ink, BANTER_DIMS[2], BANTER_DIMS[0], BANTER_DIMS[1]),
-    /paintBanterSign: \d+ wrapped lines do not fit the banter sheet height at the 1\.35x leading floor/,
-    "the planted over-tall line names the BANTER sheet (not flyer/card — the shared wrap helper must carry this painter's noun)",
-  );
-  // Over-wide single word: 12 chars x 0.92 x 60 = 662.4px past the 636px
-  // usable width — the wrap law refuses before any baseline is laid.
-  assert.throws(
-    () => paintBanterSign(factory, "x".repeat(12), paper, ink, BANTER_DIMS[2], BANTER_DIMS[0], BANTER_DIMS[1]),
-    /paintBanterSign: word "x{12}" does not fit the banter sheet \(/,
-    "the planted word-too-wide names the banter sheet (mutation: let wrapWords mid-word-split and the sheet prints a squeezed glyph column, red here)",
   );
 });

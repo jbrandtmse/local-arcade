@@ -2,7 +2,7 @@
 title: 'The room gains voices — Patron handoff, authored banter, diegetic subtitles'
 type: 'feature'
 created: '2026-12-07'
-status: 'done'
+status: 'ready-for-dev'
 baseline_revision: '9ca760a0190fde31afd964a4883d0e6c05ea05da'
 baseline_commit: 'e40616c4b3246286b2d04a033247ead21fdc601c'
 review_loop_iteration: 3
@@ -112,6 +112,26 @@ Layers run (all four, fresh context): blind-hunter, edge-case-hunter, verificati
 - `[low]` **LOW-9 bookkeeping cluster (lead-owned, recorded not fixed):** (a) spec frontmatter `status: 'done'` vs the re-opened state — tracker now `in-progress`, frontmatter is the lead's to reconcile; (b) baseline-pair split precision — `baseline_revision` full 9ca760a vs `baseline_commit: 'aabe9a6'` short form; (c) both `[Review]` items stand `[x]` while item 2's localization clause was deferred — HIGH-3 refutes the first half; flip only with a green iter-3 CI; (d) the cycle-log `root cause MEASURED` row invites closing DW-161 early — it stays open (re-owned to this story, localized but not yet bounded).
 
 Disposition note (Rule 15): HIGHs + MED-1/2 ride `fix-next-iter3` (the rework loop, not the ledger); MED-3/4 are `routed` per the re-review row; two-way-door LOWs are ledgered with `owner=<this story key>` — never `burndown` owns a LOW — so the iter-3 gate adjudicates them. Unresolved after this pass: 3 HIGH + 4 MED.
+
+### Review Findings — rework re-review, iteration 3 (FINAL under the cap; 2026-12-11, review by `bmad-code-review`)
+
+Layers launched (all four, fresh context): blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor — all four were backgrounded by the harness despite `run_in_background: false` and report to the lead (the shape witnessed at both prior stages); triage proceeded inline: this pass is an independent read of the full rework range plus the targeted-leg reruns below, on top of the implement stage's relayed layer tally (0 high / 5 med / 9 low / 5 nit, fix-now half already folded into 1fe3360). Diff: `e40616c..HEAD` (rework range; tree clean at review start, HEAD b397d74).
+
+Charter closure — all six items CLOSED:
+- **HIGH-1 closed** — `phaseKillClass` is elapsed-first: `elapsed >= budget` with a non-zero report IS the kill test (signal shape, Linux numeric-after-deadline, spawn-error on the deadline), one green-at-deadline carve-out; the named line fires on every deadline-hit shape. Independently refalsified in this pass: restoring the iter-2 `res.status === null` shape gate reddened EXACTLY the classifier arm (1 fail / 10 pass), reverted byte-identical (`git status --short` empty, HEAD unchanged) — confirming the recorded W-E3 line is fresh, not stale.
+- **HIGH-2 closed** — the kill pin asserts the KILL CLASS not the exit shape, is hermetic (BOTH `RUN_TESTS_*_BUDGET_MS` knobs deleted from the child env + `NODE_TEST_CONTEXT` stripped), and every attribution regex interpolates the exported budget constants. Re-run at head: `tools/run-tests.test.ts` 11 pass / 0 fail (executed kill arm 2285 ms); `npm run typecheck` rc 0.
+- **HIGH-3 closed (local half)** — every awaited boot step in `bootRoom` races ONE ceiling (`ROOM_VOICES_QA_BOOT_CEILING_MS` default 240000, `budgetFromEnv` grammar), late handles owned by the `state.dead` side branches + catch, pinned by the no-Chrome witness + boot-guard source pin. Re-runs GREEN: ceiling witness 30029 ms named-at-the-seam, source pin ~1 ms. The CI-judged remainder (Linux shape end-to-end, the `kill(-pid)` call, boot A/B/C green at CI shape) stays frontmatter-deferred — DW-161's whole deferral condition (straggler NAMED, bound law at its own boot path) is met.
+- **MED-1 closed** — class-gated wording: budget sentence killed-class-only; OOM-under-budget names signal+files+"not a budget kill"; spawn-error names its error; the phase label rides every line. Wording arm GREEN.
+- **MED-2 closed** — POSIX detached spawn + `process.kill(-pid, SIGKILL)` group reap on EVERY deadline-hit class incl. green-at-budget, ESRCH caught; win32 parity limit stated at the options and pinned by the platform arms. The group-kill CALL is POSIX/CI-only code — recorded gap, not claimed pinned.
+- **Salvage items folded** — green-at-deadline classifier row GREEN, DW-164 `^[0-9]+$` gate live at all three knob sites (run-tests pair + room-voices ceiling), phase-label asserts in the wording arms, witness ceiling 3 s → 30 s (direction-law headroom), comment-honesty fixes.
+
+New findings this pass: 0 high, 0 med, 2 low — both patched in-pass (two-way doors, in-story):
+- `[low]` **CR3-L1 — the killed-class `phaseRedLine` still renders the `exited with status null` cosmetic** for the no-status-no-signal-no-error oddity (iter-3 fixed that cosmetic only in the `died-outside-budget` branch). → fixed-in-review: the killed-class `how` gained an honest third branch ("died with no exit status and no signal reported"); suite re-green 11/11 after the patch.
+- `[low]` **CR3-L2 — kill-arm comment sequence claim**: the browser knob override is described as "set explicitly AFTER the delete" — it rides the object literal (which wins over any inherited copy); the hermeticity claim holds, the sequence wording did not. → fixed-in-review (comment reworded).
+
+Recorded open items (cross-references, no new ledger entries): the 240 s ceiling DEFAULT vs boot A's CI-shape 392 s whole-leg wall stays unresolved-by-measurement (recorded in the Rework-3 addendum + frontmatter deferred with an explicit `reopen_if` — DW-144's direction law forces the ceiling re-derivation if a ceiling red ever lands on a slow-but-alive CI boot); DW-161 stays owned by this story key for the per-story adjudication gate (bound half closed, CI half deferred); DW-162/163 stand routed to `3-18-epic-3-burn-down-round-2`; DW-165 content closed with HIGH-2 (trailer lead-owned); DW-166/167/168 stay open on this story key for adjudication.
+
+Disposition note (Rule 15): re-review exit condition met — no HIGH at this head, no new MED (every remaining MED was already `routed` with an owner by iteration 2), the two new LOWs patched in-pass. Story closes `done`; tracker set via `sprint_plan.py generate --set <story-key>=done`.
 
 ## Spec Change Log
 

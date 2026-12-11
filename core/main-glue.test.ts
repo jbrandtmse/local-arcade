@@ -387,19 +387,11 @@ test("1.6 patrons wiring: one drain per tick in a patrons system registered BETW
   assert.ok(MAIN.includes("three.standardMaterial({ color: WALL_WARM })"), "hard-cornered box stack in the Wall Warm token (inference-authored look)");
   assert.ok(MAIN.includes("partMesh.visible = false;"), "no Patron stands at boot attract");
   const body = frameBody(MAIN);
-  // Story 3.17 re-anchor: the frame re-poses the figure PAIR. The seat
-  // figure rides figureActive() (1.6's occupancy read — meaning UNCHANGED)
-  // and the waiting figure rides figureWaiting() (the DW-68 predicate) OR
-  // live handoff carriers. The pose math itself moved into poseFigure()
-  // (boot tier, outside frame()); the frame passes visibility reads and
-  // tick-tier offset snapshots, never loop.tickCount (the 1.4 frame ban).
-  assert.ok(body.includes("poseFigure(pair.seat, scheduler.figureActive(pair.volumeId), pair.seatOffset)"), "the frame READS whether the Patron drives — the seat figure appears/disappears with occupancy");
-  assert.ok(body.includes("poseFigure(pair.wait, scheduler.figureWaiting(pair.volumeId) || pair.carrierLive, pair.waitOffset)"), "the waiting figure stands on the DW-68 predicate — a queued Patron member or live carriers, never a guess");
-  assert.ok(MAIN.includes("f.legs.visible = visible;") && MAIN.includes("f.torso.visible = visible;") && MAIN.includes("f.head.visible = visible;"), "all three parts follow the visibility read (poseFigure — one pose law serves BOTH figures of the pair)");
-  assert.ok(MAIN.includes("pair.seatOffset = carriers != null ? carriers.seatClaim : presenter.figureOffset(pair.volumeId);"), "the seat pose delta is a pure read of presenter tick state (no wall-clock; recomputed in the patrons SYSTEM, read by render)");
-  assert.ok(MAIN.includes("pair.waitOffset = carriers != null ? carriers.liftOff : presenter.waitSway(loop.tickCount);"), "the wait stance sways off TICK state (the never-wall-clock law extended to the 3.17 figure)");
-  assert.ok(MAIN.includes("f.torso.position.set(f.base.x + leanX, FIGURE_PARTS.torso.centerY + off.torsoY, f.base.z + leanZ)"), "the torso re-poses from the reaction offset + the lean along the placement facing");
-  assert.ok(MAIN.includes("f.head.position.set(f.base.x + leanX, FIGURE_PARTS.head.centerY + off.headY, f.base.z + leanZ)"), "and the head rides the torso");
+  assert.ok(body.includes("const active = scheduler.figureActive(f.volumeId);"), "the frame READS whether the Patron drives — the figure appears/disappears with occupancy");
+  assert.ok(body.includes("f.legs.visible = active;") && body.includes("f.torso.visible = active;") && body.includes("f.head.visible = active;"), "all three parts follow the occupancy read");
+  assert.ok(body.includes("const off = presenter.figureOffset();"), "the pose delta is a pure read of presenter tick state (no wall-clock, no recomputation in render)");
+  assert.ok(body.includes("f.torso.position.set(f.base.x + leanX, FIGURE_PARTS.torso.centerY + off.torsoY, f.base.z + leanZ)"), "the torso re-poses from the reaction offset + the lean along the placement facing");
+  assert.ok(body.includes("f.head.position.set(f.base.x + leanX, FIGURE_PARTS.head.centerY + off.headY, f.base.z + leanZ)"), "and the head rides the torso");
 });
 
 // Story 1.7: the containment seam in the shipped entry. The boot body
@@ -638,8 +630,7 @@ test("2.3 atmosphere wiring: the spill tier builds exactly once from the volume 
       body.includes("rig.leg.glowIntensity = glow;"),
     "every glow-ramp ASSIGNMENT is pinned: drop a handle line and one of the two 2.0-built lights stays dark-built forever (the inert-tier bug this story exists to fix); drop the bleed line and the spill tier ships as dark nodes; drop a leg line and the smoke walk loses its gradient readout (mutation: delete any one — red here)",
   );
-  // Story 3.17 re-anchor: the figure re-pose loop walks the PAIR list now.
-  const figuresAt = body.indexOf("for (const pair of figurePairs)");
+  const figuresAt = body.indexOf("for (const f of figures)");
   const glowAt = body.indexOf("const pulseApplied = glowPulse(");
   const paintAt = body.indexOf("const paintStep = screenPaintStep(cabinets);");
   const renderAt = body.indexOf("renderer.render(scene, camera);");
@@ -899,32 +890,6 @@ test("3.14 wake wiring + DW-35 render containment: the wake system registers as 
   assert.ok(MAIN.includes('canvas.addEventListener("webglcontextlost"'), "the context-loss tripwire is REGISTERED on the live canvas (the boot shim's addEventListener is a no-op — the executed arm rides the room tier/l2; this pin proves registration, containment.ts:137-146 is the synthesis idiom it copies)");
   assert.ok(MAIN.includes("call: () => {\n        throw new Error(\"webglcontextlost: the GL context is gone (DW-35 tripwire)\");"), "the tripwire synthesizes ONE receipt through supervisor.invoke (the stall/inject idiom — a fault RECORD, nothing rethrown, no per-frame retry)");
   assert.equal((MAIN.match(/^\s+wake,$/gm) ?? []).length, 1, "arcadeDebug grows the wake read-back ADDITIVELY — exactly one shorthand member (the 1.9 exact-block pin above stays byte-unchanged; mutation: remove `wake,` and the room-tier legs lose their seam AND this pin reds)");
-});
-
-// Story 3.17 (AD-25/AD-7/AD-24/UX-DR9): the dialogue + banter glue wiring.
-// The executed laws live one tier down — dialogue.test.ts (rotation,
-// replay-identical lines), banter-signs.test.ts (hold FIFO/coalesce/NEAR),
-// surfaces.test.ts (the painter fit laws), main-boot-qa.test.ts (the boot
-// reaches the room) and the L2 banter-signs leg (the painted half). These
-// pins prove the SHIPPED entry routes every line through ONE drain, feeds
-// ONE hold, cues on ONE edge, and latches the subtitle row at the
-// composition site — the falsifiable hosts the mutation notes name.
-test("3.17 dialogue/banter glue: the stage is kernel-built and handed to the scheduler, exactly ONE drainDialogueLines() site feeds the hold, the cue rides the takePaintStart EDGE (per painted line, never per record), the subtitle latch gates the composition site ONLY, and arcadeDebug grows the banter read-back additively", () => {
-  assert.ok(MAIN.includes("const dialogueStage = createDialogueStage();"), "the ONE kernel dialogue stage is constructed in the boot scope (AD-25: one stage serves the trees, the run-open cue, and the handoff exchange)");
-  assert.ok(MAIN.includes("stage: dialogueStage,"), "the stage is handed to the scheduler's options — no other owner exists (mutation: hand it to a second consumer and the exactly-one drain below cannot hold — red there)");
-  assert.equal((MAIN_CODE.match(/drainDialogueLines\(\)/g) ?? []).length, 1, "exactly ONE drainDialogueLines() consumer in main.ts (AD-25 one stage / one consumer pass — mutation: split the feed across two sites and the sign replays lines out of drain order AND this census reddens; the unit suites stay green, so this is the only host)");
-  assert.ok(MAIN.includes("for (const line of scheduler.drainDialogueLines()) {\n      banterHold.feed(line.volumeId, { eventId: line.eventId, line: line.line, dwellTicks: line.window });"), "the drain feeds the per-Cabinet subtitle hold VERBATIM at the tick tier — the record's window row rides along so main.ts holds ZERO dwell policy (the dwell is surfaces.ts + tuning law)");
-  assert.ok(MAIN.includes("banterHold.step(sheet.volumeId, loop.tickCount, banterNear(sheet));"), "the hold advances on TICK state with the NEAR reading (the presence law reuses TARGET_REACH at the sheet reach box). Mutation note, honest scope (3.17 review): inverting banterNear reddens THIS pin — GLUE tier ONLY; the far-edge/freeze/re-approach laws are pinned in core/room/banter-signs.test.ts at the unit tier, and the L2 banter-signs leg never tests the far edge — no claim is made here that the audit reddens on it");
-  assert.ok(MAIN.includes("if (banterHold.takePaintStart(sheet.volumeId)) audio.banterCue(sheet.volumeId);"), "the cue re-arms per LINE as it STARTS painting — never per drain record (loopback-1 KEEP 6: a coalesced-away line makes no sound; the EDGE read is pinned HERE, the decay/gain law at core/audio/manager.test.ts)");
-  assert.equal((MAIN_CODE.match(/audio\.banterCue\(/g) ?? []).length, 1, "exactly ONE banter-cue call site in the glue (AD-7: the ONE Manager owns the graph — no second consumer)");
-  assert.equal((MAIN_CODE.match(/drainHandoffs\(\)/g) ?? []).length, 1, "the handoff role swap has ONE drained site, in the patrons system (the kernel record is the ONLY thing that flips pair roles — the boot-qa handover legs are the executed twin; a second reader desyncs the figures)");
-  // Witness 4 host (3.17 review pass 2, rejected-then-pinned): the
-  // composition-site ternary. A behavioural OFF toggle cannot be witnessed
-  // at the L2 leg (its no-UI law forbids panel play), so THIS pin is the
-  // promised falsifiable surface for banterSubtitles.
-  assert.ok(MAIN.includes("const next = banterSubtitlesOn === true ? banterHold.currentLine(sheet.volumeId) : null;"), "the composition site gates the PRINT on the banterSubtitles row alone (UX-DR9: off hides the print ONLY — the cue and the hold keep their own truth; mutation: drop the ternary and every line paints with subtitles off — this pin reddens)");
-  assert.ok(MAIN.includes("banterSubtitlesOn = rows.banterSubtitles;"), "the row lands through applyRows as a live LATCH (the 2.4 live-apply idiom — the cue's gain rides the Manager's own getter instead; mutation: re-read settings.rows() per frame and behaviour looks identical while this pin reddens — the one-write-per-commit shape stays honest)");
-  assert.ok(MAIN.includes("banter: banterDebug,"), "arcadeDebug grows the banter read-back ADDITIVELY (the painted-state mirror per sheet — witness 10: the L2 banter-signs leg's painted-half poll reads THIS seam)");
 });
 
 // Story 3.15 (DW-30): the ONE-mint scan. Pre-fix this tree minted at TWO

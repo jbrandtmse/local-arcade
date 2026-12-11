@@ -80,15 +80,7 @@ async function spawnIngest(): Promise<{ base: string; storeDir: string; close: (
   let stderr = "";
   child.stderr.on("data", (d) => { stderr += String(d); });
   const base = await new Promise<string>((resolve, reject) => {
-    const deadline = setTimeout(() => {
-      // Close-before-rethrow at the spawn site (wedge postmortem law, Story
-      // 3.17 rework): a timed-out-but-alive ingest child is a live
-      // ChildProcess handle — behind an uncaught reject it holds this file's
-      // runner alive after the verdict. The already-exited reject path below
-      // can leak nothing (the child is gone).
-      child.kill("SIGKILL");
-      reject(new Error(`ingest never announced its port; stderr: ${stderr}`));
-    }, 15_000);
+    const deadline = setTimeout(() => reject(new Error(`ingest never announced its port; stderr: ${stderr}`)), 15_000);
     let buf = "";
     child.stdout.on("data", (d) => {
       buf += String(d);
@@ -255,29 +247,14 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   await vite.listen();
-  // Named close chain for the boot shape (room-voices idiom, wedge
-  // postmortem law, Story 3.17 rework): between the vite open below and the
-  // body's try taking ownership, EVERY throw closes whatever is already
-  // open — ingest, vite, façade, Chrome — before rethrowing. A handle left
-  // behind an uncaught boot throw holds this file's runner alive past its
-  // verdict (the wedge class that stalled npm test).
-  let facade: http.Server | null = null;
-  const closeBootShape = async (): Promise<void> => {
-    if (facade != null) facade.close();
-    await vite.close().catch(() => undefined);
-    await ing.close();
-  };
   const vAddr = vite.httpServer?.address();
-  if (vAddr == null || typeof vAddr === "string") {
-    await closeBootShape();
-    throw new Error("vite dev server has no TCP address");
-  }
+  if (vAddr == null || typeof vAddr === "string") throw new Error("vite dev server has no TCP address");
   const viteBase = `http://127.0.0.1:${String(vAddr.port)}`;
   // The same-origin façade (ruling 5): the ONLY thing standing between the
   // page's literal relative POST and same-origin truth; POST /api/report
   // rides to the ingest, everything else to vite. A TEST FIXTURE — never a
   // deployable config, never shipped (3.15 owns nginx, epics:798).
-  const facadeSrv = http.createServer((req, res) => {
+  const facade = http.createServer((req, res) => {
     const target = req.method === "POST" && req.url === "/api/report" ? ing.base : viteBase;
     const upstream = http.request(
       new URL(req.url ?? "/", target),
@@ -291,23 +268,11 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     upstream.on("error", () => { res.statusCode = 502; res.end("façade upstream error"); });
     req.pipe(upstream);
   });
-  facade = facadeSrv; // hand the open server to the close chain before it can be listened on
-  await new Promise<void>((r) => facadeSrv.listen(0, "127.0.0.1", r));
-  const fAddr = facadeSrv.address();
-  if (fAddr == null || typeof fAddr === "string") {
-    await closeBootShape();
-    throw new Error("façade has no TCP address");
-  }
+  await new Promise<void>((r) => facade.listen(0, "127.0.0.1", r));
+  const fAddr = facade.address();
+  if (fAddr == null || typeof fAddr === "string") throw new Error("façade has no TCP address");
   const base = `http://127.0.0.1:${String(fAddr.port)}`;
-  // launch() sits behind its own close chain: a launch throw must not strand
-  // the ingest, the vite serve or the façade (the boot-red wedge class).
-  let b: Awaited<ReturnType<typeof launch>> | null = null;
-  try {
-    b = await launch("chrome");
-  } catch (e) {
-    await closeBootShape();
-    throw e;
-  }
+  const b = await launch("chrome");
   const tempFiles: string[] = [];
   try {
     const cdp = await CdpClient.connect(b.wsUrl);
@@ -521,8 +486,8 @@ test("3.13 loop, browser tier: the live room faults through its own law, the car
     await cdp.evaluate("window.arcadeDebug.player.teleport({ x: 0, z: 5, yaw: 0, pitch: 0 })", s);
   } finally {
     for (const f of tempFiles) rmSync(path.dirname(f), { recursive: true, force: true });
-    if (b != null) await b.close().catch(() => undefined);
-    if (facade != null) facade.close();
+    await b.close().catch(() => undefined);
+    facade.close();
     await vite.close();
     await ing.close();
   }

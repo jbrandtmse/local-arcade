@@ -140,14 +140,6 @@ export interface GameRegistryEntry {
    * (sealed build data — the mapping is never fetched at runtime), and
    * validates every value against the library (tools/gen-registry.mjs). */
   impulses?: Record<string, string>;
-  /** Authored dialogue tree (Story 3.17, AD-25/DW-136): eventId -> the
-   * fixed branch set the kernel dialogue stage rotates over (no rng). The
-   * generator reads games/<id>/assets/dialogue.json, shape-validates it,
-   * and embeds the parsed tree VERBATIM beside `impulses` (sealed build
-   * data — the scheduler forwards it and re-validates nothing); the
-   * room-level handoff cue keys are refused at the build gate. Absent =
-   * this game voices nothing from a tree. */
-  dialogue?: Record<string, { id: string; line: string }[]>;
   /** Authored attract-loop recipe (Story 2.1, AD-7/AD-18): the generator
    * embeds the parsed, shape-validated asset (sealed build data, the sibling
    * of `impulses`); the Core Audio Manager renders it into one owned loop

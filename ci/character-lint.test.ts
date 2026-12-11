@@ -35,11 +35,6 @@ interface Census {
   // pre-3.13 fixture below) = the leg never fires and the verdict is
   // byte-identical to the 3.5 baseline.
   claimLaw?: string;
-  // Story 3.17 family leg gate: the handoff exchange law home + the
-  // banter census + the per-game dialogue asset (the embed source).
-  banterLaw?: string; // core/room/handoff-scripts.ts
-  banterSigns?: string; // core/room/banter-signs.ts
-  dialogueAsset?: [gameId: string, json: string]; // games/<gameId>/assets/dialogue.json
 }
 
 // Build a fixture root from lettering-data source strings (default: one
@@ -53,12 +48,6 @@ function censusFixture(c: Census): string {
   if (c.placements !== undefined) writeFileSync(path.join(root, "generated", "game-placements.ts"), c.placements);
   if (c.cards !== undefined) writeFileSync(path.join(root, "generated", "game-card-content.ts"), c.cards);
   if (c.claimLaw !== undefined) writeFileSync(path.join(root, "core", "room", "claim-check.ts"), c.claimLaw);
-  if (c.banterLaw !== undefined) writeFileSync(path.join(root, "core", "room", "handoff-scripts.ts"), c.banterLaw);
-  if (c.banterSigns !== undefined) writeFileSync(path.join(root, "core", "room", "banter-signs.ts"), c.banterSigns);
-  if (c.dialogueAsset !== undefined) {
-    mkdirSync(path.join(root, "games", c.dialogueAsset[0], "assets"), { recursive: true });
-    writeFileSync(path.join(root, "games", c.dialogueAsset[0], "assets", "dialogue.json"), c.dialogueAsset[1]);
-  }
   fixtureRoots.push(root);
   return root;
 }
@@ -75,15 +64,6 @@ const CLEAN_CARDS = 'export const gameCardContent = [{ gameId: "mini", kind: "in
 const CLEAN_CLAIM_LAW = 'export const CLAIM_CHECK_TEXTS = ["CLAIM CHECK", "SOMETHING\'S WRONG WITH THIS MACHINE"];\n';
 const CLEAN_CARDS_SHEETS = CLEAN_CARDS + 'export const claimCheckSheets = [{ volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.1, height: 0.08, capHeight: 0.06, text: "SOMETHING\'S WRONG WITH THIS MACHINE" }];\n';
 
-// Story 3.17 family leg fixtures: the handoff law and the banter census
-// are plain DATA stubs (the real banter-signs.ts pose chain reaches
-// cabinets.ts; the lint reads only the census VALUES). The dialogue
-// asset is planted at the CONVENTIONAL embed path — the lint joins the
-// SOURCE, the byte-identity of the embed is the generator's own leg.
-const CLEAN_BANTER_LAW = 'export const HANDOFF_LINES = { out: [{ id: "o1", line: "Sitting this one out. Back soon." }], in: [{ id: "i1", line: "My turn. Watch the low lane." }] };\nexport const HANDOFF_TEXTS = [...HANDOFF_LINES.out.map((n) => n.line), ...HANDOFF_LINES.in.map((n) => n.line)];\n';
-const CLEAN_BANTER_SIGNS = 'export const banterSignSurfaces = [{ volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.66, height: 0.42, capHeight: 0.06 }];\n';
-const CLEAN_DIALOGUE = JSON.stringify({ schemaVersion: 1, tree: { gameover: [{ id: "g1", line: "Tough break. Fresh try next." }] } });
-
 // The shipped card's own attribution contains an attribution-shaped token
 // ("not model-authored") and passes because it sits inside card content —
 // the fixture's CLEAN_CARDS mirrors that posture with a DIFFERENT marker so
@@ -97,9 +77,6 @@ test("the shipped repo passes all three legs: quartet families, attribution insi
   // leg is gated ON — one stub per placed Cabinet. Story 3.9 re-anchor
   // (1 -> 2): galaga's placed Cabinet grows the census to two.
   assert.match(res.stdout, /2 placement\(s\).*\+ 2 claim-check sheet\(s\)/, "the claim-check family counts against the shipped census — one stub per placed Cabinet (mutation: hand-edit generated/game-card-content.ts to drop the claimCheckSheets array and the census-death leg fires before the join can green-pass):\n" + res.stdout);
-  // Story 3.17 additive: the banter family gates on handoff-scripts.ts —
-  // one subtitle sign per BUSY Cabinet, both shipped placements busy.
-  assert.match(res.stdout, /\+ 2 banter sheet\(s\)/, "the 3.17 banter family counts against the shipped census (mutation: plant a \"ChatGPT\"-bearing line into games/galaga/assets/dialogue.json — the voiceable-pool marker scan reddens THIS leg before the census count even prints; plant capHeight 0.05 in core/room/banter-signs.ts and the AD-24 floor citation reddens):\n" + res.stdout);
 });
 
 test("the lint's PRINT_KINDS vocabulary IS the SignKind union in the whitelist home — one taxonomy, pinned byte-for-byte (AD-24)", () => {
@@ -245,128 +222,6 @@ test("3.13 claim-check family leg: one-to-one placement join, room-sign/paper-ca
   const res9 = spawnGate(TOOL, ["--root", bannedSheet]);
   assert.equal(res9.status, 1);
   assert.match(res9.stderr, /cabinet-B0 claim-check sheet: prints the banned non-diegetic UI marker "HUD"/, "UX-DR19 binds the sheet too (mutation: drop the claimSheets loop from leg C and this census greens at L0, red here):\n" + res9.stderr);
-});
-
-// Story 3.17 family leg: the banter sign census (kind/stock/cap floor),
-// its one-per-BUSY-placement join both directions + duplicate count, the
-// mandatory-census death, and the VOICEABLE POOL (embedded dialogue trees
-// at the conventional asset path ∪ the handoff exchange) riding the
-// Leg B marker ban and the Leg C UX-DR19 ban — the membership loop NAMES
-// offenders instead of skipping them. Gated on core/room/handoff-
-// scripts.ts: every fixture above predates the gate, and the gate-OFF
-// posture (no "banter sheet" in the report) is pinned below.
-test("3.17 banter family leg: room-sign/paper-card/cap-floor shape, one-per-busy join both ways + count, census death, voiceable pool scanned for markers and banned tokens, non-array branch RED-named", () => {
-  const clean = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: CLEAN_BANTER_LAW,
-    banterSigns: CLEAN_BANTER_SIGNS,
-    dialogueAsset: ["mini", CLEAN_DIALOGUE],
-  });
-  const res = spawnGate(TOOL, ["--root", clean]);
-  assert.equal(res.status, 0, `a one-per-busy banter census with a clean voiceable pool must green (mutation: delete the sheet from the census — the busy-join fixture below reddens, and THIS green makes that red mean something):\n${res.stderr}`);
-  assert.match(res.stdout, /\+ 1 banter sheet\(s\)/, "the family counts ONLY with the gate open");
-  // The gate-OFF posture: a lawless root keeps its pre-3.17 report bytes.
-  const noLaw = censusFixture({ surfaces: CLEAN_SURFACES, placements: CLEAN_PLACEMENTS, cards: CLEAN_CARDS, banterSigns: CLEAN_BANTER_SIGNS, dialogueAsset: ["mini", CLEAN_DIALOGUE] });
-  const resNoLaw = spawnGate(TOOL, ["--root", noLaw]);
-  assert.equal(resNoLaw.status, 0);
-  assert.ok(!resNoLaw.stdout.includes("banter sheet"), "no core/room/handoff-scripts.ts = the banter leg never fires — the pre-3.17 verdicts stay byte-identical (mutation: ungated the leg and every older fixture's report grows, red on their pins):\n" + resNoLaw.stdout);
-
-  const shapeBad = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: CLEAN_BANTER_LAW,
-    banterSigns: 'export const banterSignSurfaces = [{ volumeId: "cabinet-B0", slotId: "B0", kind: "marquee", stock: "cardboard", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.66, height: 0.42, capHeight: 0.05 }];\n',
-  });
-  const resShape = spawnGate(TOOL, ["--root", shapeBad]);
-  assert.equal(resShape.status, 1);
-  assert.match(resShape.stderr, /cabinet-B0 banter sheet: sheet record kind "marquee" maps to no declared family/, "the sign is the quartet's room-sign kind (mutation: accept any kind and the subtitle sign claims to be a marquee, red here):\n" + resShape.stderr);
-  assert.match(resShape.stderr, /sheet stock "cardboard" is not "paper-card"/, "the sign is paper (UX-DR11):\n" + resShape.stderr);
-  assert.match(resShape.stderr, /cap 0\.05 sits under the 0\.06 m room-sign floor/, "AD-24's typography floor is a machine check, not a comment (mutation: drop the cap check and a 30 mm cap letters the sign into illegibility, red here):\n" + resShape.stderr);
-
-  const sheetless = censusFixture({ surfaces: CLEAN_SURFACES, placements: CLEAN_PLACEMENTS, cards: CLEAN_CARDS, banterLaw: CLEAN_BANTER_LAW, banterSigns: "export const banterSignSurfaces = [];\n" });
-  const resMissing = spawnGate(TOOL, ["--root", sheetless]);
-  assert.equal(resMissing.status, 1, "every BUSY placement carries a subtitle sign");
-  assert.match(resMissing.stderr, /game-placements\.ts: cabinet-B0: busy placement has no banter sheet/, "the join names the placement (mutation: drop the placements->sheets direction and a Cabinet that speaks but prints nothing greens, red here):\n" + resMissing.stderr);
-  const orphan = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: 'export const gamePlacements = [{ volumeId: "cabinet-B0", slotId: "B0", title: "Mini Machine", screenZones: { attract: "Mini Machine", next: "NEXT", score: [] }, gameId: "mini", busy: false, cabinetType: "stand-up" }];\n',
-    cards: CLEAN_CARDS,
-    banterLaw: CLEAN_BANTER_LAW,
-    banterSigns: CLEAN_BANTER_SIGNS,
-  });
-  const resOrphan = spawnGate(TOOL, ["--root", orphan]);
-  assert.equal(resOrphan.status, 1);
-  assert.match(resOrphan.stderr, /cabinet-B0 banter sheet: sheet record has no busy placement/, "an idle Cabinet carries no sign (the census is filter(busy); mutation: join against ALL placements and the idle Cabinet's phantom sheet greens, red here):\n" + resOrphan.stderr);
-  const dup = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: CLEAN_BANTER_LAW,
-    banterSigns: 'export const banterSignSurfaces = [{ volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.66, height: 0.42, capHeight: 0.06 }, { volumeId: "cabinet-B0", slotId: "B0", kind: "room-sign", stock: "paper-card", stockHex: 15923412, position: { x: 0.5, y: 0.9, z: 1.5 }, facing: { x: 0, z: -1 }, width: 0.66, height: 0.42, capHeight: 0.06 }];\n',
-  });
-  const resDup = spawnGate(TOOL, ["--root", dup]);
-  assert.equal(resDup.status, 1, "EXACTLY one banter sheet per busy placement — the duplicate passes the set-join and must die at the count");
-  assert.match(resDup.stderr, /cabinet-B0 banter sheet: 2 banter sheets for one placement — exactly ONE/, "the count leg mirrors the claim-check duplicate law (mutation: keep only the set-based join and a hand-duplicated sign greens, red here):\n" + resDup.stderr);
-
-  const noCensus = censusFixture({ surfaces: CLEAN_SURFACES, placements: CLEAN_PLACEMENTS, cards: CLEAN_CARDS, banterLaw: CLEAN_BANTER_LAW, banterSigns: "export const someOtherThing = 1;\n" });
-  const resDeath = spawnGate(TOOL, ["--root", noCensus]);
-  assert.equal(resDeath.status, 1, "with the law present the census is MANDATORY — a stripped export must not green-pass as an empty family");
-  assert.match(resDeath.stderr, /banter-signs\.ts: exports no banterSignSurfaces list/, "the census module must carry the family (mutation: default banterSheets to [] when the export is absent and the joins fire per-placement — with zero placements the family vanishes silently, red here):\n" + resDeath.stderr);
-  const emptyLaw = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: 'export const HANDOFF_LINES = { out: [], in: [{ id: "i1", line: "My turn." }] };\nexport const HANDOFF_TEXTS = ["My turn."];\n',
-    banterSigns: CLEAN_BANTER_SIGNS,
-  });
-  const resEmpty = spawnGate(TOOL, ["--root", emptyLaw]);
-  assert.equal(resEmpty.status, 1, "an EMPTY handoff branch set makes the stage's rotation vacuous — the sign would silently voice nothing (KEEP-16 at the lint tier)");
-  assert.match(resEmpty.stderr, /HANDOFF_LINES\.out and \.in must be NON-EMPTY arrays/);
-
-  // The voiceable pool: an authored tree line that trips UX-DR19 and an
-  // authored handoff line that betrays machine authorship are both RED —
-  // banter paper is room lettering, never card content.
-  const bannedTreeLine = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: CLEAN_BANTER_LAW,
-    banterSigns: CLEAN_BANTER_SIGNS,
-    dialogueAsset: ["mini", JSON.stringify({ schemaVersion: 1, tree: { gameover: [{ id: "g1", line: "Watch the HUD glow." }] } })],
-  });
-  const resPool = spawnGate(TOOL, ["--root", bannedTreeLine]);
-  assert.equal(resPool.status, 1);
-  assert.match(resPool.stderr, /games\/mini\/assets\/dialogue\.json: mini dialogue "gameover"\[0\]: prints the banned non-diegetic UI marker "HUD"/, "the embedded tree rides the banned-token scan from the ASSET source (mutation: scan only the handoff lines and a planted dialogue asset ships UI chrome on the diegetic sign, red here):\n" + resPool.stderr);
-  const markerHandoff = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: 'export const HANDOFF_LINES = { out: [{ id: "o1", line: "a ChatGPT wrote this line" }], in: [{ id: "i1", line: "My turn. Watch the low lane." }] };\nexport const HANDOFF_TEXTS = ["a ChatGPT wrote this line", "My turn. Watch the low lane."];\n',
-    banterSigns: CLEAN_BANTER_SIGNS,
-  });
-  const resHandoff = spawnGate(TOOL, ["--root", markerHandoff]);
-  assert.equal(resHandoff.status, 1);
-  assert.match(resHandoff.stderr, /core\/room\/handoff-scripts\.ts: handoff-out\[0\]: attribution marker "ChatGPT" outside instruction-card content/, "the exchange is room paper — AD-24's card allowlist never covers it (mutation: skip the handoff lines in leg B and the room itself announces machine authorship, red here):\n" + resHandoff.stderr);
-
-  // Membership loop NAMES offenders: a non-array branch must redden with
-  // the game + event citation, never green as a silently-quiet branch.
-  const brokenBranch = censusFixture({
-    surfaces: CLEAN_SURFACES,
-    placements: CLEAN_PLACEMENTS,
-    cards: CLEAN_CARDS,
-    banterLaw: CLEAN_BANTER_LAW,
-    banterSigns: CLEAN_BANTER_SIGNS,
-    dialogueAsset: ["mini", JSON.stringify({ schemaVersion: 1, tree: { gameover: "oops — a string, not a branch" } })],
-  });
-  const resBroken = spawnGate(TOOL, ["--root", brokenBranch]);
-  assert.equal(resBroken.status, 1, "a typo'd branch reddens — the membership loop names offenders (mutation: write `Array.isArray(branch) ? branch : []` and the typo'd branch voices NOTHING with a GREEN build, the sign goes quiet silently, red here)");
-  assert.match(resBroken.stderr, /mini dialogue branch "gameover": is not a non-empty array/, "the citation names the game AND the event slot:\n" + resBroken.stderr);
-  const absentAsset = censusFixture({ surfaces: CLEAN_SURFACES, placements: CLEAN_PLACEMENTS, cards: CLEAN_CARDS, banterLaw: CLEAN_BANTER_LAW, banterSigns: CLEAN_BANTER_SIGNS });
-  const resAbsent = spawnGate(TOOL, ["--root", absentAsset]);
-  assert.equal(resAbsent.status, 0, "an absent dialogue asset = the game voices nothing from a tree (the shipped moon-patrol posture); the handoff exchange still voices");
 });
 
 test("leg B: an attribution marker OFF-card reddens, the SAME marker inside generated card content stays legal (the shipped attribution's posture)", () => {

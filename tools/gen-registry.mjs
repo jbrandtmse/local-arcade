@@ -193,76 +193,6 @@ for (const winner of winners) {
       Object.entries(mapping).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     );
   }
-  // Story 3.17 (AD-25/DW-136 embedding half, AD-11/AD-18): the authored
-  // dialogue tree is the sibling asset — conventional path
-  // (games/<id>/assets/dialogue.json), validated HERE, embedded VERBATIM as
-  // parsed data (the kernel dialogue stage re-validates nothing at track());
-  // absent = the game voices nothing from a tree (the room-level handoff
-  // exchange still voices); present-but-bad = build death naming the game.
-  // The tree rides the same fixed-key-order law as impulses/controls:
-  // sorted event keys, {id,line} node order — asset key order must never
-  // leak into emitted bytes. The handoff cue keys are REFUSED here: the
-  // room-level exchange is authored in core/room/handoff-scripts.ts (AD-25),
-  // and a game asset must not be able to forge it.
-  const dialogueRel = `games/${id}/assets/dialogue.json`;
-  if (existsSync(path.resolve(cwd, dialogueRel))) {
-    let asset;
-    try {
-      asset = JSON.parse(readFileSync(path.resolve(cwd, dialogueRel), "utf8"));
-    } catch (err) {
-      fail(`winner (${id}): dialogue asset is not valid JSON: ${String(err)}`);
-    }
-    if (typeof asset !== "object" || asset === null || Array.isArray(asset)) {
-      fail(`winner (${id}): dialogue asset must be an object (schemaVersion, notes, tree)`);
-    }
-    for (const key of Object.keys(asset)) {
-      if (key !== "schemaVersion" && key !== "notes" && key !== "tree") {
-        fail(`winner (${id}): unknown dialogue asset field ${JSON.stringify(key)} (known: schemaVersion, notes, tree)`);
-      }
-    }
-    if (asset.schemaVersion !== 1) {
-      fail(`winner (${id}): dialogue asset schemaVersion must be exactly 1`);
-    }
-    if (asset.notes !== undefined && typeof asset.notes !== "string") {
-      fail(`winner (${id}): dialogue asset notes must be a string when present`);
-    }
-    if (typeof asset.tree !== "object" || asset.tree === null || Array.isArray(asset.tree)) {
-      fail(`winner (${id}): dialogue asset tree must be an object of event key -> non-empty branch array`);
-    }
-    const tree = {};
-    for (const [event, branch] of Object.entries(asset.tree)) {
-      if (event === "handoff-out" || event === "handoff-in") {
-        fail(`winner (${id}): dialogue tree key ${JSON.stringify(event)} is reserved for the room-level handoff exchange (AD-25 — authored in core/room/handoff-scripts.ts, never in a game asset)`);
-      }
-      if (!Array.isArray(branch) || branch.length === 0) {
-        fail(`winner (${id}): dialogue branch ${JSON.stringify(event)} must be a non-empty array of {id, line} nodes`);
-      }
-      const nodes = [];
-      for (const [n, node] of branch.entries()) {
-        if (typeof node !== "object" || node === null || Array.isArray(node)) {
-          fail(`winner (${id}): dialogue node ${event}[${n}] must be an object {id, line}`);
-        }
-        for (const key of Object.keys(node)) {
-          if (key !== "id" && key !== "line") {
-            fail(`winner (${id}): dialogue node ${event}[${n}]: unknown field ${JSON.stringify(key)} (known: id, line)`);
-          }
-        }
-        if (typeof node.id !== "string" || node.id === "") {
-          fail(`winner (${id}): dialogue node ${event}[${n}]: id must be a non-empty string`);
-        }
-        if (typeof node.line !== "string" || node.line.trim() === "") {
-          fail(`winner (${id}): dialogue node ${event}[${n}]: line must be a non-empty string`);
-        }
-        // Fixed node key order: the asset's key order must not leak into
-        // emitted bytes — the same rule as the attract-sound notes.
-        nodes.push({ id: node.id, line: node.line });
-      }
-      tree[event] = nodes;
-    }
-    entry.dialogue = Object.fromEntries(
-      Object.entries(tree).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-    );
-  }
   // Story 2.1 (AD-7/AD-18): the attract-loop RECIPE is the sibling asset —
   // conventional path (games/<id>/assets/attract-sound.json), validated HERE,
   // embedded as parsed data; a bad recipe fails the build, never the browser.
@@ -407,11 +337,6 @@ for (const entry of entries) {
     // Parsed mapping data embedded in the module (already sorted at
     // validation time — the asset's key order cannot leak into bytes).
     fields.push(`impulses: ${JSON.stringify(entry.impulses)}`);
-  }
-  if (entry.dialogue !== undefined) {
-    // Parsed dialogue tree embedded VERBATIM (event keys sorted at
-    // validation time; {id,line} node order fixed — Story 3.17).
-    fields.push(`dialogue: ${JSON.stringify(entry.dialogue)}`);
   }
   if (entry.attractSound !== undefined) {
     // Parsed attract-loop recipe data embedded in the module (fixed key
