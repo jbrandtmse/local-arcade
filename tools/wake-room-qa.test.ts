@@ -132,49 +132,86 @@ async function bootRoom(): Promise<{
   });
   await vite.listen();
   const addr = vite.httpServer?.address();
-  if (addr == null || typeof addr === "string") throw new Error("vite dev server has no TCP address");
+  if (addr == null || typeof addr === "string") {
+    // Close-before-rethrow (the wedge postmortem law, room-voices idiom):
+    // a throw with the listen socket open keeps THIS file's runner child
+    // alive after its verdict, and `node --test` never exits — the shape
+    // that stalled the CI `Run npm test` step at this head (15-20 min past
+    // the TAP verdict until the external kill). Every handle closed at its
+    // own open path, whatever throws next.
+    await vite.close().catch(() => undefined);
+    throw new Error("vite dev server has no TCP address");
+  }
   const base = `http://127.0.0.1:${String(addr.port)}/`;
-  // --autoplay-policy=no-user-gesture-required: CDP-dispatched trusted
-  // input carries no sticky user activation in headless (observed: a
-  // keydown tap leaves the context suspended), so the audible half of the
-  // AC5 interlock could never be witnessed here otherwise. A TEST-TIER
-  // browser flag (the l2 --disable-3d-apis precedent) — the shipped
-  // gesture glue itself (click/mousedown/keydown -> requestResume) is
-  // source-pinned in main-glue.test.ts:586-588, and the manager's
-  // attempt law is manager.test.ts's seat.
-  const browser = await launch("chrome", { args: ["--autoplay-policy=no-user-gesture-required"] });
-  const cdp = await CdpClient.connect(browser.wsUrl);
-  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
-  const s = await cdp.attachTo(targetId);
-  await cdp.pageEnable(s);
-  await cdp.runtimeEnable(s);
-  const loaded = cdp.waitFor("Page.loadEventFired", 20_000, s);
-  // DEFAULT posture: the URL carries NO ?audit=1 — culling is LIVE here
-  // (the audit posture is l2's seat, ruled 5; mixing the two here would
-  // sleep nothing and vacuate every leg below).
-  await cdp.pageNavigate(base, s);
-  await loaded;
-  const waitPage = async (expr: string, timeoutMs: number, what: string): Promise<void> => {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      if ((await cdp.evaluate(expr, s, { awaitPromise: true })) === true) return;
-      if (Date.now() > deadline) throw new Error(`${what} not reached within ${String(timeoutMs)} ms`);
-      await new Promise((r) => setTimeout(r, 200));
+  // Self-reporting boot (room-voices idiom, Story 3.17 rework): every
+  // post-vite failure path closes the Chrome child and vite BEFORE
+  // rethrowing and cites the page's own text, so a DW-153-class red boot
+  // reports WHAT the room said and leaves the runner event loop empty —
+  // a red leg must die and report, never wedge (measured pre-fix: a launch
+  // throw past this point kept vite's Server handle open and the runner
+  // stayed alive >150 s past its printed verdict).
+  let browser: Awaited<ReturnType<typeof launch>> | null = null;
+  let cdp: CdpClient | null = null;
+  let s = "";
+  try {
+    // Reap-law witness seam (no-Chrome pin at the bottom of this file):
+    // WAKE_ROOM_QA_BOOT_FAIL_AFTER_VITE=1 forces the throw between the
+    // vite open and the launch — the pin asserts the rejection leaves no
+    // 'TCPServerWrap'/'ChildProcess' handle behind. Drop the close-before-rethrow
+    // in this catch and that pin reddens; the census never sets the env.
+    if (process.env.WAKE_ROOM_QA_BOOT_FAIL_AFTER_VITE === "1") {
+      throw new Error("forced post-vite boot failure — reap-law witness seam (tools/wake-room-qa.test.ts no-leak leg)");
     }
-  };
-  await waitPage("window.arcadeDebug != null", 30_000, "window.arcadeDebug (a missing surface means the boot THREW)");
-  // DW-144-class re-anchor (Story 3.9 CI rework): the control-wait budget
-  // rides the ENTRY LAW's own ceiling (core/entry.ts: ENTRY_TIMEOUT_MS =
-  // 90_000 wall, ENTRY_TIMEOUT_TICKS = 5400 ticks) — a test's wall
-  // allowance may never be tighter than the law it witnesses. The census-1
-  // 40_000 died on the 2-core runner once Story 3.9 made the shipped room
-  // two Cabinets (CI run 47872792173, leg 46 014/47 309 ms). Measured
-  // healthy reach: load→control 6.6 s idle, 8.4 s under 6-core CPU
-  // contention; the wait starts mid-beat (after arcadeDebug is up), so 90 s
-  // is strictly more generous than the law's whole-boot ceiling.
-  // Wall-clock allowance only — every semantic bar below is untouched.
-  await waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control"');
-  return { vite, browser, cdp, s, base, waitPage };
+    // --autoplay-policy=no-user-gesture-required: CDP-dispatched trusted
+    // input carries no sticky user activation in headless (observed: a
+    // keydown tap leaves the context suspended), so the audible half of the
+    // AC5 interlock could never be witnessed here otherwise. A TEST-TIER
+    // browser flag (the l2 --disable-3d-apis precedent) — the shipped
+    // gesture glue itself (click/mousedown/keydown -> requestResume) is
+    // source-pinned in main-glue.test.ts:586-588, and the manager's
+    // attempt law is manager.test.ts's seat.
+    browser = await launch("chrome", { args: ["--autoplay-policy=no-user-gesture-required"] });
+    cdp = await CdpClient.connect(browser.wsUrl);
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    s = await cdp.attachTo(targetId);
+    await cdp.pageEnable(s);
+    await cdp.runtimeEnable(s);
+    const loaded = cdp.waitFor("Page.loadEventFired", 20_000, s);
+    // DEFAULT posture: the URL carries NO ?audit=1 — culling is LIVE here
+    // (the audit posture is l2's seat, ruled 5; mixing the two here would
+    // sleep nothing and vacuate every leg below).
+    await cdp.pageNavigate(base, s);
+    await loaded;
+    const waitPage = async (expr: string, timeoutMs: number, what: string): Promise<void> => {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        if ((await cdp?.evaluate(expr, s, { awaitPromise: true })) === true) return;
+        if (Date.now() > deadline) throw new Error(`${what} not reached within ${String(timeoutMs)} ms`);
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    };
+    await waitPage("window.arcadeDebug != null", 30_000, "window.arcadeDebug (a missing surface means the boot THREW)");
+    // DW-144-class re-anchor (Story 3.9 CI rework): the control-wait budget
+    // rides the ENTRY LAW's own ceiling (core/entry.ts: ENTRY_TIMEOUT_MS =
+    // 90_000 wall, ENTRY_TIMEOUT_TICKS = 5400 ticks) — a test's wall
+    // allowance may never be tighter than the law it witnesses. The census-1
+    // 40_000 died on the 2-core runner once Story 3.9 made the shipped room
+    // two Cabinets (CI run 47872792173, leg 46 014/47 309 ms). Measured
+    // healthy reach: load→control 6.6 s idle, 8.4 s under 6-core CPU
+    // contention; the wait starts mid-beat (after arcadeDebug is up), so 90 s
+    // is strictly more generous than the law's whole-boot ceiling.
+    // Wall-clock allowance only — every semantic bar below is untouched.
+    await waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control"');
+    return { vite, browser, cdp, s, base, waitPage };
+  } catch (e) {
+    let pageText = "<unreadable>";
+    try {
+      if (cdp != null && s !== "") pageText = String(await cdp.evaluate("document.body.innerText.slice(0, 400)", s));
+    } catch { /* the page is the thing that died — keep the original error */ }
+    if (browser != null) await browser.close().catch(() => undefined);
+    await vite.close().catch(() => undefined);
+    throw new Error(`${String((e as Error).message)} — page text at failure: ${JSON.stringify(pageText)}`);
+  }
 }
 
 /** Sample the live face hash + wake tick in-page at `stepMs` cadence for
@@ -559,5 +596,49 @@ test("Story 3.14 room tier (replay purity, AC4(i)): a continuously-awake live se
     for (const d of tempDirs) rmSync(d, { recursive: true, force: true });
     await browser.close().catch(() => undefined);
     await vite.close();
+  }
+});
+
+// ---- the reap law, witnessed cheaply and deterministically (3.17 rework) --
+// The law: a suite's verdict must not depend on its spawned children's exit —
+// `node --test` exits within seconds of its final TAP line. The leak class:
+// a boot helper opens handles (vite's listen socket, the chrome child) and a
+// throw between the handle open and the caller's try/finally strands them;
+// the live handle holds the runner's event loop open after the verdict (the
+// pre-fix measurement: a launch throw past the vite open kept the runner
+// alive >150 s past its printed verdict — hit the 180 s cap of the witness
+// run, exit never). This leg forces bootRoom's post-vite failure path
+// through its witness seam (no Chrome anywhere) and asserts the rejection
+// leaves the handle baseline EXACTLY where it started — the cheap falsifier
+// of the close-before-rethrow fix.
+test("boot-reap law (no-Chrome, deterministic seam): bootRoom's forced post-vite failure REJECTS and leaves NO live handle behind — the process.getActiveResourcesInfo() census of the three leak-class kinds returns to its pre-call baseline after the rejection settles, exactly the condition that lets `node --test` exit within seconds of its final TAP line (wedge postmortem law; the boot file's THREE live-room legs ride this same bootRoom, so their red boots must report and die, never hold the runner) (mutation: drop the close-before-rethrow from bootRoom's catch and the 'TCPServerWrap' arm below reddens — the leaked listen socket keeps the runner alive after the verdict; the catch's browser-close arm cannot be witnessed without a launched browser — the seam throws before launch, honestly noted)", { timeout: 120_000 }, async () => {
+  process.env.WAKE_ROOM_QA_BOOT_FAIL_AFTER_VITE = "1";
+  // The REAL kind names, measured on this box: a LISTENING TCP handle
+  // reports "TCPServerWrap" (getActiveResourcesInfo has no "Server" kind —
+  // filtering on that would be vacuously green), a connected one "Socket",
+  // a child process "ChildProcess" — exactly the vite-listen / chrome-child
+  // classes this boot opens.
+  const leakKinds = ["TCPServerWrap", "Socket", "ChildProcess"] as const;
+  const count = (kind: string): number => process.getActiveResourcesInfo().filter((r) => r === kind).length;
+  const before = leakKinds.map((k) => [k, count(k)] as const);
+  try {
+    await assert.rejects(bootRoom(), /forced post-vite boot failure/u, "the seam's boot REJECTS (a forced failure that hangs would wedge this leg itself — the old shape of the CI stall, leg-sized)");
+  } finally {
+    delete process.env.WAKE_ROOM_QA_BOOT_FAIL_AFTER_VITE;
+  }
+  // Poll back to the baseline within a deadline, THEN assert. Measured on
+  // this box: vite.close() RESOLVES before its libuv handles are fully
+  // released (a CloseReq is still in flight right after the await; every
+  // handle is free by ~800 ms) — a fixed short sleep would red a correct
+  // close as a fake leak. A never-closed handle never frees, so the poll
+  // still reddens the real leak; the 5000 ms node-side bound is far under
+  // RESPONSE_TIMEOUT_MS and far over the measured release time.
+  const settleBy = Date.now() + 5_000;
+  for (;;) {
+    if (leakKinds.every((k) => count(k) === before.find(([kind]) => kind === k)![1]) || Date.now() > settleBy) break;
+    await sleep(100);
+  }
+  for (const [kind, baseline] of before) {
+    assert.equal(count(kind), baseline, `no surviving '${kind}' handle behind the rejection (baseline ${String(baseline)}) — bootRoom closed every handle it opened before rethrowing (mutation: remove the catch's vite close and the 'TCPServerWrap' arm reddens: the leaked listen socket holds the runner event loop open after the verdict, the measured >150 s wedge)`);
   }
 });

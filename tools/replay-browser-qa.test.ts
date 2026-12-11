@@ -106,10 +106,21 @@ async function withPage<T>(fn: (evaluate: (expr: string) => Promise<unknown>) =>
   });
   await server.listen();
   const addr = server.httpServer?.address();
-  if (addr == null || typeof addr === "string") throw new Error("vite dev server has no TCP address");
+  if (addr == null || typeof addr === "string") {
+    // Close-before-rethrow (wedge postmortem law, room-voices idiom, Story
+    // 3.17 rework): a throw with the listen socket open keeps this file's
+    // runner child alive after its verdict and `node --test` never exits.
+    await server.close().catch(() => undefined);
+    throw new Error("vite dev server has no TCP address");
+  }
   const base = `http://127.0.0.1:${String(addr.port)}`;
-  const b = await launch("chrome");
+  // launch() moved INSIDE the try with a null-guarded close: before the fix
+  // a launch() throw sat between the handle opens and the try, stranding
+  // the open server (launch() itself cleans up its own child on a failed
+  // boot — chrome.mjs timeout/exit branches — but nothing closed vite).
+  let b: Awaited<ReturnType<typeof launch>> | null = null;
   try {
+    b = await launch("chrome");
     const cdp = await CdpClient.connect(b.wsUrl);
     const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
     const session = await cdp.attachTo(targetId);
@@ -120,7 +131,7 @@ async function withPage<T>(fn: (evaluate: (expr: string) => Promise<unknown>) =>
     await load;
     return await fn(async (expr) => cdp.evaluate(expr, session, { awaitPromise: true }));
   } finally {
-    await b.close().catch(() => undefined);
+    if (b != null) await b.close().catch(() => undefined);
     await server.close();
   }
 }

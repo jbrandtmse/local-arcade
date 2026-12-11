@@ -83,6 +83,47 @@ export function headlessConcurrency(availableParallelism) {
   return Math.max(1, availableParallelism);
 }
 
+/** Per-phase wall-clock budgets (Story 3.17 rework iteration 2): a phase
+ * child that outlives its own TAP verdict hangs the npm-test step for
+ * 15-20 min past the verdict until an external 2400 s kill (exit 124, zero
+ * attribution — the measured stall at this head). The budget law is
+ * DW-144's direction law: a budget must stay AT OR ABOVE the slow-but-alive
+ * worst measured, so it kills only the straggler class, never a phase that
+ * would have finished; and when it fires it names the phase, the budget,
+ * and the suite files (no anonymous timeout red). Derivation from the
+ * recorded measurements:
+ *   - headless: census legsum 12.5 min (750 s) at concurrency 8 (local
+ *     repro TAP; legsum ~ wall at that parallelism is INFERRED — a TAP
+ *     legsum is not a phase wall). Budget 900 s = 750 s + 20% margin.
+ *   - browser-QA: legsum 12.0 min (720 s) serial — at the cap-1 tier law
+ *     legsum == phase wall by construction. Boot A alone measured 392 s at
+ *     CI shape (a DW-153-class slow-but-alive boot), so slow boots stack
+ *     on the legsum one at a time; 1500 s ~ 2.1x the recorded 720 s covers
+ *     a full healthy run's whole tier (the healthy full CI run measured
+ *     ~17 min = 1020 s for BOTH phases pre room-voices) with margin.
+ * Env overrides (RUN_TESTS_HEADLESS_BUDGET_MS / RUN_TESTS_BROWSER_BUDGET_MS)
+ * exist for the pins' tiny-budget hang arm only; a non-positive or garbage
+ * value never reaches spawnSync (0 there means UNBOUNDED — the exact stall
+ * class this closes). */
+export const HEADLESS_PHASE_BUDGET_MS = 900_000;
+export const BROWSER_PHASE_BUDGET_MS = 1_500_000;
+
+function budgetFromEnv(raw, fallback) {
+  if (raw == null || raw === "") return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** The effective budgets: defaults unless the env knob names a positive
+ * integer. Read at call time so an override rides the orchestrator's
+ * environment (the scratch-mini-repo hang pin spawns it that way). */
+export function phaseBudgets(env = process.env) {
+  return {
+    headless: budgetFromEnv(env.RUN_TESTS_HEADLESS_BUDGET_MS, HEADLESS_PHASE_BUDGET_MS),
+    browser: budgetFromEnv(env.RUN_TESTS_BROWSER_BUDGET_MS, BROWSER_PHASE_BUDGET_MS),
+  };
+}
+
 /** The lawful split: every file named by TEST_PATTERNS (deduped, sorted)
  * lands in EXACTLY one tier by isBrowserTierSource. Exported so
  * tools/run-tests.test.ts pins the cover (union == census, disjoint) and
@@ -106,13 +147,15 @@ export function partition(cwd = REPO) {
  * spawns, not just the helpers: order is part of the law (the cheap census
  * runs first and finishes before any browser breathes — the live-room tier
  * is never co-scheduled with the census flood) and so is each phase's cap. */
-export function phasesFor({ browser, headless }, parallelism) {
+export function phasesFor({ browser, headless }, parallelism, env = process.env) {
+  const budgets = phaseBudgets(env);
   return [
-    { label: "headless", files: headless, cap: headlessConcurrency(parallelism) },
+    { label: "headless", files: headless, cap: headlessConcurrency(parallelism), budget: budgets.headless },
     {
       label: `browser-QA (cap ${String(browserTierConcurrency(parallelism))} of ${String(browser.length)} suites, ${String(parallelism)} cores)`,
       files: browser,
       cap: browserTierConcurrency(parallelism),
+      budget: budgets.browser,
     },
   ];
 }
@@ -129,11 +172,32 @@ function main() {
   const parallelism = os.availableParallelism();
   const { browser, headless } = partition(REPO);
   let redPhases = 0;
+  // Label prints use posix file names (the rel() convention of the pins);
+  // globSync hands backslashes on Windows but the SPAWN args must stay raw.
+  const suiteNames = (files) => files.map((f) => f.replaceAll("\\", "/")).join(", ");
   for (const phase of phasesFor({ browser, headless }, parallelism)) {
     if (phase.files.length === 0) continue;
-    console.log(`run-tests: ${phase.label} phase — ${String(phase.files.length)} files, --test-concurrency=${String(phase.cap)}`);
-    const res = spawnSync(process.execPath, phaseSpawnArgs(phase, extra), { cwd: REPO, stdio: "inherit" });
-    if (res.status !== 0) redPhases += 1;
+    // The start label NAMES the suite files (not just a count): a bounded
+    // red must point at the suites that were running when it fired.
+    console.log(`run-tests: ${phase.label} phase — ${String(phase.files.length)} files, --test-concurrency=${String(phase.cap)}, budget ${String(phase.budget)} ms, suites: ${suiteNames(phase.files)}`);
+    const t0 = Date.now();
+    const res = spawnSync(process.execPath, phaseSpawnArgs(phase, extra), { cwd: REPO, stdio: "inherit", timeout: phase.budget });
+    // Elapsed wall per phase so a regression toward a budget is
+    // attributable before it becomes a timeout.
+    console.log(`run-tests: ${phase.label} phase — elapsed ${String(Date.now() - t0)} ms of ${String(phase.budget)} ms budget`);
+    if (res.status === null) {
+      // No numeric exit: the phase child was killed (signal reported) or the
+      // spawn itself failed (res.error — on some platforms a spawnSync
+      // timeout lands there with signal unset). Every no-status shape must
+      // land in THIS named branch — DW-144's direction law: a bounded red
+      // names the phase, the budget and the suite files, never the
+      // anonymous exit-124 that opened this rework.
+      const how = res.error != null ? String(res.error.message) : `killed on signal ${String(res.signal)}`;
+      console.error(`run-tests: RED — the ${phase.label} phase was KILLED (${how}) at its ${String(phase.budget)} ms wall-clock budget; it was running: ${suiteNames(phase.files)}`);
+      redPhases += 1;
+    } else if (res.status !== 0) {
+      redPhases += 1;
+    }
   }
   if (redPhases > 0) {
     console.error(`run-tests: ${String(redPhases)} phase(s) RED (exit ${String(redPhases)})`);
