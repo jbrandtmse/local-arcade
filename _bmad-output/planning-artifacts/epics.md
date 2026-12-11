@@ -832,6 +832,27 @@ _Split from the original Story 3.9 by correct-course 2026-12-06 (`sprint-change-
 **And** busy-machine drama remains legible from across the room with no zoom and no UI, witnessed by new L2 legs (figure per busy Cabinet, waiting figure during queue announce, banter signs) (FR-4)
 - DW-68 (continuation): with ≥2 busy Cabinets and visible Patron→Patron handoff, the queue announcement is expressed diegetically — the NEXT row and Patron figures show real queue state (the Story 2.6 content gate is already law) (ledger; routed by correct-course 2026-11-28)
 
+### Story 3.18: Epic 3 burn-down (round 2)
+
+As the owner (the lead closing the epic),
+I want the twelve highest-priority Epic-3-footprint deferred-work items closed in one bounded pass through the full story pipeline,
+So that Epic 3 merges carrying its HIGH family closed — the ban-gate desync blindness, the two over-narrow recognizers, the cabinetType freeze, the removal-runbook witness, the replay-verify wiring — instead of merged over it.
+
+**Acceptance Criteria:**
+
+- DW-113: cabinetType is not frozen per id — a refurbished row that changes it relocates the cabinet across builds with every ladder leg green, boot dying at shellForType; freeze the field per id with a falsifiable leg (ledger; routed by burndown gate 2026-12-11)
+- DW-119: ci/lint-bans.mjs scanTokens never inspects the open-template frame stack — an unclosed substitution silently blinds the banned-API walk (lead-reproduced fixture: exit 0 printing nothing); reuse the scan-support walk or check openSubsts at walk end, fail loud, add the desync witness (ledger; routed by burndown gate 2026-12-11)
+- DW-120: sealed-check egress net narrower than the sealed law in two ways — aliased/receiver-bracketed fetch passes; script-navigation egress not in the vocabulary at all (ledger; routed by burndown gate 2026-12-11)
+- DW-126: slept-through runs are recorded but cannot be replay-verified, and the runbook makes replay-verify the gate on the store only clear (cross-epic marker stays honest) (ledger; routed by burndown gate 2026-12-11)
+- DW-127: the runbook verify-then-clear is not wired — the replay loop aggregates no status, a failed or empty pull verifies vacuously, and the clear is a separate ungated command that then deletes unverified reports (ledger; routed by burndown gate 2026-12-11)
+- DW-154: banter sign pose leaves 0.51 m of opaque paper unsupported beside the Cabinet and overlaps the Instruction Card's lettering band by a 0.10 x 0.42 m strip — containment law (sheet span within body extent or explicit mount) + paper-vs-card disjointness + a planting leg (ledger; routed by burndown gate 2026-12-11)
+- DW-147: allowance asymmetry — tools/l2-audit.mjs AUDIT_*_WAIT_MS and tools/report-loop-qa.test.ts LOOP_QA_RUNWAY_WAIT_MS still bound the 240-cycle/occupancy predicates wake-room-qa re-anchored to 384 s / 96 s (ledger; routed by burndown gate 2026-12-11)
+- DW-112: DW-107 naive comment-strip class still live at core/audio/manager.test.ts:1234-1235, core/room/atmosphere.test.ts:318-319/:332, core/storage.test.ts:802-803 — fold to the stripComments idiom (ledger; routed by burndown gate 2026-12-11)
+- DW-114: removal runbook contradicts the Manifest-view law — deleting a removed winner's games/<id>/ leaves every later build fatal at collectManifestViews; the delete step is un-witnessed (ledger; routed by burndown gate 2026-12-11)
+- DW-115: the 3.16 --slot-config guard validates shape but not room bounds — an out-of-room slot facing outward gets Infinity aisle clearance and PLACES green, falsifying the in-code law comment (ledger; routed by burndown gate 2026-12-11)
+- DW-123: no leg enforces the no-timers / no-rAF / no-state-mutating-promises rule while the builder doc's section-8 header claims every line of it is a lint rule (ledger; routed by burndown gate 2026-12-11)
+- DW-124: three L2 atmosphere legs cannot fail on empty or degenerate rows — no measured-row census, against the audit's own anti-vacuous-green posture (ledger; routed by burndown gate 2026-12-11)
+
 ## Epic 4: The Hall of Models — A Museum Row *(M3)*
 
 The ~15 LLM-built pinball tables from `C:/git/pinball` enter the room as a presentation row in the Pinball Corner — a museum of what fifteen local models each built from one shared prompt. The M3 batching exception applies (`game-factory.md`): one epic for all tables, because they share one wrapper harness; acceptance is "all vendored sim halves pass L1 liveness + the L2 audit as one batch." Vendoring fifteen foreign tables into the monorepo is real work — this epic is where AD-2's "the contract is wrappable around heterogeneous existing assets" gets its full proof at scale.
@@ -850,6 +871,12 @@ So that the museum row is real code in the monorepo (AD-13) and the contract pro
 **And** each table's heterogeneous input layer is discarded at the seam — the vendored sim reads only declared control slots (nothing is played in M3; presentation only)
 **And** vendored code is adapted until every table passes L0 lint and Manifest schema — vendoring never exempts a table from the rules
 - DW-90: per-game seat-key table keeps a Core home (core/input/seat-keys.ts) — adding a game still edits a Core data row; decide the binding home (game data asset or Manifest extension) here, where the table set wraps, so the FR-8 zero-Core-registration claim stays honest at the batch (ledger; routed by burndown gate 2026-12-05)
+- DW-116: Story 3.16's argv ruling landed in one of four sibling gate tools, splitting the declared ci/gate sibling argv law into two postures — one shared parser before fifteen tables reach the gates (ledger; routed by burndown gate 2026-12-11)
+- DW-118: no shared test-harness helper — 30 test files roll their own mkdtemp scaffolding; the batch multiplies this — one shared hermetic temp-repo/ingest harness (ledger; routed by burndown gate 2026-12-11)
+- DW-122: rng-call-site laws (rng only inside tick; rng cursor inside snapshot) have no executable leg and twin determinism is structurally blind to both — foreign sims are exactly where these break (ledger; routed by burndown gate 2026-12-11)
+- DW-125: the registration ladder runs bundle-tier gates only if a stale local dist/ happens to exist, and bare-globals egress (WebTransport, Worker, importScripts, dynamic import) passes every ladder leg a sim can reach (ledger; routed by burndown gate 2026-12-11)
+- DW-132: core/recorder.ts states the opposite capture alignment from the shipped loop and replayer.ts cites it as if agreeing — comment-truth is identity-bearing (the core/recorder.ts vs core/loop.ts class CR filed three times) (ledger; routed by burndown gate 2026-12-11)
+- DW-140: manifest buildRef stamps a commit that never contains the manifest itself (galaga stamps 55c35b0; moon-patrol stamped inside d95d9d9) — stamp law at batch registration (ledger; routed by burndown gate 2026-12-11)
 
 ### Story 4.2: Batch registration and the Pinball Corner — the roster is a ledger fact
 
@@ -898,6 +925,12 @@ So that the museum row reads as machines running, not corpses on display.
 **And** liveness tiers apply to the corner: distant tables idle-pulse, wake seamlessly on approach/look, and audible ⇒ awake governs their sound (AD-27)
 **And** the Patron scheduler never queues or seats Patrons at `presentationOnly` cabinets — the row is watched, not played (FR-14)
 **And** the corner participates in the scheduled full-room regression (Story 3.15)
+- DW-137: per-card card-font L2 leg executes only in the scheduled room-regression workflow, never in the push-CI legs — the per-card lettering law is unguarded by push CI at fifteen-table scale (ledger; routed by burndown gate 2026-12-11)
+- DW-150: l2-audit-qa launch-failure-grammar leg orphans CalculatorApp windows on Windows (UWP activation outside the spawned audit tree) — every green run leaves a calculator window behind (ledger; routed by burndown gate 2026-12-11)
+- DW-151: hermetic-posture arm's failure message interpolates a.stderr/a.b but spawnAudit exposes .err/.out/.code — on red it prints 'undefined' and hides the audit's stderr (ledger; routed by burndown gate 2026-12-11)
+- DW-152: residual framerate margin inside the hermetic-posture arm — two CONCURRENT full-CLI audits hold 26.2-26.4 fps vs floor 24 on an idle box; fifteen tables narrow it further (ledger; routed by burndown gate 2026-12-11)
+- DW-155: isBrowserTierSource is a single-hop chrome.mjs-import regex — a suite driving a live room through a shared wrapper (exactly the batch's wrapper harness) lands in the uncapped headless phase with every tier pin green (ledger; routed by burndown gate 2026-12-11)
+- DW-157: L2 banter-signs paint wait is one attract dwell while its sibling patron-figures derives an order-of-magnitude larger budget — safe only via undocumented FIXED_LEGS ordering (ledger; routed by burndown gate 2026-12-11)
 
 ## Epic 5: The Room Tells the Truth — The Open Workshop *(M4)*
 
