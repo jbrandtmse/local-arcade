@@ -972,6 +972,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-07T21:51:23Z status=escalated owner=burndown by=lead note=Needs the owner ruling: adding timeout-minutes changes gate posture (a slow-but-legitimate leg would read timed_out instead of running), so decide it once alongside DW-137 (push-CI has no L2 leg)
 - 2026-12-08T06:11:47Z occurrence=3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2
 - 2026-12-11T04:10:00Z status=decision-pending owner=burndown by=unattended note=inbox=U-29
+- 2026-12-11T11:11:51Z occurrence=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti
 
 ### DW-146: 120 s CDP per-command ceiling is not linked to the 90 s real-browser leg budgets: a second wedge mid-leg would still time that leg out anonymously instead of naming the command
 - source: spec-3-9-game-2-end-to-end-the-pipeline-proves-itself-sm-2 | severity: low | fix-risk: low | footprint: in-story
@@ -1076,3 +1077,50 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: Story 3.17 implement rework-2 (spec deferred) | severity: med | fix-risk: low | footprint: tools
 - evidence: two CI stalls at a8aed41 (~150min and 48.5min, both force-cancelled, no step logs); local repro: verdict->exit linger ~641s pre-fix vs ~0.12s post-fix; run-tests kill arm executed green
 - 2026-12-11T09:19:21Z status=routed owner=burndown by=implement note=next_stall_prints_named_kill_line; rerun_instrumented_on_headroom_box
+- 2026-12-11T11:01:33Z status=routed by=lead note=identity_LOCALIZED_ci-run-48755334669=tools/room-voices-qa.test.ts ran-1408622ms-cancelled (3.17 own browser suite, never-settled await on Linux CI); budget law honored (step ended exit-2 no stall); named-kill-line FAILED on Linux (status===null dead; test runner traps SIGTERM exits 1) - fix is rework-iter3 scope
+- 2026-12-11T11:11:51Z status=routed owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=localized room-voices-qa 1408622ms never-settled await (CI 48755334669); HIGH-1 falsifies kill-line; iter-3 bounds it
+
+### DW-162: Boot-reap pin (tools/wake-room-qa.test.ts:614-644) samples an ABSOLUTE handle baseline polluted by preceding live legs unsettled ~800ms TCPServerWrap residue; whole-file green never observed and CI killed the file before the leg ran
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: med | fix-risk: med | footprint: in-story
+- evidence: CI 48755334669: wake-room-qa cancelled mid-file, boot-reap leg never ran; only observed green is --test-name-pattern isolation
+- 2026-12-11T11:11:49Z status=routed owner=3-18-epic-3-burn-down-round-2 by=cr note=rework re-review; false-red risk on boot-healthy boxes when the file runs whole; fix: settle-aware relative baseline
+
+### DW-163: tools/report-loop-qa.test.ts:526-527 finally chain: unguarded await vite.close() before await ing.close() strands the ingest child when vite.close rejects (the leak class rework-2 closed elsewhere)
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: med | fix-risk: low | footprint: in-story
+- evidence: finally order runs vite.close() uncaught before ing.close(); a rejecting close skips the ingest kill and leaves the ChildProcess handle
+- 2026-12-11T11:11:49Z status=routed owner=3-18-epic-3-burn-down-round-2 by=cr note=guard vite.close with catch, or close ingest first
+
+### DW-164: budgetFromEnv parseInt prefix-leniency: RUN_TESTS_*_BUDGET_MS 1e6 parses to 1 ms and 900k to 900, contradicting the positive-int-only claim in tools/run-tests.mjs
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Number.parseInt stops at the first non-digit; a 1 ms budget would kill every browser phase instantly
+- 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=two-way door: guard ^[0-9]+$ before parsing; fold into iter-3
+
+### DW-165: run-tests.test.ts kill arm is non-hermetic: it inherits RUN_TESTS_HEADLESS_BUDGET_MS from ambient env (sibling arm :94-95 deletes both knobs) and its attribution regexes hard-code 900000/1500000 instead of the exported constants
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: a box-level headless knob override would silently reshape the kill arm expectations; regex constants drift from the exported budgets
+- 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=delete both knobs in the kill arm env; interpolate the exported constants
+
+### DW-166: listen() calls sit outside the close chain: report-loop-qa vite.listen (~253-257) runs after the ingest spawn, facade listen (~291-295) has no error listener (an error event never settles and bypasses closeBootShape); wake-room bootRoom:127-133 has the same pre-listen window
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: a listen error event before the chain is wired strands already-open handles; the never-settled listen promise skips every close path
+- 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=register error guards/close chain before the first handle-opening await
+
+### DW-167: No seat closes the CDP WebSocket: tools/cdp.mjs:246 exposes close() but wake-room bootRoom catch, replay-browser-qa finally and report-loop-qa finally never call it, while the boot-reap census counts the Socket kind
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: a held CDP socket keeps the Socket count elevated at baseline capture, the pollution axis of the boot-reap pin
+- 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=call cdp.close() in each boot close path
+
+### DW-168: replay-browser-qa/report-loop-qa reap closures are unfalsifiable: no pin and no mutation line (disclosed in spec Verification; the Chrome-boot mutation is blocked on the DW-153 box, not decided)
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: Rule 19: a reap-law closure whose red was never observed is not evidence; the gap is environment-blocked, not adjudicated away
+- 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=fold mutation lines when a green CI head exists
+
+### DW-169: HEADLESS_PHASE_BUDGET_MS derivation rests on an admitted inference (legsum≈wall at conc-8); measured CI headless walls 116-125 s leave the inference itself unproven
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: the margin is huge vs measured walls, but the 750 s legsum-to-wall step is inference, per the code comment itself
+- 2026-12-11T11:11:50Z status=wontfix-accepted owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=reopen_if=a recorded headless phase elapsed nears 700000 ms
+
+### DW-170: The kill line names the WHOLE tier file list, not the hung suite (suiteNames prints all phase files); attribution overclaims at tier granularity
+- source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
+- evidence: CI 48755334669 localized the straggler from TAP timings, not the kill line; the line alone points at the tier, never the suite
+- 2026-12-11T11:11:50Z status=wontfix-accepted owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=reopen_if=the next budget kill hides the hung suite inside the printed tier list
