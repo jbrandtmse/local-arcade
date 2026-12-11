@@ -2,7 +2,7 @@
 title: 'The room gains voices — Patron handoff, authored banter, diegetic subtitles'
 type: 'feature'
 created: '2026-12-07'
-status: 'done'
+status: 'in-progress'
 baseline_revision: '9ca760a0190fde31afd964a4883d0e6c05ea05da'
 baseline_commit: '9ca760a0190fde31afd964a4883d0e6c05ea05da'
 review_loop_iteration: 2
@@ -86,6 +86,8 @@ deferred: []
 - And busy-machine drama remains legible from across the room with no zoom and no UI: new L2 legs witness one Patron figure per busy Cabinet, a waiting Patron figure during queue announce, and banter signs — the DW-68 continuation lands (NEXT row + figures express real queue state; 2.6's content gate preserved)
 - And **DW-136 closed**: the dialogue asset is embedded (gen-registry), consumed (kernel stage), and extended by room-level handoff scripts; admission-census-qa AC5's witness moved to the inverted premise without losing the asset-existence/key-shape law or the plugin-side dialogue-free law
 - And the sealed bundle stays sealed (dialogue is baked data — `ci/sealed-check.mjs` untouched), the ledger never moves, moon-patrol's committed bytes never move, and the drift trio + replay fixtures stay green after the BUNDLE_REF re-stamp
+- [ ] [Review] the npm-test CI step never reaches completion at this head — two runs stalled in `Run npm test` with zero step progress (~150 min; then 48.5 min, force-cancelled); local full-suite repro: the `run-tests` verdict PRINTS, then the command stays alive ~15-20 min more and is killed only at a 2400 s bound (exit 124) — `tools/run-tests.mjs:135` — every phase spawn carries a wall-clock budget (`spawnSync` `timeout` + kill on expiry, budgets derived from the recorded healthy measurements: census legsum 12.5 min, browser legsum 12.0 min, healthy full CI ~17 min; a budget must stay >= slow-but-alive worst measured so no phase reddens as an anonymous timeout — DW-144's direction law), and each phase label names its suite FILES so a bounded red points at the suite — `tools/run-tests.mjs:134`
+- [ ] [Review] a QA-tier child (chrome/vite) that outlives its suite's verdict keeps the CI STEP open on the runner (Linux step wrappers hold the stream open until an inherited-stdio grandchild closes its end — the 48.5-min `in_progress` with no verdict) — the browser-QA suites that spawn browsers/dev servers must reap their spawned children at suite close; localize the straggler with the instrumented full-suite rerun (stamped lines + 60 s process-tree snapshots — the `Temp/qa-3-17/runt-repro-2.sh` arrangement, harness-reaped under box memory pressure; re-run needs headroom) and land the reap law at the leaking suite's close path
 
 ## Spec Change Log
 
@@ -307,3 +309,7 @@ Blocking condition: none
 **Residual risks:** (1) the subtitles-OFF gate's block-wrap regression VARIANT (gate moved to swallow cue+hold too) survives the text pins — the pinned falsifiable surface is the composition site per the amended Task 6; a boot-tier behavioural OFF toggle was declined (L2 no-UI law, browser-QA cap-1 posture) and the blank-on-OFF patch shrinks the harm surface; (2) the banter sheet's lateral extent past the shell body follows the claim-check pose idiom plus fit-enforced dims — by-eye plausibility belongs to the L3 seat; (3) a Patron queue longer than one renders a single wait stance (head representation, carried); (4) the two new L2 legs run on the smoke/scheduled tier per repo posture, not the per-commit path.
 
 **Follow-up:** not recommended (`followup_review_recommended: false`) — pass 3 patched no high findings; the two high findings of this run's loopbacks were consumed by the amended law at the re-derivation and re-verified by witnesses 11–14.
+
+### 2026-12-11 — Rework iteration 2 (trigger=ci, cycle_iteration=2)
+
+Two open items added (run-tests phase budgets + suite-naming labels; QA-child reap law at suite close). Nothing else edited — `oversized`.
