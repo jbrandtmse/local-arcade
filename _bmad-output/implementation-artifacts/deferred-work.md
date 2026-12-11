@@ -776,6 +776,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - 2026-12-11T04:09:51Z owner=3-18-epic-3-burn-down-round-2 by=burndown note=chartered_in_story_3.18_round2
 - 2026-12-11T17:58:30Z by=spec_gate note=owner-only substep (SKILL.md:40-41 sentence) re-owned to DW-172 parked U-31; entry stays taskable on its tool-header law text, pins and persistence witness
 - 2026-12-11T17:59:13Z by=spec_gate note=owner-only substep (SKILL.md:40-41 sentence) re-owned to DW-172 parked U-31; entry stays taskable on its tool-header law text, pins and persistence witness
+- 2026-12-11T17:59:57Z by=lead note=trailer above duplicated by the same double-run; content unchanged
 
 ### DW-115: The 3.16 --slot-config guard validates shape but not room bounds: an out-of-room slot facing outward gets Infinity aisle clearance and PLACES green, falsifying the in-code law comment
 - source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
