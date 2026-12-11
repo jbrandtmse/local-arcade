@@ -1071,3 +1071,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: tools/room-voices-qa.test.ts:216,339 read env at launch + rider; tools/run-tests.mjs strips only NODE_TEST_CONTEXT from spawn env; CR repro: QA_SWIFTSHADER=1 node tools/run-tests.mjs -> browser tier runs SW-GL, no red anywhere, census shape silently altered
 - 2026-12-10T17:54:36Z status=routed owner=burndown by=adjudication note=Story 3.17 CR LOW (census-honesty family). Fix candidates: strip QA_* vars in run-tests.mjs spawn env like NODE_TEST_CONTEXT, or pin GL posture in the rig pass line so a rig-ridden census reddens the membership/tier pin.
 - 2026-12-11T04:09:59Z status=decision-pending by=burndown note=to_x0:charter_QA_SWIFTSHADER_census-guard_hardening_census-honesty_family
+
+### DW-161: CI straggler identity unlocalized: the suite holding the npm-test CI step open past its verdicts at a green-boot CI head; rework-2 landed the reap law at every statically confirmed leak seat + named budget kill-lines bound the whole class; instrumented full-suite rerun (Temp/qa-3-17/runt-repro-2.sh shape) needs memory headroom the DW-153 box never held
+- source: Story 3.17 implement rework-2 (spec deferred) | severity: med | fix-risk: low | footprint: tools
+- evidence: two CI stalls at a8aed41 (~150min and 48.5min, both force-cancelled, no step logs); local repro: verdict->exit linger ~641s pre-fix vs ~0.12s post-fix; run-tests kill arm executed green
+- 2026-12-11T09:19:21Z status=routed owner=burndown by=implement note=next_stall_prints_named_kill_line; rerun_instrumented_on_headroom_box
