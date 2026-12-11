@@ -774,6 +774,8 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - evidence: tools/ledger-validate.mjs:25-26 prose vs tools/gen-placements.mjs:67-71 fatal + ci/layout-lint.test.ts:397-414 pinning that exact state exit 1; tools/lifecycle-e2e.test.ts never deletes (rmSync only at fixture teardown :83)
 - 2026-12-06T13:55:29Z status=routed owner=burndown by=retro note=Epic-3 retro seam-A MED. Two lawful resolutions, pick one: exempt removed-winner ids from the view law, or drop the 'then delete' sentence and require departed trees to persist. Then a leg that deletes and regenerates green.
 - 2026-12-11T04:09:51Z owner=3-18-epic-3-burn-down-round-2 by=burndown note=chartered_in_story_3.18_round2
+- 2026-12-11T17:58:30Z by=spec_gate note=owner-only substep (SKILL.md:40-41 sentence) re-owned to DW-172 parked U-31; entry stays taskable on its tool-header law text, pins and persistence witness
+- 2026-12-11T17:59:13Z by=spec_gate note=owner-only substep (SKILL.md:40-41 sentence) re-owned to DW-172 parked U-31; entry stays taskable on its tool-header law text, pins and persistence witness
 
 ### DW-115: The 3.16 --slot-config guard validates shape but not room bounds: an out-of-room slot facing outward gets Infinity aisle clearance and PLACES green, falsifying the in-code law comment
 - source: _bmad-output/implementation-artifacts/epic-3-retro-2026-12-06.md | severity: med | fix-risk: low | footprint: in-epic
@@ -1134,3 +1136,13 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: code-review k=3 layers edge+vg+aa (blind died on API timeout, zero findings) | severity: med | fix-risk: med | footprint: small
 - evidence: cycle-log review_layer_salvage + review_complete k=3 rows; layer reports verbatim in-session 15:12-15:50Z; all targets sit on set-aside/3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti-1.patch, absent from branch head ee0c3aa
 - 2026-12-11T16:24:04Z status=routed owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=lead note=born from CR k=3 salvage at the 3-17 set-aside boundary; fix-risk assessed for the pick-up pass; the 240000-vs-392000 CI-boot split stays a DW-161 reopen_if companion
+
+### DW-172: operator sentence at .claude/skills/registration/SKILL.md:40-41 contradicts the settled removal law: it reads 'a removed row still requires the game's files to be on disk - row first, then delete.' where spec-3-18 Decided 2 settles 'row first; the departed tree stays' - one word-level amendment names the law. File sits under .claude/ = owner_only; parked for the owner.
+- source: spec-3-18 plan escalation (DW-114 Clarification Needed) at lead spec gate | severity: low | fix-risk: low | footprint: small
+- evidence: SKILL.md:41 read verbatim at head 7951afd; spec-3-18 Decided 2; DW-114 code/pin/persistence half delivered by 3-18
+- 2026-12-11T17:58:30Z status=decision-pending owner=burndown by=spec_gate note=owner_only match (.claude/) per policy; parked U-31; skips X.0/burndown/decision-sheet until answered per the note=inbox law
+
+### DW-173: operator sentence at .claude/skills/registration/SKILL.md:40-41 contradicts the settled removal law: it reads 'a removed row still requires the game's files to be on disk - row first, then delete.' where spec-3-18 Decided 2 settles 'row first; the departed tree stays' - one word-level amendment names the law. File sits under .claude/ = owner_only; parked for the owner.
+- source: spec-3-18 plan escalation (DW-114 Clarification Needed) at lead spec gate | severity: low | fix-risk: low | footprint: small
+- evidence: SKILL.md:41 read verbatim at head 7951afd; spec-3-18 Decided 2; DW-114 code/pin/persistence half delivered by 3-18
+- 2026-12-11T17:59:13Z status=decision-pending owner=burndown by=spec_gate note=owner_only match (.claude/) per policy; parked U-31; skips X.0/burndown/decision-sheet until answered per the note=inbox law
