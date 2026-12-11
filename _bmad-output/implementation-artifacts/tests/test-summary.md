@@ -1,3 +1,42 @@
+# Test Automation Summary — Story 3.17 (QA stage, 2026-12-10)
+
+Target: the delivered scope of Story 3.17 (baseline `9ca760a`; delivery `96525c1`; stage HEAD `c56847a` lead bookkeeping; branch `ARC-1-epic3`). Acceptance: the patron-handoff / authored-banter / diegetic-subtitle laws at the ROOM tier in a live browser. Framework: the project's convention — `node --test` + the `tools/browser` CDP rig; no new dependency. Stage constraints honored: nothing committed (tree left uncommitted per the stage file), no push; `arcade-ledger.json`, `core/tuning.ts`, `.github/workflows/`, `_bmad-output/planning-artifacts/`, `deferred-work.md` untouched; `generated/` touched ONLY by the sanctioned P3b plant and restored via `git checkout HEAD --` (generator never run).
+
+## Gap-hunt result
+1. **The live-room voice tier was the gap (Rule 3).** The dev tier's banter/patron witnesses ride unit seams and the smoke tier; the subtitles-OFF posture declined at L2 entirely, and the shipped defects this story's review passes named (single-slot hold collapse, unbounded fire-rate backlog, latch-string-only OFF pin) are exactly the shapes only a LIVE room can witness. `tools/room-voices-qa.test.ts` (NEW, 3 boot legs) closes it: boot A (no-tree negative + seeded arrival + handoff pair), boot B (asset∪HANDOFF membership, occurrence-0 pair order, dwell floors, coalesce bound, NEAR freeze/FRESH re-approach), boot C (REAL Settings panel via trusted clicks: OFF blank-paper-on-every-frame + hold-liveness-under-blank + loop liveness + gate-wrap bound arm; ON repaint; volume-0 still paints).
+2. **Membership joined where character-lint cannot reach:** boot B's paint-stream join runs against the on-disk `games/galaga/assets/dialogue.json`, so a `generated/game-registry.ts` line-swap surfaces as an outsider in the LIVE paint stream (witnessed).
+3. **No vacuity:** 7/7 plants witnessed red at named arms (below); boot A's no-tree arm is a negative with a witnessed positive twin (the pair paints); the OFF-window liveness arms run on a flushed, tick-stamped subject set (see Decisions).
+
+## Generated Tests
+- [x] `tools/room-voices-qa.test.ts` (QA, NEW, 3 legs) — joins the `browser-QA (cap 1)` tier.
+- [x] `tools/run-tests.test.ts` (QA, membership line) — `tools/room-voices-qa.test.ts` added to the named browser-QA list; census phase line `browser-QA (cap 1 of 8 suites, 8 cores) phase — 8 files` carries it.
+
+## Verification run (post-QA)
+- Standalone boots GREEN on the delivered tree: boot A 389 s (default GL), boot B 511.7 s and boot C 713 s (SW-GL rig — this box's DW-153 class, lead-authorized, env-gated to standalone legs). `npm run typecheck`: clean (TC_EXIT=0) at every stage step.
+- Arg-free census (`node tools/run-tests.mjs`, no env, no positional args, DW-149 law): membership line witnessed; boot A GREEN 392 s, boot C GREEN 68.6 s at CI shape. Boot B + l2-audit's two quick legs + report-loop 3.13 browser leg drew the boot-phase 3D-block flake in the same run (DW-153 class, 4 of 8 browser boots — occurrence tally now 5 standalone + 4 census, all boot-phase "Needs a modern desktop browser with 3D support" page text). Two deterministic headless reds stand at HEAD unrelated to this stage: `card-e2e-qa:353`/`sitdown-e2e-qa:401` expect character-lint's relay `3 instruction card(s) + 3 claim-check sheet(s) —` but 3.17's banter sheets joined that grammar (`+ 3 banter sheet(s)`) — reported to the lead for re-anchor-or-DW; foreign test files, not touched.
+
+## Mutation witnesses (7, each plant → named RED → revert → sha256 equals baseline)
+- P1 `dialogue.ts:129` treeless fallback (653dba66…) → boot A `:384` "the no-tree Cabinet's sheet is STILL blank…" RED (baseline b51c45d9… restored).
+- P2 `surfaces.ts:1009` retire → `dwellTicks/4` (f5f7798a…) → dwell-floor RED "the frozen line survived 81 ticks from the re-approach tick (floor 290)" — the floor law exists twice (re-approach + head-to-head); the earlier copy caught first (baseline 91bb1d8e…).
+- P3a `surfaces.ts` feed-coalesce deleted (8727476f…) → boot B `:570` "depth stays under the distinct-eventId bound 18 — observed max 332 (mutation: delete the feed coalesce…)" RED at DEFAULT GL (CI-shape witness).
+- P3b `generated/game-registry.ts` greeting → outsider swap (4db63f98…) → boot B `:531` membership RED `outsiders: [P3b plant outsider line from nowhere.]`; restore via `git checkout HEAD --` only (baseline 0a948cc4…).
+- P4a `main.ts:1567` ternary neutered (5956bf2b…) → boot C `:634` "OFF sheet repaints to BLANK PAPER… (main.ts:1567's ternary is THE gate…)" RED at default GL.
+- P4b `main.ts` hold-step gated on the row (ceffb7b1…) → boot C `:656` "the hold's state kept CHANGING during the OFF window (2 change samples) — … gate banterHold.step on banterSubtitlesOn…" RED.
+- P5 `settings-ui.ts:749` bsub commit neutered (d65491f1…) → boot C `:614` "the trusted click flipped the row through the REAL settings-ui commit path…" RED.
+All five target baselines re-verified byte-clean at stage end; `git status` shows only this stage's paths + the lead's bookkeeping.
+
+## Decisions
+- DW-153 rig law: software-GL args ride this file's launch line ONLY under `QA_SWIFTSHADER=1` (standalone legs); the census stays env-free/CI-shape or its evidence is void (lead ruling); one `DOM_TRANSITION_WAIT_MS` 15 s rider on the same gate. `tools/browser/chrome.mjs` untouched.
+- `--window-size=1280,900` UN-GATED in the arm (all boots): the headless default 485 px puts the skip link below the fold (geometry witnessed: rect y 494.5..532.5, ih 485); `tools/l2-audit.mjs:326-329` already legislates "A named window size, never the default" with the exact skip-link/Back clicks GREEN at 1280,900. Viewport geometry masks no GL behavior; the census run itself stays arg-free.
+- Arm fixes this stage (test surface only): recorder flush at the OFF-window boundary (drainRecorder flushes the whole standing buffer); re-teleport near the Cabinet after the exit-view Back click (Back teleports to ENTRY_SPAWN — `main.ts:1046-1051` — and the correct NEAR law freezes dwell, witnessed via the forensic sample dump); scrollIntoView + elementFromPoint hit-proof + pre-aim containment + screenshot/page-text capture on click arms.
+- Runner law: no positional args to `run-tests.mjs` (DW-149); legs run background-launched + foreground SELF-POLL until `WRAP_EXIT` (no-backgrounding law after three inter-turn stalls); hard wrapper timeout per leg; bootRoom cleans up handles on mid-boot throw (fixed this stage after a 139-min leak wedge).
+
+## Issues Encountered
+- bootRoom handle leak → 139-min wedge (lead-killed; forensics: live Chrome profile `arcade-l2-profile-Ri7XtS`); fixed cleanup-on-throw + page-text diagnostic — every DW-153 miss since self-reports the boot block in its error.
+- DW-153 boot-block flake: 5 standalone + 4 census occurrences, recorded; SW-GL arms banked boot B + boot C greens (green-under-SW-GL proves arm logic, not default-GL behavior — census carries the CI-shape greens).
+- Boot C click arm took five serial arm-defect diagnoses (selector stripped by page close; node type-stripper nested-template syntax; below-fold geometry; whole-buffer drain; Back-teleport freeze) — each closed by forensics, never by weakening a bar; the click mechanism itself proved in bootc-8 (the lead's fallback (b) withdrawn).
+- Stale clone anchors (card-e2e/sitdown-e2e lint grammar) reddened in census — content class, reported, untouched.
+
 # Test Automation Summary — Story 3.9 (QA stage, 2026-12-07)
 
 Target: the delivered scope of Story 3.9 (`git diff --name-only 55c35b0..HEAD` — galaga plugin, the `--candidate` tier in the three generators, the ladder's generator legs + DW-93 restore, `generated/*`, the ledger row seq 3, pipeline-init, spec-galaga artifacts). Acceptance criteria: the spec's 5 ACs + the I/O & Edge-Case Matrix + the 7 pre-named mutation witnesses. Code head at stage start: `a394c4a` (branch `ARC-1-epic3`); every stage run left HEAD unchanged. Framework: the project's convention — `node --test` over co-located `*.test.ts` / `games/**/*.test.js` (`npm test`); no new dependency. Stage constraints honored: `arcade-ledger.json` never written (no real append — an arcade row append is irreversible), `generated/` never hand-edited, planning artifacts untouched, no browser-tier substitution (none was needed; the story's user-facing surface is the build-time census, exercised via real generator invocations + the existing browser suites owned by the lead).
