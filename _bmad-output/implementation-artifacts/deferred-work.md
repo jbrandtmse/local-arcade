@@ -1147,3 +1147,4 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-18 plan escalation (DW-114 Clarification Needed) at lead spec gate | severity: low | fix-risk: low | footprint: small
 - evidence: SKILL.md:41 read verbatim at head 7951afd; spec-3-18 Decided 2; DW-114 code/pin/persistence half delivered by 3-18
 - 2026-12-11T17:59:13Z status=decision-pending owner=burndown by=spec_gate note=owner_only match (.claude/) per policy; parked U-31; skips X.0/burndown/decision-sheet until answered per the note=inbox law
+- 2026-12-11T18:00:22Z status=by-design by=lead note=duplicate-of:DW-172 - born from an accidental double-run of the park script at the 3-18 spec gate seconds after DW-172; no independent content; DW-172 is the real entry (U-31)
