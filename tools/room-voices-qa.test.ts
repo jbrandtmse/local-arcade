@@ -49,7 +49,11 @@
 // ticks (the runner-clock.test.ts re-measure idiom, run in-suite —
 // AD-4 determinism says the live room lands on those ticks; DW-147's
 // settled lesson forbids hand-picked budgets). Boot-phase waits ride
-// ENTRY_TIMEOUT_MS untouched.
+// ENTRY_TIMEOUT_MS untouched — and (DW-161, rework iteration 3) every
+// bootRoom await additionally races the boot ceiling, so a hung boot
+// reddens named within its deadline instead of parking this file and
+// eating the browser-QA phase budget (witnessed by the no-Chrome
+// ceiling leg at the end of this file).
 //
 // Mutation bite (QA demonstrations, recorded in the spec's Verification
 // block): the no-tree negative reddens on a dialogue.ts feedEvent
@@ -69,6 +73,7 @@ import { createServer } from "vite";
 
 import { discoverBrowser, launch } from "./browser/chrome.mjs";
 import { CdpClient } from "./browser/cdp.mjs";
+import { budgetFromEnv } from "./run-tests.mjs";
 import { PATRON_FIRST_RUN_END_TICKS, runnerAllowanceMs } from "./runner-clock.mjs";
 import { cabinetPlacements, placementGeometry } from "../core/room/cabinets.ts";
 import { ENTRY_TIMEOUT_MS } from "../core/entry.ts";
@@ -154,6 +159,66 @@ interface BanterSample {
   d: Record<string, number>;
 }
 
+// DW-161 localization (rework iteration 3, HIGH-3): CI run 48755334669
+// ran this file for 1,408,622 ms and cancelled it mid-boot — a boot-path
+// await never settled with the event loop drained ("Promise resolution is
+// still pending but the event loop has already resolved"). The boot
+// sequence is the suite's only UNBOUNDED await region: createServer/
+// listen have no deadline of their own, and the per-test tick-wait
+// allowances derive from the 2.5 ticks/s floor and can stack into many
+// minutes. Boot-phase law: EVERY await inside bootRoom races ONE wall
+// ceiling (BOOT_CEILING_DEFAULT_MS, sized from the summed boot-phase
+// bounds: vite serve + launch 20 s + connect 15 s + load 20 s +
+// arcadeDebug 60 s + ENTRY 90 s, with margin) — a hung boot REDDENS with
+// the hung step named, inside its deadline, and never parks this file to
+// eat the browser-QA phase budget. The close-before-rethrow paths were
+// audited clean by two review layers; the bound sits at the boot/wait
+// path itself. ROOM_VOICES_QA_BOOT_CEILING_MS (positive-int) and
+// ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE=1 are the deterministic witness
+// seams for the no-Chrome ceiling leg below (same pattern as
+// WAKE_ROOM_QA_BOOT_FAIL_AFTER_VITE).
+const BOOT_CEILING_DEFAULT_MS = 240_000;
+
+function bootCeilingMs(): number {
+  // Same positive-integer grammar as the run-tests budget knobs (DW-164 —
+  // one helper, three knob sites: the regex gate rejects parseInt
+  // prefix-lenient garbage like "1e6"/"30k" before it can misread a
+  // seconds ceiling as milliseconds).
+  return budgetFromEnv(process.env.ROOM_VOICES_QA_BOOT_CEILING_MS, BOOT_CEILING_DEFAULT_MS);
+}
+
+function makeBootGuard() {
+  const ceiling = bootCeilingMs();
+  const endAt = Date.now() + ceiling;
+  // state.dead flips SYNCHRONOUSLY when the ceiling fires. Late-handle
+  // ownership hangs off it, not off a "consumed" flag: a consumed-style
+  // flag is set only after the guard's consumer resumes, but the capture
+  // side branch's .then was registered FIRST, so it runs BEFORE the
+  // consumer on a green resolution — it would close the very handle the
+  // boot is about to use. The ceiling flag inverts the test: a late
+  // handle is an orphan ONLY after the ceiling killed its await; before
+  // that, the side branch just captures it for the normal close paths.
+  const state = { dead: false };
+  function guard<T>(promise: Promise<T>, what: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        state.dead = true;
+        reject(new Error(`bootRoom ceiling: ${what} never settled within the ${String(ceiling)} ms boot ceiling (DW-161: a hung boot reddens, naming the hung step, within its deadline — it does not park the file or eat the phase budget)`));
+      }, Math.max(0, endAt - Date.now()));
+    });
+    // A promise that LOSES the ceiling race must not later reject into an
+    // unhandledRejection (a late vite/launch failure after the named red
+    // would crash the file with an unrelated error): give it a handled
+    // side branch; the race keeps its own subscription either way.
+    promise.then(undefined, () => undefined);
+    return Promise.race([promise, deadline]).finally(() => {
+      clearTimeout(timer);
+    }) as Promise<T>;
+  }
+  return { guard, state };
+}
+
 async function bootRoom(): Promise<{
   vite: Awaited<ReturnType<typeof createServer>>;
   browser: Awaited<ReturnType<typeof launch>>;
@@ -161,34 +226,61 @@ async function bootRoom(): Promise<{
   s: string;
   waitPage: (expr: string, timeoutMs: number, what: string) => Promise<void>;
 }> {
-  const vite = await createServer({
+  const { guard, state } = makeBootGuard();
+  // The ceiling must not CREATE a second leak class: when it kills an await
+  // whose handle lands LATE (createServer resolving after the red, chrome
+  // launching after the red), the late handle needs an owner. Each unbounded
+  // boot handle is captured the moment its promise is made; the ceiling's
+  // state.dead flag decides who closes it — a pre-ceiling resolution is
+  // captured for the normal close paths, a post-ceiling arrival closes
+  // itself. (A "consumed" flag instead would be closed-by-microtask-order:
+  // the capture branch runs before the consumer resumes, on green too.)
+  let viteHandle: Awaited<ReturnType<typeof createServer>> | null = null;
+  const createP = createServer({
     configFile: path.join(REPO, "vite.config.ts"),
     root: REPO,
     logLevel: "error",
     server: { host: "127.0.0.1", port: 0, hmr: false },
   });
-  await vite.listen();
-  const addr = vite.httpServer?.address();
-  if (addr == null || typeof addr === "string") {
-    await vite.close().catch(() => undefined);
-    throw new Error("vite dev server has no TCP address");
-  }
-  const base = `http://127.0.0.1:${String(addr.port)}/`;
-  // Self-reporting leg law (wedge postmortem, lead-kill 2026-12-09 16:21Z
-  // after a 139-min hang): a throw ANYWHERE in bootRoom used to leak the
-  // vite server and the Chrome child — the caller's finally never gets
-  // the handles — and the leaked handles keep the runner's event loop
-  // alive forever: a RED leg must die and report, never wedge. Every
-  // post-vite failure path now closes both before rethrowing, and names
-  // the page's own text (the boot catch writes the failure block into
-  // the body) so the red says WHAT the room said, not just that it timed
-  // out. The presence wait carries 60 s of boot-phase environment slack
-  // (GPU-crash headless boots measure slow here; the entry beat still
-  // rides the law's ENTRY_TIMEOUT_MS untouched).
+  createP.then(
+    (late) => {
+      if (state.dead) void late.close().catch(() => undefined);
+      else viteHandle = late;
+    },
+    () => undefined,
+  );
   let browser: Awaited<ReturnType<typeof launch>> | null = null;
   let cdp: CdpClient | null = null;
   let s = "";
   try {
+    const vite = await guard(createP, "vite createServer");
+    viteHandle = vite;
+    await guard(vite.listen(), "vite listen");
+    const addr = vite.httpServer?.address();
+    if (addr == null || typeof addr === "string") {
+      throw new Error("vite dev server has no TCP address");
+    }
+    const base = `http://127.0.0.1:${String(addr.port)}/`;
+    if (process.env.ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE === "1") {
+      // DW-161 witness seam: stand in for the never-settling boot await —
+      // the boot stops HERE and only the guard's ceiling ends it (the
+      // no-Chrome ceiling leg shortens the ceiling to witness it).
+      await guard(new Promise<never>(() => undefined), "witness seam (ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE=1 — boot stopped right after vite listen)");
+    }
+    // Self-reporting leg law (wedge postmortem, lead-kill 2026-12-09 16:21Z
+    // after a 139-min hang): a throw ANYWHERE in bootRoom used to leak the
+    // vite server and the Chrome child — the caller's finally never gets
+    // the handles — and the leaked handles keep the runner's event loop
+    // alive forever: a RED leg must die and report, never wedge. Every
+    // failure path now closes the vite server and the Chrome child it
+    // made (late arrivals included) before rethrowing — the CDP socket
+    // seat is DW-167's, open — and names the page's own text (the boot catch
+    // writes the failure block into the body) so the red says WHAT the
+    // room said, not just that it timed out. The presence wait carries
+    // 60 s of boot-phase environment slack (GPU-crash headless boots
+    // measure slow here; the entry beat still rides the law's
+    // ENTRY_TIMEOUT_MS untouched — and the whole sequence rides the
+    // boot ceiling, the guard above).
     // DW-153 (lead classification, 2026-12-09): this box's real-GPU headless
     // Chrome intermittently throws WebGLRenderer construction (boot failure
     // block; healthy boots interleave on the same head — boot A green, boot C
@@ -216,15 +308,29 @@ async function bootRoom(): Promise<{
     const rigArgs = process.env.QA_SWIFTSHADER === "1"
       ? ["--disable-gpu", "--use-gl=angle", "--use-angle=swiftshader"]
       : [];
-    browser = await launch("chrome", { args: ["--autoplay-policy=no-user-gesture-required", "--window-size=1280,900", ...rigArgs] });
-    cdp = await CdpClient.connect(browser.wsUrl);
-    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
-    s = await cdp.attachTo(targetId);
-    await cdp.pageEnable(s);
-    await cdp.runtimeEnable(s);
+    const launchP = launch("chrome", { args: ["--autoplay-policy=no-user-gesture-required", "--window-size=1280,900", ...rigArgs] });
+    launchP.then(
+      (late) => {
+        if (state.dead) void late.close().catch(() => undefined);
+        else browser = late;
+      },
+      () => undefined,
+    );
+    browser = await guard(launchP, "chrome launch");
+    const connectP = CdpClient.connect(browser.wsUrl);
+    connectP.then((late) => { if (state.dead) late.close(); else cdp = late; }, () => undefined);
+    cdp = await guard(connectP, "CDP connect");
+    const { targetId } = await guard(cdp.send("Target.createTarget", { url: "about:blank" }), "Target.createTarget");
+    s = await guard(cdp.attachTo(targetId), "CDP attach");
+    await guard(cdp.pageEnable(s), "Page.enable");
+    await guard(cdp.runtimeEnable(s), "Runtime.enable");
     const loaded = cdp.waitFor("Page.loadEventFired", 20_000, s);
-    await cdp.pageNavigate(base, s);
-    await loaded;
+    // If a guarded step before this await dies, `loaded` must not become an
+    // unhandledRejection 20 s later (the guard only side-branches promises
+    // it is handed): give it its own handled branch now.
+    loaded.then(undefined, () => undefined);
+    await guard(cdp.pageNavigate(base, s), "Page.navigate");
+    await guard(loaded, "Page.loadEventFired");
     const waitPage = async (expr: string, timeoutMs: number, what: string): Promise<void> => {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
@@ -233,8 +339,8 @@ async function bootRoom(): Promise<{
         await new Promise((r) => setTimeout(r, 200));
       }
     };
-    await waitPage("window.arcadeDebug != null", 60_000, "window.arcadeDebug (a missing surface means the boot THREW)");
-    await waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control"');
+    await guard(waitPage("window.arcadeDebug != null", 60_000, "window.arcadeDebug (a missing surface means the boot THREW)"), "wait window.arcadeDebug");
+    await guard(waitPage("window.arcadeDebug.entry.phase() === 'control'", ENTRY_TIMEOUT_MS, 'entry.phase() === "control"'), "wait entry phase control");
     return { vite, browser, cdp, s, waitPage };
   } catch (e) {
     let pageText = "<unreadable>";
@@ -242,7 +348,11 @@ async function bootRoom(): Promise<{
       if (cdp != null && s !== "") pageText = String(await cdp.evaluate("document.body.innerText.slice(0, 400)", s));
     } catch { /* the page is the thing that died — keep the original error */ }
     if (browser != null) await browser.close().catch(() => undefined);
-    await vite.close().catch(() => undefined);
+    // viteHandle, not the try-scoped vite: the ceiling can red BEFORE the
+    // createServer await returns, and the createP side branch will still
+    // land the server late — whoever reaches it first closes it, and this
+    // catch closes whatever the side branch captured by now.
+    if (viteHandle != null) await viteHandle.close().catch(() => undefined);
     throw new Error(`${String((e as Error).message)} — page text at failure: ${JSON.stringify(pageText)}`);
   }
 }
@@ -710,4 +820,63 @@ test("room-voices QA boot C (the Settings panel, TRUSTED clicks): the banter-sub
     await browser.close().catch(() => undefined);
     await vite.close();
   }
+});
+
+// DW-161 ceiling witness (rework iteration 3, HIGH-3): CI run
+// 48755334669 ran this file for 1,408,622 ms and node CANCELLED it —
+// "Promise resolution is still pending but the event loop has already
+// resolved": a boot-path await that never settled while the loop
+// drained. The bound lives AT the boot path: every awaited boot leg in
+// bootRoom's try body races the ONE ceiling (pinned as a source scan by
+// the leg below); the catch's close paths are internally bounded and
+// outside that region. This leg witnesses the law hermetically and with
+// NO Chrome: the seam stops the boot right after vite listen, the env
+// knob shortens the ceiling to 30 s (vite's own create/listen phase
+// keeps direction-law headroom on a cold runner — the seam is the
+// subject, not vite), and the red must arrive, name the hung step and
+// the ceiling figure, and land at (not before, not parked past) the
+// deadline. The late vite handle's owner is the state.dead side branch
+// plus the catch, so the red path still closes the vite server and the
+// Chrome child it made (the CDP socket seat is DW-167's, open).
+test("room-voices QA boot ceiling (DW-161, no-Chrome witness): a never-settling boot await reddens NAMED at its 30 s boot ceiling — the ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE seam parks the boot after vite listen and only the guard's deadline ends it, inside its own deadline; the 30 s ceiling leaves the vite createServer/listen phase real headroom on a cold CI runner (the seam, not vite, is what must hang — a 3 s ceiling would make a slow-but-alive vite boot the flaky subject, breaking DW-144's direction law inside the witness itself) (mutation: await the seam promise UNGUARDED and this leg goes nameless — no ceiling error, no red until the leg's own 120 s timeout, and the un-owned vite keeps the loop alive after it)", {
+  timeout: 120_000,
+}, async () => {
+  const prevCeiling = process.env.ROOM_VOICES_QA_BOOT_CEILING_MS;
+  const prevSeam = process.env.ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE;
+  process.env.ROOM_VOICES_QA_BOOT_CEILING_MS = "30000";
+  process.env.ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE = "1";
+  const t0 = Date.now();
+  try {
+    const err = await bootRoom().then(() => null, (e: unknown) => e as Error);
+    const waited = Date.now() - t0;
+    assert.ok(err != null, "the hung boot REDDENED (DW-161: a never-settling boot await ends in a named rejection — it does not park the file to eat the browser-QA phase budget)");
+    assert.match(err.message, /bootRoom ceiling: witness seam/u, "the named red points AT the hung step (the seam was reached — vite itself booted alive, the direction-law headroom held)");
+    assert.match(err.message, /never settled within the 30000 ms boot ceiling/u, "the red names the ceiling figure the env knob set (the knob is real, not decoration)");
+    assert.ok(waited >= 29_000, `the red landed AT the ceiling, not before it: waited ${String(waited)} ms of 30000 — the guard waits its own deadline (mutation: a ceiling that fires at 0 would red early here)`);
+    assert.ok(waited < 50_000, `the red landed far inside the leg's own 120 s timeout (waited ${String(waited)} ms) — the boot deadline ended the boot, not the test harness`);
+  } finally {
+    if (prevCeiling === undefined) delete process.env.ROOM_VOICES_QA_BOOT_CEILING_MS;
+    else process.env.ROOM_VOICES_QA_BOOT_CEILING_MS = prevCeiling;
+    if (prevSeam === undefined) delete process.env.ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE;
+    else process.env.ROOM_VOICES_QA_BOOT_HANG_AFTER_VITE = prevSeam;
+  }
+});
+
+// Per-step falsifiability (coverage law, DW-161): the seam leg above
+// witnesses the guard on ONE step; the ceiling must nonetheless wrap
+// EVERY boot step. Source scan: inside bootRoom's try body (the catch
+// region is EXCLUDED — its close/evaluate calls are internally bounded),
+// no boot handle or wait may be handed to `await` bare — each must go
+// through guard(). Deterministic, boots nothing.
+test("room-voices boot-guard source pin (DW-161): every awaited boot step in bootRoom's try body races the ONE ceiling — no launchP/createP/connectP/loaded/cdp-call/waitPage/vite call reaches `await` bare; the catch region is excluded by law (internally bounded close paths) (mutation: hand ANY boot step to await bare — e.g. `browser = await launchP` — and this pin reddens without booting anything)", () => {
+  const src = readFileSync(new URL(import.meta.url), "utf8");
+  const start = src.indexOf("async function bootRoom(");
+  const end = src.indexOf("  } catch (e) {", start);
+  assert.ok(start >= 0 && end > start, "the pin found bootRoom's try body between its head and its catch — a rename must redden the pin, not silence it");
+  const body = src.slice(start, end);
+  const bare = /await\s+(?:launchP|createP|connectP|loaded\b|waitPage\(|cdp\.[a-zA-Z]|vite\.)/u;
+  const hit = bare.exec(body);
+  assert.ok(hit == null, `unguarded boot await in the try body: ${String(hit == null ? "" : hit[0])} — every boot step must race the ceiling (DW-161)`);
+  const guards = body.match(/await guard\(/gu) ?? [];
+  assert.ok(guards.length >= 12, `the pinned region actually carries the guards (${String(guards.length)} 'await guard(' sites) — a zero-hit scan would be vacuity, not a pass`);
 });

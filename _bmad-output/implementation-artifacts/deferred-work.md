@@ -1094,6 +1094,7 @@ See _bmad/custom/skill-rules.md Rule 15 (entry grammar) and Rule 17 (the drain).
 - source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
 - evidence: Number.parseInt stops at the first non-digit; a 1 ms budget would kill every browser phase instantly
 - 2026-12-11T11:11:50Z status=open owner=3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=cr note=two-way door: guard ^[0-9]+$ before parsing; fold into iter-3
+- 2026-12-11T13:42:13Z status=resolved-by:3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti by=implement note=fixed-in-iter3 both-sites: ^[0-9]+ gate in exported budgetFromEnv (run-tests knobs) reused by bootCeilingMs; pinned, W-K3 mutation red (1e6 parsed as 1 ms) reverted
 
 ### DW-165: run-tests.test.ts kill arm is non-hermetic: it inherits RUN_TESTS_HEADLESS_BUDGET_MS from ambient env (sibling arm :94-95 deletes both knobs) and its attribution regexes hard-code 900000/1500000 instead of the exported constants
 - source: spec-3-17-the-room-gains-voices-patron-handoff-authored-banter-diegeti.md | severity: low | fix-risk: low | footprint: in-story
